@@ -35,3 +35,4 @@ yarn-error.log*
 next-env.d.ts
 # keep the env template in git
 !.env.example
+.neon
