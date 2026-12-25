@@ -1,4 +1,3 @@
-import { createRequire } from 'node:module'
 import { drizzle as drizzlePg, type NodePgDatabase } from 'drizzle-orm/node-postgres'
 import { Pool } from 'pg'
 import * as schema from './schema'
@@ -12,9 +11,11 @@ const globalForDb = globalThis as unknown as {
 }
 
 function createLocalPgliteDb(): { db: AppDatabase; pool: Pool } {
-  // Dynamically resolved only in local dev when DATABASE_URL is absent,
-  // so Cloudflare Workers / production builds never bundle PGlite WASM.
-  const req = createRequire(import.meta.url)
+  // Dynamically loaded ONLY during local development when DATABASE_URL is absent,
+  // keeping Cloudflare Workers production bundles free of PGlite WASM.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const nodeModule = require('node:module') as typeof import('node:module')
+  const req = nodeModule.createRequire(import.meta.url)
   const { PGlite } = req('@electric-sql/pglite') as {
     PGlite: new (dataDir: string) => { close: () => Promise<void> }
   }
@@ -66,7 +67,7 @@ function initDatabase(): { db: AppDatabase; pool: Pool } {
     return local
   }
 
-  // Fallback pool keeps build-time module evaluation safe if DATABASE_URL is injected at runtime.
+  // Fallback pool keeps build-time module evaluation safe before runtime env vars are bound.
   const pool = new Pool({ max: 1 })
   return { db: drizzlePg(pool, { schema }), pool }
 }
