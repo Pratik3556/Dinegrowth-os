@@ -23,6 +23,7 @@ export async function GET() {
       ok,
       status: ok ? 'healthy' : 'degraded',
       database,
+      databaseConfigured: Boolean(process.env.DATABASE_URL?.trim()),
       latencyMs: Date.now() - startedAt,
       integrations: {
         email: brevoConfigured() ? 'live' : 'sandbox',

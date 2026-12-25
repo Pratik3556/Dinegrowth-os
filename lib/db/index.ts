@@ -1,16 +1,31 @@
+import { drizzle as drizzleNeon } from 'drizzle-orm/neon-serverless'
 import { drizzle as drizzlePg, type NodePgDatabase } from 'drizzle-orm/node-postgres'
-import { Pool } from 'pg'
+import { Pool as NeonPool, neonConfig } from '@neondatabase/serverless'
+import { Pool as PgPool } from 'pg'
 import * as schema from './schema'
 
 type AppDatabase = NodePgDatabase<typeof schema>
 
 const globalForDb = globalThis as unknown as {
-  dgPool?: Pool
+  dgPool?: PgPool
   dgDb?: AppDatabase
+  dgDbUrl?: string
   dgPglite?: { close?: () => Promise<void> }
 }
 
-function createLocalPgliteDb(): { db: AppDatabase; pool: Pool } {
+function isCloudflareWorker(): boolean {
+  return (
+    typeof navigator !== 'undefined' &&
+    typeof navigator.userAgent === 'string' &&
+    navigator.userAgent.includes('Cloudflare-Workers')
+  )
+}
+
+function isNeonUrl(url: string): boolean {
+  return url.includes('neon.tech') || url.includes('neon.build')
+}
+
+function createLocalPgliteDb(): { db: AppDatabase; pool: PgPool } {
   // Dynamically loaded ONLY during local development when DATABASE_URL is absent,
   // keeping Cloudflare Workers production bundles free of PGlite WASM.
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -35,45 +50,91 @@ function createLocalPgliteDb(): { db: AppDatabase; pool: Pool } {
     end: async () => {
       if (client.close) await client.close()
     },
-  } as unknown as Pool
+  } as unknown as PgPool
 
   return { db: drizzlePglite(client, { schema }), pool: stubPool }
 }
 
-function initDatabase(): { db: AppDatabase; pool: Pool } {
-  if (globalForDb.dgDb && globalForDb.dgPool) {
-    return { db: globalForDb.dgDb, pool: globalForDb.dgPool }
-  }
-
+function resolveDatabase(): { db: AppDatabase; pool: PgPool } {
   const databaseUrl = process.env.DATABASE_URL?.trim()
+
   if (databaseUrl) {
-    const pool = new Pool({
+    const onWorker = isCloudflareWorker()
+
+    // On Cloudflare Workers, avoid reusing a frozen socket pool across isolates.
+    if (onWorker || isNeonUrl(databaseUrl)) {
+      if (typeof WebSocket !== 'undefined') {
+        neonConfig.webSocketConstructor = WebSocket
+      }
+      const neonPool = new NeonPool({
+        connectionString: databaseUrl,
+        max: onWorker ? 1 : 5,
+        ...(onWorker ? { maxUses: 1 } : {}),
+      })
+      const neonDb = drizzleNeon(neonPool, { schema }) as unknown as AppDatabase
+      if (!onWorker) {
+        if (globalForDb.dgDb && globalForDb.dgPool && globalForDb.dgDbUrl === databaseUrl) {
+          return { db: globalForDb.dgDb, pool: globalForDb.dgPool }
+        }
+        globalForDb.dgPool = neonPool as unknown as PgPool
+        globalForDb.dgDb = neonDb
+        globalForDb.dgDbUrl = databaseUrl
+      }
+      return { db: neonDb, pool: neonPool as unknown as PgPool }
+    }
+
+    if (globalForDb.dgDb && globalForDb.dgPool && globalForDb.dgDbUrl === databaseUrl) {
+      return { db: globalForDb.dgDb, pool: globalForDb.dgPool }
+    }
+
+    const pgPool = new PgPool({
       connectionString: databaseUrl,
       max: 5,
       idleTimeoutMillis: 20_000,
     })
-    const db = drizzlePg(pool, { schema })
+    const pgDb = drizzlePg(pgPool, { schema })
     if (process.env.NODE_ENV !== 'production') {
-      globalForDb.dgPool = pool
-      globalForDb.dgDb = db
+      globalForDb.dgPool = pgPool
+      globalForDb.dgDb = pgDb
+      globalForDb.dgDbUrl = databaseUrl
     }
-    return { db, pool }
+    return { db: pgDb, pool: pgPool }
   }
 
-  if (process.env.NODE_ENV !== 'production') {
+  if (process.env.NODE_ENV !== 'production' && !isCloudflareWorker()) {
+    if (globalForDb.dgDb && globalForDb.dgPool && !globalForDb.dgDbUrl) {
+      return { db: globalForDb.dgDb, pool: globalForDb.dgPool }
+    }
     const local = createLocalPgliteDb()
     globalForDb.dgPool = local.pool
     globalForDb.dgDb = local.db
+    globalForDb.dgDbUrl = ''
     return local
   }
 
-  // Fallback pool keeps build-time module evaluation safe before runtime env vars are bound.
-  const pool = new Pool({ max: 1 })
-  return { db: drizzlePg(pool, { schema }), pool }
+  throw new Error(
+    'DATABASE_URL is not configured. Add a PostgreSQL connection string (e.g. Neon free tier) in Cloudflare Workers Variables & Secrets.',
+  )
 }
 
-const instance = initDatabase()
+/**
+ * Lazy proxy so runtime secrets injected by Cloudflare Workers (process.env.DATABASE_URL)
+ * are always read on demand instead of locked in at cold-start module evaluation time.
+ */
+export const db = new Proxy({} as AppDatabase, {
+  get(_target, prop, receiver) {
+    const activeDb = resolveDatabase().db
+    const value = Reflect.get(activeDb as object, prop, receiver)
+    return typeof value === 'function' ? value.bind(activeDb) : value
+  },
+})
 
-export const pool = instance.pool
-export const db = instance.db
+export const pool = new Proxy({} as PgPool, {
+  get(_target, prop, receiver) {
+    const activePool = resolveDatabase().pool
+    const value = Reflect.get(activePool as object, prop, receiver)
+    return typeof value === 'function' ? value.bind(activePool) : value
+  },
+})
+
 export * from './schema'
