@@ -1,0 +1,99 @@
+import { db } from '@/lib/db'
+import { messageLogs } from '@/lib/db/schema'
+import { htmlToPreview } from '@/lib/security'
+
+const BREVO_ENDPOINT = 'https://api.brevo.com/v3/smtp/email'
+
+export type SendEmailInput = {
+  to: string
+  toName?: string
+  subject: string
+  html: string
+  replyTo?: { email: string; name?: string }
+  restaurantId?: string | null
+  kind: string
+  guestId?: string | null
+  bookingId?: string | null
+}
+
+export type SendEmailResult = {
+  status: 'sent' | 'dry_run' | 'failed'
+  messageId?: string
+  error?: string
+}
+
+async function logEmail(input: SendEmailInput, result: SendEmailResult) {
+  try {
+    await db.insert(messageLogs).values({
+      restaurantId: input.restaurantId ?? null,
+      channel: 'email',
+      kind: input.kind,
+      toAddress: input.to,
+      guestId: input.guestId ?? null,
+      bookingId: input.bookingId ?? null,
+      status: result.status,
+      provider: 'brevo',
+      providerMessageId: result.messageId ?? null,
+      subject: input.subject,
+      bodyPreview: htmlToPreview(input.html),
+      error: result.error ?? null,
+    })
+  } catch (error) {
+    console.log('[v0] message log write failed:', (error as Error).message)
+  }
+}
+
+/**
+ * Sends transactional email through Brevo v3. Without BREVO_API_KEY the message is logged as a
+ * dry run so local previews never pretend a real email left the building.
+ */
+export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult> {
+  const apiKey = process.env.BREVO_API_KEY
+  const senderEmail = process.env.BREVO_SENDER_EMAIL ?? 'noreply@dinegrowth.in'
+  const senderName = process.env.BREVO_SENDER_NAME ?? 'DineGrowth'
+
+  if (!apiKey) {
+    const result: SendEmailResult = { status: 'dry_run' }
+    await logEmail(input, result)
+    console.log(`[v0] email dry-run (${input.kind}) -> ${input.to}: ${input.subject}`)
+    return result
+  }
+
+  try {
+    const response = await fetch(BREVO_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'api-key': apiKey,
+        'content-type': 'application/json',
+        accept: 'application/json',
+      },
+      body: JSON.stringify({
+        sender: { name: senderName, email: senderEmail },
+        to: [{ email: input.to, ...(input.toName ? { name: input.toName } : {}) }],
+        subject: input.subject,
+        htmlContent: input.html,
+        ...(input.replyTo ? { replyTo: input.replyTo } : {}),
+      }),
+      signal: AbortSignal.timeout(10_000),
+    })
+
+    if (!response.ok) {
+      const detail = await response.text().catch(() => '')
+      const result: SendEmailResult = {
+        status: 'failed',
+        error: `Brevo ${response.status}: ${detail.slice(0, 200)}`,
+      }
+      await logEmail(input, result)
+      return result
+    }
+
+    const data = (await response.json().catch(() => ({}))) as { messageId?: string }
+    const result: SendEmailResult = { status: 'sent', messageId: data.messageId }
+    await logEmail(input, result)
+    return result
+  } catch (error) {
+    const result: SendEmailResult = { status: 'failed', error: (error as Error).message.slice(0, 200) }
+    await logEmail(input, result)
+    return result
+  }
+}

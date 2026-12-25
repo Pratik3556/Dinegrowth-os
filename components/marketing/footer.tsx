@@ -1,0 +1,66 @@
+import Link from 'next/link'
+import { BrandMark } from '@/components/ui/brand'
+
+export function MarketingCta() {
+  return (
+    <section className="mx-auto w-full max-w-6xl px-5 pb-20 sm:px-8 lg:pb-24">
+      <div className="relative overflow-hidden rounded-[22px] bg-[#211312] px-7 py-14 text-white sm:px-14 sm:py-18">
+        <div className="relative z-10 max-w-xl">
+          <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.14em] text-soft/90">
+            Ready when you are
+          </p>
+          <h2 className="font-display text-balance text-[36px] leading-[1.06] text-white sm:text-[48px]">
+            Put your menu, bookings and guest book to work tonight.
+          </h2>
+          <p className="mt-4 max-w-lg text-pretty text-[15px] leading-relaxed text-white/75">
+            Set up your restaurant in three minutes. Import your guest list and watch the Monday
+            digest show you which channel filled your room.
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Link href="/login" className="dg-btn bg-white text-ink hover:bg-paper">
+              Set up my restaurant
+            </Link>
+            <Link href="/r/saffron-courtyard" className="dg-btn border border-white/30 text-white hover:border-white/70 hover:bg-white/10">
+              Explore live example
+            </Link>
+          </div>
+        </div>
+        <div aria-hidden="true" className="pointer-events-none absolute -right-24 -top-24 size-80 rounded-full border border-white/10" />
+        <div aria-hidden="true" className="pointer-events-none absolute -bottom-28 right-24 size-72 rounded-full border border-white/[0.06]" />
+      </div>
+    </section>
+  )
+}
+
+export function MarketingFooter() {
+  return (
+    <footer className="border-t border-line bg-paper">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-5 py-12 sm:px-8 md:flex-row md:items-center md:justify-between">
+        <div>
+          <BrandMark size="lg" />
+          <p className="mt-3 max-w-sm text-[13px] leading-relaxed text-muted">
+            The growth desk for Indian restaurants, cafés, bakeries and cloud kitchens.
+            Edge-ready on Cloudflare, consent-first by design.
+          </p>
+        </div>
+        <nav aria-label="Footer" className="flex flex-wrap gap-x-7 gap-y-2 text-[13px] font-medium text-ink/80">
+          <Link href="/login" className="transition-colors hover:text-red">Sign in</Link>
+          <Link href="/r/saffron-courtyard" className="transition-colors hover:text-red">Live menu</Link>
+          <a href="#pricing" className="transition-colors hover:text-red">Pricing</a>
+          <a href="mailto:hello@dinegrowth.in" className="transition-colors hover:text-red">hello@dinegrowth.in</a>
+        </nav>
+      </div>
+      <div className="mx-auto max-w-6xl overflow-hidden px-5 sm:px-8">
+        <p
+          aria-hidden="true"
+          className="font-display select-none whitespace-nowrap text-[clamp(48px,11vw,148px)] leading-[0.86] tracking-[-0.04em] text-ink/[0.07]"
+        >
+          DineGrowth<span className="text-red/40">.</span>
+        </p>
+      </div>
+      <p className="mx-auto w-full max-w-6xl px-5 pb-8 pt-4 text-[12px] text-muted sm:px-8">
+        © {new Date().getFullYear()} DineGrowth. All rights reserved.
+      </p>
+    </footer>
+  )
+}

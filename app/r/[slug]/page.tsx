@@ -1,0 +1,166 @@
+import type { Metadata } from 'next'
+import { headers } from 'next/headers'
+import { notFound } from 'next/navigation'
+import { SiteExperience } from '@/components/site/site-experience'
+import { EnquirySection } from '@/components/site/enquiry-form'
+import { SiteFooter } from '@/components/site/site-footer'
+import type { BookingDateOption } from '@/components/site/booking-dialog'
+import {
+  DEFAULT_SLOT_RULES,
+  getBookingSettingsRow,
+  getPublicMenu,
+  getPublicRestaurant,
+  toRestaurantView,
+  toSlotRules,
+} from '@/lib/services/public'
+import { addDaysToDateString, istDateString } from '@/lib/format'
+import { resolveAppUrl } from '@/lib/urls'
+
+export const dynamic = 'force-dynamic'
+
+function buildDateOptions(today: string, advanceDays: number): BookingDateOption[] {
+  const count = Math.max(1, Math.min(10, advanceDays + 1))
+  return Array.from({ length: count }, (_, index) => {
+    const value = addDaysToDateString(today, index)
+    const date = new Date(`${value}T00:00:00Z`)
+    return {
+      value,
+      weekday: new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', weekday: 'short' }).format(date),
+      day: new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', day: 'numeric' }).format(date),
+      month: new Intl.DateTimeFormat('en-IN', { timeZone: 'UTC', month: 'short' }).format(date),
+    }
+  })
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>
+}): Promise<Metadata> {
+  const { slug } = await params
+  const restaurant = await getPublicRestaurant(slug)
+  if (!restaurant) return { title: 'Restaurant not found' }
+
+  const place = [restaurant.locality, restaurant.city].filter(Boolean).join(', ')
+  const title = `${restaurant.name} — Menu & Table Booking in ${place}`
+  const description =
+    restaurant.description ??
+    `${restaurant.name} in ${place}. See the live menu with prices in ₹ and book a table directly. ${restaurant.cuisine}.`
+  const image = restaurant.coverImageUrl || '/images/menu-spread.png'
+
+  return {
+    title,
+    description,
+    alternates: { canonical: `/r/${restaurant.slug}` },
+    openGraph: {
+      title,
+      description,
+      type: 'website',
+      locale: 'en_IN',
+      images: [{ url: image, width: 1200, height: 630, alt: restaurant.name }],
+    },
+    twitter: { card: 'summary_large_image', title, description, images: [image] },
+  }
+}
+
+export default async function RestaurantPublicPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string }>
+  searchParams: Promise<{ lref?: string; src?: string; book?: string }>
+}) {
+  const { slug } = await params
+  const query = await searchParams
+  const restaurant = await getPublicRestaurant(slug)
+  if (!restaurant) notFound()
+
+  const [categories, settingsRow, headerList] = await Promise.all([
+    getPublicMenu(restaurant.id),
+    getBookingSettingsRow(restaurant.id),
+    headers(),
+  ])
+
+  const rules = settingsRow ? toSlotRules(settingsRow) : DEFAULT_SLOT_RULES
+  const today = istDateString()
+  const maxDate = addDaysToDateString(today, rules.advanceDays)
+  const dateOptions = buildDateOptions(today, rules.advanceDays)
+  const view = toRestaurantView(restaurant)
+  const appUrl = resolveAppUrl(headerList)
+  const linkCode = query.lref?.slice(0, 16)
+  const whatsappDigits = restaurant.whatsappNumber.replace(/\D/g, '')
+  const enquiryWhatsapp = `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(
+    `Hi ${restaurant.name}, I'd like to enquire about a private dining event.`,
+  )}`
+
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'Restaurant',
+    '@id': `${appUrl}/r/${restaurant.slug}#restaurant`,
+    name: restaurant.name,
+    description: restaurant.description ?? undefined,
+    servesCuisine: restaurant.cuisine.split('·').map((s) => s.trim()),
+    priceRange: '₹₹',
+    telephone: restaurant.phone,
+    url: `${appUrl}/r/${restaurant.slug}`,
+    image: `${appUrl}${restaurant.coverImageUrl || '/images/menu-spread.png'}`,
+    acceptsReservations: restaurant.isAcceptingBookings,
+    openingHours: restaurant.operatingHours ?? undefined,
+    hasMenu: {
+      '@type': 'Menu',
+      hasMenuSection: categories.map((category) => ({
+        '@type': 'MenuSection',
+        name: category.name,
+        description: category.description ?? undefined,
+        hasMenuItem: category.items.map((item) => ({
+          '@type': 'MenuItem',
+          name: item.name,
+          description: item.description ?? undefined,
+          suitableForDiet:
+            item.diet === 'veg' || item.diet === 'jain'
+              ? ['https://schema.org/VegetarianDiet']
+              : undefined,
+          offers: {
+            '@type': 'Offer',
+            price: item.priceInr,
+            priceCurrency: 'INR',
+          },
+        })),
+      })),
+    },
+    address: {
+      '@type': 'PostalAddress',
+      streetAddress: restaurant.locality ?? undefined,
+      addressLocality: restaurant.city,
+      addressCountry: 'IN',
+    },
+  }
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        // Restaurant fields are serialized as JSON; `<` is escaped to prevent script breakout.
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
+      />
+      <SiteExperience
+        restaurant={view}
+        categories={categories}
+        dateOptions={dateOptions}
+        minDate={today}
+        maxDate={maxDate}
+        minPartySize={rules.minPartySize}
+        maxPartySize={rules.maxPartySize}
+        linkCode={linkCode}
+        initialOpenBooking={query.book === '1'}
+      />
+      <EnquirySection
+        slug={restaurant.slug}
+        restaurantName={restaurant.name}
+        whatsappHref={enquiryWhatsapp}
+        linkCode={linkCode}
+      />
+      <SiteFooter restaurant={view} whatsappHref={enquiryWhatsapp} />
+    </>
+  )
+}

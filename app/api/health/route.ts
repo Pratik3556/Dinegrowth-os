@@ -1,0 +1,40 @@
+import { sql } from 'drizzle-orm'
+import { db } from '@/lib/db'
+import { brevoConfigured } from '@/lib/email/config'
+import { whatsappIsConfigured } from '@/lib/whatsapp'
+import { razorpayConfigured } from '@/lib/billing'
+
+export const dynamic = 'force-dynamic'
+
+export async function GET() {
+  const startedAt = Date.now()
+  let database: 'connected' | 'degraded' = 'connected'
+
+  try {
+    await db.execute(sql`select 1`)
+  } catch {
+    database = 'degraded'
+  }
+
+  const ok = database === 'connected'
+
+  return Response.json(
+    {
+      ok,
+      status: ok ? 'healthy' : 'degraded',
+      database,
+      latencyMs: Date.now() - startedAt,
+      integrations: {
+        email: brevoConfigured() ? 'live' : 'sandbox',
+        whatsapp: whatsappIsConfigured() ? 'live' : 'sandbox',
+        billing: razorpayConfigured() ? 'live' : 'sandbox',
+        cron: Boolean(process.env.CRON_SECRET) ? 'configured' : 'missing',
+      },
+      timestamp: new Date().toISOString(),
+    },
+    {
+      status: ok ? 200 : 503,
+      headers: { 'Cache-Control': 'no-store' },
+    },
+  )
+}

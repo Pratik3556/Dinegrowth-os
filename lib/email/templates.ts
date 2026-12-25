@@ -1,0 +1,251 @@
+import { escapeHtml } from '@/lib/security'
+import { formatInr } from '@/lib/format'
+
+type Email = { subject: string; html: string }
+
+const PAPER = '#f7f5ef'
+const INK = '#391314'
+const MUTED = '#715c58'
+const RED = '#880e16'
+const LINE = '#e2d9d1'
+const WHITE = '#ffffff'
+
+function button(label: string, href: string, variant: 'primary' | 'outline' = 'primary') {
+  const style =
+    variant === 'primary'
+      ? `background:${RED};color:${WHITE};border:1px solid ${RED};`
+      : `background:transparent;color:${INK};border:1px solid ${INK};`
+  return `<a href="${escapeHtml(href)}" style="display:inline-block;padding:12px 22px;border-radius:100px;font-weight:700;font-size:14px;text-decoration:none;${style}">${escapeHtml(label)}</a>`
+}
+
+function shell(inner: string, preheader: string): string {
+  return `<!doctype html>
+<html lang="en-IN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DineGrowth</title></head>
+<body style="margin:0;padding:0;background:${PAPER};font-family:Arial,Helvetica,sans-serif;color:${INK};">
+<span style="display:none;max-height:0;overflow:hidden;opacity:0;">${escapeHtml(preheader)}</span>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${PAPER};padding:28px 14px;">
+<tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;">
+<tr><td style="padding:0 4px 20px;">
+  <table role="presentation" cellpadding="0" cellspacing="0"><tr>
+    <td style="padding-right:10px;vertical-align:middle;">
+      <img src="https://dinegrowth.com/logo.webp" alt="DineGrowth" width="28" height="28" style="display:block;border-radius:7px;" />
+    </td>
+    <td style="vertical-align:middle;font-size:15px;font-weight:700;letter-spacing:-0.02em;color:${INK};">DineGrowth</td>
+  </tr></table>
+</td></tr>
+<tr><td style="background:${WHITE};border:1px solid ${LINE};border-radius:19px;padding:30px 26px;">
+${inner}
+</td></tr>
+<tr><td style="padding:18px 8px;font-size:12px;line-height:1.6;color:${MUTED};">
+  Sent by DineGrowth OS · You are receiving this because you booked, enquired or opted in with this restaurant.
+</td></tr>
+</table>
+</td></tr></table>
+</body></html>`
+}
+
+function heading(text: string) {
+  return `<h1 style="margin:0 0 14px;font-size:26px;line-height:1.12;letter-spacing:-0.045em;color:${INK};">${escapeHtml(text)}</h1>`
+}
+
+function p(text: string) {
+  return `<p style="margin:0 0 14px;font-size:15px;line-height:1.6;color:${INK};">${text}</p>`
+}
+
+function detailRows(rows: Array<[string, string]>) {
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0;border:1px solid ${LINE};border-radius:12px;overflow:hidden;">${rows
+    .map(
+      ([k, v], i) =>
+        `<tr><td style="padding:10px 14px;font-size:12px;text-transform:uppercase;letter-spacing:0.05em;color:${MUTED};font-weight:700;width:42%;${i > 0 ? `border-top:1px solid ${LINE};` : ''}">${escapeHtml(k)}</td><td style="padding:10px 14px;font-size:14px;color:${INK};font-weight:600;${i > 0 ? `border-top:1px solid ${LINE};` : ''}">${escapeHtml(v)}</td></tr>`,
+    )
+    .join('')}</table>`
+}
+
+export function otpEmail(input: { code: string; link: string; expiresMinutes: number }): Email {
+  const html = shell(
+    `${heading('Your sign-in code')}
+     ${p('Use this 6-digit code to sign in to DineGrowth OS. It expires in ' + input.expiresMinutes + ' minutes and works once.')}
+     <div style="margin:18px 0;padding:18px;text-align:center;background:${PAPER};border:1px solid ${LINE};border-radius:12px;font-size:34px;letter-spacing:0.28em;font-weight:700;color:${INK};">${escapeHtml(input.code)}</div>
+     ${p('Prefer a single tap? The secure link below signs you in on this device.')}
+     <div style="margin:18px 0;">${button('Sign in to DineGrowth OS', input.link)}</div>
+     ${p(`<span style="color:${MUTED};">Didn&apos;t request this? You can safely ignore this email.</span>`)}`,
+    `Your DineGrowth OS sign-in code is ${input.code}`,
+  )
+  return { subject: `${input.code} is your DineGrowth OS sign-in code`, html }
+}
+
+export function bookingConfirmationEmail(input: {
+  restaurantName: string
+  guestName: string
+  code: string
+  dateLabel: string
+  timeLabel: string
+  partySize: number
+  mapsUrl?: string | null
+  restaurantPhone: string
+}): Email {
+  const html = shell(
+    `${heading('Table confirmed')}
+     ${p(`${escapeHtml(input.guestName)}, your table at <strong>${escapeHtml(input.restaurantName)}</strong> is booked. Show this reference at the door.`)}
+     ${detailRows([
+       ['Reference', input.code],
+       ['Date', input.dateLabel],
+       ['Time', input.timeLabel],
+       ['Guests', String(input.partySize)],
+       ['Restaurant', input.restaurantName],
+     ])}
+     ${p(`Need to change plans? Call the restaurant on <a href="tel:${escapeHtml(input.restaurantPhone)}" style="color:${RED};font-weight:700;">${escapeHtml(input.restaurantPhone)}</a>.`)}
+     ${input.mapsUrl ? `<div style="margin:18px 0;">${button('Get directions', input.mapsUrl, 'outline')}</div>` : ''}`,
+    `Your table on ${input.dateLabel} at ${input.timeLabel} is confirmed.`,
+  )
+  return { subject: `Booking confirmed — ${input.restaurantName}, ${input.dateLabel} at ${input.timeLabel}`, html }
+}
+
+export function bookingNotificationEmail(input: {
+  restaurantName: string
+  code: string
+  guestName: string
+  guestPhone: string
+  guestEmail?: string | null
+  partySize: number
+  dateLabel: string
+  timeLabel: string
+  occasion?: string | null
+  notes?: string | null
+  source: string
+}): Email {
+  const rows: Array<[string, string]> = [
+    ['Reference', input.code],
+    ['Guest', input.guestName],
+    ['Phone', input.guestPhone],
+    ['Guests', String(input.partySize)],
+    ['When', `${input.dateLabel} · ${input.timeLabel}`],
+    ['Source', input.source],
+  ]
+  if (input.guestEmail) rows.push(['Email', input.guestEmail])
+  if (input.occasion) rows.push(['Occasion', input.occasion])
+  if (input.notes) rows.push(['Notes', input.notes])
+  const html = shell(
+    `${heading('New table booking')}
+     ${p(`A new booking just landed at <strong>${escapeHtml(input.restaurantName)}</strong>.`)}
+     ${detailRows(rows)}`,
+    `${input.guestName} booked for ${input.partySize} on ${input.dateLabel} at ${input.timeLabel}`,
+  )
+  return { subject: `New booking: ${input.guestName} · ${input.partySize} guests · ${input.dateLabel}, ${input.timeLabel}`, html }
+}
+
+export function enquiryNotificationEmail(input: {
+  restaurantName: string
+  name: string
+  phone: string
+  email?: string | null
+  kind: string
+  preferredDate?: string | null
+  partySize?: number | null
+  message: string
+}): Email {
+  const rows: Array<[string, string]> = [
+    ['Name', input.name],
+    ['Phone', input.phone],
+    ['Type', input.kind],
+  ]
+  if (input.email) rows.push(['Email', input.email])
+  if (input.preferredDate) rows.push(['Preferred date', input.preferredDate])
+  if (input.partySize) rows.push(['Guests', String(input.partySize)])
+  rows.push(['Message', input.message])
+  const html = shell(
+    `${heading('New private dining enquiry')}
+     ${p(`An enquiry is waiting on the Host desk for <strong>${escapeHtml(input.restaurantName)}</strong>.`)}
+     ${detailRows(rows)}`,
+    `${input.name} asked about ${input.kind.toLowerCase()}`,
+  )
+  return { subject: `Enquiry: ${input.kind} — ${input.name}`, html }
+}
+
+export function feedbackAlertEmail(input: {
+  restaurantName: string
+  guestName?: string | null
+  guestPhone: string
+  rating: number
+  comment?: string | null
+}): Email {
+  const html = shell(
+    `${heading('A guest needs a call back')}
+     ${p(`A guest rated their recent visit to <strong>${escapeHtml(input.restaurantName)}</strong> <strong>${input.rating} out of 5</strong> and left private feedback. No public review was requested.`)}
+     ${detailRows([
+       ['Guest', input.guestName || 'Unnamed guest'],
+       ['Phone', input.guestPhone],
+       ['Rating', `${input.rating} / 5`],
+       ['Feedback', input.comment || 'No comment left'],
+     ])}
+     ${p(`<span style="color:${MUTED};">Call within 24 hours to recover the relationship.</span>`)}`,
+    `${input.guestName || 'A guest'} rated ${input.rating}/5 — please follow up privately.`,
+  )
+  return { subject: `${input.rating}/5 private feedback — call ${input.guestName || input.guestPhone}`, html }
+}
+
+export function reviewCheckinEmail(input: {
+  restaurantName: string
+  guestName: string
+  reviewUrl: string
+}): Email {
+  const html = shell(
+    `${heading('How was your visit?')}
+     ${p(`Hi ${escapeHtml(input.guestName)}, thank you for dining at <strong>${escapeHtml(input.restaurantName)}</strong>. It takes one tap to tell us how it went.`)}
+     <div style="margin:20px 0;">${button('Rate your visit', input.reviewUrl)}</div>
+     ${p(`<span style="color:${MUTED};">If something was not right, we would rather hear it privately and fix it.</span>`)}`,
+    `One tap to tell ${input.restaurantName} how your visit went.`,
+  )
+  return { subject: `How was your visit to ${input.restaurantName}?`, html }
+}
+
+export type DigestStats = {
+  covers: number
+  bookings: number
+  newGuests: number
+  enquiries: number
+  reviewClicks: number
+  vouchersRedeemed: number
+  revenuePipelineInr?: number
+  topChannel: { label: string; conversions: number } | null
+}
+
+export function weeklyDigestEmail(input: {
+  restaurantName: string
+  ownerName: string
+  weekLabel: string
+  stats: DigestStats
+  baseUrl: string
+}): Email {
+  const { stats } = input
+  const tile = (label: string, value: string) =>
+    `<td width="50%" style="padding:6px;"><div style="border:1px solid ${LINE};border-radius:14px;padding:16px;background:${PAPER};"><div style="font-size:11px;text-transform:uppercase;letter-spacing:0.055em;font-weight:700;color:${MUTED};">${escapeHtml(label)}</div><div style="font-size:28px;font-weight:700;letter-spacing:-0.05em;margin-top:6px;color:${INK};">${escapeHtml(value)}</div></div></td>`
+  const html = shell(
+    `${heading('Your week in covers')}
+     ${p(`Hi ${escapeHtml(input.ownerName)}, here is how <strong>${escapeHtml(input.restaurantName)}</strong> performed for ${escapeHtml(input.weekLabel)}.`)}
+     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:16px 0;"><tr>${tile('Guests booked', String(stats.covers))}${tile('Bookings', String(stats.bookings))}</tr><tr>${tile('New guests captured', String(stats.newGuests))}${tile('Google review clicks', String(stats.reviewClicks))}</tr><tr>${tile('Vouchers redeemed', String(stats.vouchersRedeemed))}${tile('Open enquiries', String(stats.enquiries))}</tr></table>
+     ${p(`Top channel this week: <strong>${escapeHtml(stats.topChannel ? `${stats.topChannel.label} (${stats.topChannel.conversions} bookings)` : 'Not enough tracked data yet')}</strong>`)}
+     ${stats.revenuePipelineInr ? p(`Estimated direct-dine value from vouchers and bookings: <strong>${escapeHtml(formatInr(stats.revenuePipelineInr))}</strong>`) : ''}
+     <div style="margin:20px 0;">${button('Open your dashboard', `${input.baseUrl}/dashboard`)}</div>`,
+    `Covers, new guests and review clicks for ${input.weekLabel}.`,
+  )
+  return { subject: `Monday digest — ${input.restaurantName}, ${input.weekLabel}`, html }
+}
+
+export function teamInviteEmail(input: {
+  restaurantName: string
+  roleLabel: string
+  inviterName: string
+  inviteUrl: string
+}): Email {
+  const html = shell(
+    `${heading(`You are invited to ${input.restaurantName}`)}
+     ${p(`${escapeHtml(input.inviterName)} invited you to join <strong>${escapeHtml(input.restaurantName)}</strong> on DineGrowth OS as a <strong>${escapeHtml(input.roleLabel)}</strong>.`)}
+     ${p('Sign in with this email address using a one-time code — no password to remember.')}
+     <div style="margin:20px 0;">${button('Accept invitation', input.inviteUrl)}</div>
+     ${p(`<span style="color:${MUTED};">This invitation link expires in 7 days.</span>`)}`,
+    `${input.inviterName} invited you to ${input.restaurantName} as ${input.roleLabel}.`,
+  )
+  return { subject: `Invitation: join ${input.restaurantName} on DineGrowth OS`, html }
+}

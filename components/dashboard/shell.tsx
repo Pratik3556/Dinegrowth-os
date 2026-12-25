@@ -1,0 +1,316 @@
+'use client'
+
+import { useEffect, useState, useTransition } from 'react'
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import {
+  BarChart3,
+  CalendarCheck2,
+  CreditCard,
+  ExternalLink,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  QrCode,
+  Settings,
+  Star,
+  Ticket,
+  Users,
+  UtensilsCrossed,
+  X,
+  Zap,
+  type LucideIcon,
+} from 'lucide-react'
+import { BrandMark } from '@/components/ui/brand'
+import { SelectMenu } from '@/components/ui/select-menu'
+import { signOutAction, switchOutletAction } from '@/app/dashboard/actions'
+import { cn } from '@/lib/utils'
+
+type NavItem = { href: string; label: string; group: 'Desk' | 'Grow' | 'Account' }
+
+const NAV_ICONS: Record<string, LucideIcon> = {
+  '/dashboard': LayoutDashboard,
+  '/dashboard/bookings': CalendarCheck2,
+  '/dashboard/vouchers': Ticket,
+  '/dashboard/guests': Users,
+  '/dashboard/menu': UtensilsCrossed,
+  '/dashboard/qr': QrCode,
+  '/dashboard/reviews': Star,
+  '/dashboard/automation': Zap,
+  '/dashboard/analytics': BarChart3,
+  '/dashboard/settings': Settings,
+  '/dashboard/billing': CreditCard,
+}
+
+function getInitials(name: string | null, email: string): string {
+  const source = (name?.trim() || email.split('@')[0] || 'DG').trim()
+  const parts = source.split(/\s+/)
+  if (parts.length >= 2) return `${parts[0]![0]}${parts[1]![0]}`.toUpperCase()
+  return source.slice(0, 2).toUpperCase()
+}
+
+export function DashboardShell({
+  navItems,
+  roleLabel,
+  restaurant,
+  memberships,
+  userEmail,
+  userName,
+  sandboxMode = false,
+  children,
+}: {
+  navItems: NavItem[]
+  roleLabel: string
+  restaurant: { id: string; name: string; slug: string; locality: string | null; city: string; planName: string }
+  memberships: Array<{ id: string; label: string }>
+  userEmail: string
+  userName: string | null
+  sandboxMode?: boolean
+  children: React.ReactNode
+}) {
+  const pathname = usePathname()
+  const [open, setOpen] = useState(false)
+  const [switching, startSwitching] = useTransition()
+
+  const groups: Array<NavItem['group']> = ['Desk', 'Grow', 'Account']
+
+  useEffect(() => {
+    if (!open) return
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') setOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [open])
+
+  function isActive(href: string) {
+    if (href === '/dashboard') return pathname === '/dashboard'
+    return pathname === href || pathname.startsWith(`${href}/`)
+  }
+
+  const activeNav = navItems.find((item) => isActive(item.href))
+
+  function switchOutlet(value: string) {
+    if (value === restaurant.id) return
+    startSwitching(() => {
+      void switchOutletAction(value)
+    })
+  }
+
+  const sidebar = (
+    <div className="flex h-full flex-col bg-white">
+      <div className="flex h-16 items-center justify-between border-b border-line px-5">
+        <Link href="/dashboard" aria-label="DineGrowth dashboard" className="transition-opacity hover:opacity-80">
+          <BrandMark size="md" />
+        </Link>
+        <button
+          type="button"
+          onClick={() => setOpen(false)}
+          className="flex size-8 items-center justify-center rounded-full border border-line text-muted transition-colors hover:border-ink hover:text-ink lg:hidden"
+          aria-label="Close navigation"
+        >
+          <X className="size-4" aria-hidden="true" />
+        </button>
+      </div>
+
+      <div className="px-4 pb-2 pt-4">
+        <div className="rounded-xl border border-line bg-paper/75 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
+              {memberships.length > 1 ? 'Active outlet' : 'Outlet'}
+            </p>
+            <span className="rounded-full border border-line bg-white px-2 py-0.5 text-[10px] font-semibold text-muted">
+              {roleLabel}
+            </span>
+          </div>
+          {memberships.length > 1 ? (
+            <div className="mt-2">
+              <SelectMenu
+                options={memberships.map((m) => ({ value: m.id, label: m.label }))}
+                defaultValue={restaurant.id}
+                onChange={switchOutlet}
+                disabled={switching}
+                placeholder="Choose outlet"
+              />
+            </div>
+          ) : (
+            <p className="mt-1.5 truncate text-[14px] font-semibold tracking-[-0.015em] text-ink">
+              {restaurant.name}
+            </p>
+          )}
+          <p className="mt-1 truncate text-[12px] text-muted">
+            {[restaurant.locality, restaurant.city].filter(Boolean).join(', ')} · {restaurant.planName}
+          </p>
+        </div>
+      </div>
+
+      <nav aria-label="Dashboard" className="flex-1 overflow-y-auto px-3 py-3">
+        {groups.map((group) => {
+          const items = navItems.filter((item) => item.group === group)
+          if (items.length === 0) return null
+          return (
+            <div key={group} className="mb-5 last:mb-0">
+              <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.11em] text-muted/80">
+                {group}
+              </p>
+              <ul className="grid gap-0.5">
+                {items.map((item) => {
+                  const active = isActive(item.href)
+                  const Icon = NAV_ICONS[item.href] ?? LayoutDashboard
+                  return (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        onClick={() => setOpen(false)}
+                        aria-current={active ? 'page' : undefined}
+                        className={cn(
+                          'relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13.5px] font-medium transition-colors duration-150',
+                          active
+                            ? 'bg-red/[0.07] font-semibold text-red'
+                            : 'text-ink/75 hover:bg-stone/70 hover:text-ink',
+                        )}
+                      >
+                        {active ? (
+                          <span
+                            aria-hidden="true"
+                            className="absolute inset-y-1.5 left-0 w-[2.5px] rounded-full bg-red"
+                          />
+                        ) : null}
+                        <Icon
+                          className={cn(
+                            'size-[15px] shrink-0 transition-colors',
+                            active ? 'text-red' : 'text-muted',
+                          )}
+                          strokeWidth={active ? 2.1 : 1.75}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate">{item.label}</span>
+                      </Link>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          )
+        })}
+      </nav>
+
+      <div className="border-t border-line p-4">
+        <a
+          href={`/r/${restaurant.slug}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center justify-between rounded-lg border border-line bg-paper/60 px-3 py-2 text-[12.5px] font-semibold text-ink transition-colors hover:border-ink/40 hover:bg-white"
+        >
+          <span>View live menu</span>
+          <ExternalLink className="size-3.5 text-muted" aria-hidden="true" />
+        </a>
+        <div className="mt-3 flex items-center gap-2.5 px-0.5">
+          <span
+            aria-hidden="true"
+            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-stone text-[11px] font-bold tracking-tight text-ink ring-1 ring-line"
+          >
+            {getInitials(userName, userEmail)}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[12.5px] font-semibold leading-tight text-ink">
+              {userName || 'Signed in'}
+            </p>
+            <p className="truncate text-[11px] text-muted">{userEmail}</p>
+          </div>
+          <form action={signOutAction}>
+            <button
+              type="submit"
+              title="Sign out"
+              className="inline-flex size-8 items-center justify-center rounded-full border border-transparent text-muted transition-colors hover:border-line hover:bg-paper hover:text-ink"
+              aria-label="Sign out"
+            >
+              <LogOut className="size-3.5" aria-hidden="true" />
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  )
+
+  return (
+    <div className="min-h-screen bg-paper">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[252px] border-r border-line bg-white lg:block">
+        {sidebar}
+      </aside>
+
+      {open ? (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <button
+            type="button"
+            className="absolute inset-0 bg-[#1e100f]/45 backdrop-blur-[2px]"
+            aria-label="Close navigation overlay"
+            onClick={() => setOpen(false)}
+          />
+          <aside className="absolute inset-y-0 left-0 w-[276px] max-w-[85vw] border-r border-line bg-white shadow-[0_24px_60px_rgba(36,21,20,0.22)]">
+            {sidebar}
+          </aside>
+        </div>
+      ) : null}
+
+      <div className="lg:pl-[252px]">
+        {/* Mobile sticky bar */}
+        <div className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-line bg-paper/92 px-4 backdrop-blur-md lg:hidden">
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            className="flex h-8.5 items-center gap-2 rounded-full border border-line bg-white px-3 text-[12.5px] font-semibold"
+            aria-label="Open navigation"
+          >
+            <Menu className="size-4" aria-hidden="true" />
+            Menu
+          </button>
+          <Link href="/dashboard" aria-label="DineGrowth">
+            <BrandMark size="sm" />
+          </Link>
+          <span className="rounded-full border border-line bg-white px-2.5 py-0.5 text-[10.5px] font-semibold text-muted">
+            {roleLabel}
+          </span>
+        </div>
+
+        {/* Desktop utility bar */}
+        <div className="sticky top-0 z-20 hidden h-14 items-center justify-between border-b border-line/80 bg-paper/90 px-9 backdrop-blur-md lg:flex">
+          <div className="flex items-center gap-2 text-[12.5px]">
+            <span className="text-muted">{restaurant.name}</span>
+            <span className="text-[#c9beb2]" aria-hidden="true">/</span>
+            <span className="font-semibold text-ink">{activeNav?.label ?? 'Home'}</span>
+          </div>
+          <div className="flex items-center gap-2.5">
+            {sandboxMode ? (
+              <span
+                title="Brevo email or WhatsApp Cloud API credentials are not set yet — messages are logged safely without sending."
+                className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-2.5 py-1 text-[11px] font-semibold text-muted"
+              >
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-[#b37432]" />
+                Sandbox
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-2.5 py-1 text-[11px] font-semibold text-ink">
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-[#2a7a3b]" />
+                Live
+              </span>
+            )}
+            <a
+              href={`/r/${restaurant.slug}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1 text-[12px] font-semibold text-ink transition-colors hover:border-ink/40"
+            >
+              Public page
+              <ExternalLink className="size-3 text-muted" aria-hidden="true" />
+            </a>
+          </div>
+        </div>
+
+        <main className="dg-enter mx-auto w-full max-w-[1160px] px-4 py-7 sm:px-6 lg:px-9 lg:py-9">
+          {children}
+        </main>
+      </div>
+    </div>
+  )
+}

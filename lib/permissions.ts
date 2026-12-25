@@ -1,0 +1,112 @@
+import type { MemberRole } from '@/lib/db/schema'
+
+export type Capability =
+  | 'dashboard:read'
+  | 'menu:read'
+  | 'menu:write'
+  | 'bookings:read'
+  | 'bookings:write'
+  | 'guests:read'
+  | 'guests:write'
+  | 'guests:export'
+  | 'vouchers:read'
+  | 'vouchers:write'
+  | 'reviews:read'
+  | 'reviews:write'
+  | 'automation:read'
+  | 'automation:write'
+  | 'analytics:read'
+  | 'links:write'
+  | 'settings:write'
+  | 'team:manage'
+  | 'billing:manage'
+
+const HOST: readonly Capability[] = [
+  'bookings:read',
+  'bookings:write',
+  'vouchers:read',
+  'vouchers:write',
+  'reviews:read',
+  'reviews:write',
+]
+
+const MANAGER: readonly Capability[] = [
+  'dashboard:read',
+  'menu:read',
+  'menu:write',
+  'bookings:read',
+  'bookings:write',
+  'guests:read',
+  'guests:write',
+  'guests:export',
+  'vouchers:read',
+  'vouchers:write',
+  'reviews:read',
+  'reviews:write',
+  'automation:read',
+  'automation:write',
+  'analytics:read',
+  'links:write',
+  'settings:write',
+]
+
+const OWNER: readonly Capability[] = [...MANAGER, 'team:manage', 'billing:manage']
+
+export const ROLE_CAPABILITIES: Record<MemberRole, readonly Capability[]> = {
+  owner: OWNER,
+  manager: MANAGER,
+  host: HOST,
+}
+
+export function can(role: MemberRole, capability: Capability): boolean {
+  return ROLE_CAPABILITIES[role].includes(capability)
+}
+
+export const ROLE_LABELS: Record<MemberRole, string> = {
+  owner: 'Owner',
+  manager: 'Manager',
+  host: 'Host',
+}
+
+export const ROLE_DESCRIPTIONS: Record<MemberRole, string> = {
+  owner: 'Full access including team, billing and payouts.',
+  manager: 'Runs menu, bookings, guests, automations and reports. No billing or team changes.',
+  host: 'Host stand only — tonight’s bookings, enquiries and voucher redemption.',
+}
+
+export const ROLE_OPTIONS: MemberRole[] = ['owner', 'manager', 'host']
+
+/** Which dashboard modules a role may open (used by the sidebar + route guards). */
+export const NAV_ITEMS: Array<{
+  href: string
+  label: string
+  capability: Capability
+  group: 'Desk' | 'Grow' | 'Account'
+}> = [
+  { href: '/dashboard', label: 'Home', capability: 'dashboard:read', group: 'Desk' },
+  { href: '/dashboard/bookings', label: 'Bookings', capability: 'bookings:read', group: 'Desk' },
+  { href: '/dashboard/vouchers', label: 'Vouchers', capability: 'vouchers:read', group: 'Desk' },
+  { href: '/dashboard/guests', label: 'Guests', capability: 'guests:read', group: 'Grow' },
+  { href: '/dashboard/menu', label: 'Menu', capability: 'menu:read', group: 'Grow' },
+  { href: '/dashboard/qr', label: 'QR Studio', capability: 'links:write', group: 'Grow' },
+  { href: '/dashboard/reviews', label: 'Reviews', capability: 'reviews:read', group: 'Grow' },
+  {
+    href: '/dashboard/automation',
+    label: 'Automations',
+    capability: 'automation:read',
+    group: 'Grow',
+  },
+  {
+    href: '/dashboard/analytics',
+    label: 'Analytics',
+    capability: 'analytics:read',
+    group: 'Grow',
+  },
+  {
+    href: '/dashboard/settings',
+    label: 'Settings',
+    capability: 'settings:write',
+    group: 'Account',
+  },
+  { href: '/dashboard/billing', label: 'Billing', capability: 'billing:manage', group: 'Account' },
+]

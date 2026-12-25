@@ -1,0 +1,547 @@
+import {
+  boolean,
+  date,
+  index,
+  integer,
+  jsonb,
+  pgEnum,
+  pgTable,
+  smallint,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core'
+
+export const memberRoleEnum = pgEnum('member_role', ['owner', 'manager', 'host'])
+export const dietEnum = pgEnum('diet_type', ['veg', 'non_veg', 'egg', 'jain'])
+export const bookingStatusEnum = pgEnum('booking_status', [
+  'confirmed',
+  'seated',
+  'completed',
+  'no_show',
+  'cancelled',
+])
+export const bookingSourceEnum = pgEnum('booking_source', [
+  'website',
+  'whatsapp',
+  'walk_in',
+  'phone',
+  'qr',
+])
+export const enquiryStatusEnum = pgEnum('enquiry_status', ['new', 'contacted', 'closed'])
+export const voucherStatusEnum = pgEnum('voucher_status', [
+  'active',
+  'redeemed',
+  'expired',
+  'void',
+])
+export const messageChannelEnum = pgEnum('message_channel', ['whatsapp', 'email'])
+export const messageStatusEnum = pgEnum('message_status', ['sent', 'dry_run', 'failed'])
+export const feedbackChannelEnum = pgEnum('feedback_channel', ['whatsapp', 'email', 'public'])
+export const trackingChannelEnum = pgEnum('tracking_channel', [
+  'instagram',
+  'google',
+  'meta_ads',
+  'table_tent',
+  'takeaway_flyer',
+  'review_stand',
+  'whatsapp',
+  'other',
+])
+export const trackingEventEnum = pgEnum('tracking_event_type', [
+  'click',
+  'booking',
+  'enquiry',
+  'voucher_redemption',
+  'review_click',
+])
+export const planEnum = pgEnum('subscription_plan', [
+  'digital_setup',
+  'growth_partnership',
+  'automation_setup',
+])
+export const subscriptionStatusEnum = pgEnum('subscription_status', [
+  'trialing',
+  'active',
+  'past_due',
+  'cancelled',
+])
+
+export type ServiceWindow = { name: string; start: string; end: string }
+
+/* ------------------------------------------------------------------ */
+/* Identity                                                            */
+/* ------------------------------------------------------------------ */
+
+export const users = pgTable(
+  'users',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    email: text('email').notNull(),
+    name: text('name'),
+    phone: text('phone'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('users_email_key').on(t.email)],
+)
+
+export const sessions = pgTable(
+  'sessions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    userAgent: text('user_agent'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('sessions_token_hash_key').on(t.tokenHash),
+    index('sessions_user_id_idx').on(t.userId),
+  ],
+)
+
+export const verificationTokens = pgTable(
+  'verification_tokens',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    email: text('email').notNull(),
+    codeHash: text('code_hash').notNull(),
+    linkTokenHash: text('link_token_hash').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    consumedAt: timestamp('consumed_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('verification_tokens_email_created_idx').on(t.email, t.createdAt)],
+)
+
+export const rateLimits = pgTable(
+  'rate_limits',
+  {
+    key: text('key').primaryKey(),
+    windowStart: timestamp('window_start', { withTimezone: true }).notNull(),
+    count: integer('count').notNull().default(0),
+  },
+)
+
+/* ------------------------------------------------------------------ */
+/* Tenancy                                                             */
+/* ------------------------------------------------------------------ */
+
+export const restaurants = pgTable(
+  'restaurants',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    slug: text('slug').notNull(),
+    name: text('name').notNull(),
+    city: text('city').notNull(),
+    locality: text('locality'),
+    cuisine: text('cuisine').notNull(),
+    format: text('format').notNull().default('Full-service restaurant'),
+    description: text('description'),
+    phone: text('phone').notNull(),
+    whatsappNumber: text('whatsapp_number').notNull(),
+    notificationEmail: text('notification_email').notNull(),
+    googleReviewUrl: text('google_review_url'),
+    googleMapsUrl: text('google_maps_url'),
+    logoUrl: text('logo_url'),
+    coverImageUrl: text('cover_image_url'),
+    operatingHours: text('operating_hours'),
+    gstin: text('gstin'),
+    isAcceptingBookings: boolean('is_accepting_bookings').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('restaurants_slug_key').on(t.slug)],
+)
+
+export const restaurantMembers = pgTable(
+  'restaurant_members',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restaurantId: uuid('restaurant_id')
+      .notNull()
+      .references(() => restaurants.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    role: memberRoleEnum('role').notNull().default('owner'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('restaurant_members_restaurant_user_key').on(t.restaurantId, t.userId),
+    index('restaurant_members_user_idx').on(t.userId),
+  ],
+)
+
+export const teamInvites = pgTable(
+  'team_invites',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restaurantId: uuid('restaurant_id')
+      .notNull()
+      .references(() => restaurants.id, { onDelete: 'cascade' }),
+    email: text('email').notNull(),
+    role: memberRoleEnum('role').notNull().default('host'),
+    tokenHash: text('token_hash').notNull(),
+    invitedByUserId: uuid('invited_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    acceptedAt: timestamp('accepted_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('team_invites_restaurant_idx').on(t.restaurantId),
+    uniqueIndex('team_invites_token_hash_key').on(t.tokenHash),
+  ],
+)
+
+/* ------------------------------------------------------------------ */
+/* Menu                                                                */
+/* ------------------------------------------------------------------ */
+
+export const menuCategories = pgTable(
+  'menu_categories',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restaurantId: uuid('restaurant_id')
+      .notNull()
+      .references(() => restaurants.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    description: text('description'),
+    sortOrder: integer('sort_order').notNull().default(0),
+    isActive: boolean('is_active').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('menu_categories_restaurant_idx').on(t.restaurantId, t.sortOrder)],
+)
+
+export const menuItems = pgTable(
+  'menu_items',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restaurantId: uuid('restaurant_id')
+      .notNull()
+      .references(() => restaurants.id, { onDelete: 'cascade' }),
+    categoryId: uuid('category_id')
+      .notNull()
+      .references(() => menuCategories.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    description: text('description'),
+    priceInr: integer('price_inr').notNull(),
+    diet: dietEnum('diet').notNull().default('veg'),
+    isJain: boolean('is_jain').notNull().default(false),
+    spiceLevel: smallint('spice_level').notNull().default(0),
+    allergens: jsonb('allergens').$type<string[]>().notNull().default([]),
+    isAvailable: boolean('is_available').notNull().default(true),
+    isSignature: boolean('is_signature').notNull().default(false),
+    imageUrl: text('image_url'),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('menu_items_restaurant_idx').on(t.restaurantId, t.sortOrder),
+    index('menu_items_category_idx').on(t.categoryId, t.sortOrder),
+  ],
+)
+
+/* ------------------------------------------------------------------ */
+/* Bookings & enquiries                                                */
+/* ------------------------------------------------------------------ */
+
+export const bookingSettings = pgTable('booking_settings', {
+  restaurantId: uuid('restaurant_id')
+    .primaryKey()
+    .references(() => restaurants.id, { onDelete: 'cascade' }),
+  slotIntervalMinutes: integer('slot_interval_minutes').notNull().default(30),
+  maxCoversPerSlot: integer('max_covers_per_slot').notNull().default(24),
+  maxPartySize: integer('max_party_size').notNull().default(12),
+  minPartySize: integer('min_party_size').notNull().default(1),
+  serviceWindows: jsonb('service_windows')
+    .$type<ServiceWindow[]>()
+    .notNull()
+    .default([
+      { name: 'Lunch', start: '12:00', end: '15:00' },
+      { name: 'Dinner', start: '19:00', end: '23:00' },
+    ]),
+  blackoutDates: jsonb('blackout_dates').$type<string[]>().notNull().default([]),
+  advanceDays: integer('advance_days').notNull().default(30),
+  autoConfirm: boolean('auto_confirm').notNull().default(true),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const guests = pgTable(
+  'guests',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restaurantId: uuid('restaurant_id')
+      .notNull()
+      .references(() => restaurants.id, { onDelete: 'cascade' }),
+    phone: text('phone').notNull(),
+    name: text('name'),
+    email: text('email'),
+    birthday: date('birthday'),
+    anniversary: date('anniversary'),
+    visitCount: integer('visit_count').notNull().default(0),
+    lastVisitAt: timestamp('last_visit_at', { withTimezone: true }),
+    tags: jsonb('tags').$type<string[]>().notNull().default([]),
+    marketingOptIn: boolean('marketing_opt_in').notNull().default(false),
+    notes: text('notes'),
+    source: text('source'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('guests_restaurant_phone_key').on(t.restaurantId, t.phone),
+    index('guests_restaurant_created_idx').on(t.restaurantId, t.createdAt),
+  ],
+)
+
+export const bookings = pgTable(
+  'bookings',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restaurantId: uuid('restaurant_id')
+      .notNull()
+      .references(() => restaurants.id, { onDelete: 'cascade' }),
+    guestId: uuid('guest_id').references(() => guests.id, { onDelete: 'set null' }),
+    code: text('code').notNull(),
+    guestName: text('guest_name').notNull(),
+    guestPhone: text('guest_phone').notNull(),
+    guestEmail: text('guest_email'),
+    partySize: integer('party_size').notNull(),
+    bookingDate: date('booking_date').notNull(),
+    bookingTime: text('booking_time').notNull(),
+    status: bookingStatusEnum('status').notNull().default('confirmed'),
+    occasion: text('occasion'),
+    notes: text('notes'),
+    source: bookingSourceEnum('source').notNull().default('website'),
+    trackingLinkId: uuid('tracking_link_id'),
+    marketingOptIn: boolean('marketing_opt_in').notNull().default(false),
+    remindedAt: timestamp('reminded_at', { withTimezone: true }),
+    followUpSentAt: timestamp('follow_up_sent_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('bookings_code_key').on(t.code),
+    index('bookings_restaurant_date_idx').on(t.restaurantId, t.bookingDate),
+    index('bookings_restaurant_status_idx').on(t.restaurantId, t.status),
+    index('bookings_restaurant_phone_idx').on(t.restaurantId, t.guestPhone),
+    index('bookings_guest_idx').on(t.guestId),
+  ],
+)
+
+export const enquiries = pgTable(
+  'enquiries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restaurantId: uuid('restaurant_id')
+      .notNull()
+      .references(() => restaurants.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    phone: text('phone').notNull(),
+    email: text('email'),
+    kind: text('kind').notNull().default('Private dining'),
+    preferredDate: date('preferred_date'),
+    partySize: integer('party_size'),
+    message: text('message').notNull(),
+    status: enquiryStatusEnum('status').notNull().default('new'),
+    source: text('source'),
+    trackingLinkId: uuid('tracking_link_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('enquiries_restaurant_status_idx').on(t.restaurantId, t.status),
+    index('enquiries_restaurant_created_idx').on(t.restaurantId, t.createdAt),
+  ],
+)
+
+/* ------------------------------------------------------------------ */
+/* Vouchers & feedback                                                 */
+/* ------------------------------------------------------------------ */
+
+export const vouchers = pgTable(
+  'vouchers',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restaurantId: uuid('restaurant_id')
+      .notNull()
+      .references(() => restaurants.id, { onDelete: 'cascade' }),
+    code: text('code').notNull(),
+    title: text('title').notNull(),
+    description: text('description'),
+    guestId: uuid('guest_id').references(() => guests.id, { onDelete: 'set null' }),
+    issuedToPhone: text('issued_to_phone'),
+    status: voucherStatusEnum('status').notNull().default('active'),
+    redeemedAt: timestamp('redeemed_at', { withTimezone: true }),
+    redeemedByUserId: uuid('redeemed_by_user_id').references(() => users.id, {
+      onDelete: 'set null',
+    }),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('vouchers_code_key').on(t.code),
+    index('vouchers_restaurant_status_idx').on(t.restaurantId, t.status),
+  ],
+)
+
+export const feedbackResponses = pgTable(
+  'feedback_responses',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restaurantId: uuid('restaurant_id')
+      .notNull()
+      .references(() => restaurants.id, { onDelete: 'cascade' }),
+    guestId: uuid('guest_id').references(() => guests.id, { onDelete: 'set null' }),
+    bookingId: uuid('booking_id').references(() => bookings.id, { onDelete: 'set null' }),
+    channel: feedbackChannelEnum('channel').notNull().default('whatsapp'),
+    rating: smallint('rating').notNull(),
+    comment: text('comment'),
+    alertedManager: boolean('alerted_manager').notNull().default(false),
+    googleClickAt: timestamp('google_click_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('feedback_restaurant_created_idx').on(t.restaurantId, t.createdAt)],
+)
+
+/* ------------------------------------------------------------------ */
+/* Automation                                                          */
+/* ------------------------------------------------------------------ */
+
+export const whatsappRules = pgTable(
+  'whatsapp_rules',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restaurantId: uuid('restaurant_id')
+      .notNull()
+      .references(() => restaurants.id, { onDelete: 'cascade' }),
+    keyword: text('keyword').notNull(),
+    response: text('response').notNull(),
+    isActive: boolean('is_active').notNull().default(true),
+    hitCount: integer('hit_count').notNull().default(0),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('whatsapp_rules_restaurant_idx').on(t.restaurantId, t.sortOrder)],
+)
+
+export const messageLogs = pgTable(
+  'message_logs',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restaurantId: uuid('restaurant_id').references(() => restaurants.id, {
+      onDelete: 'cascade',
+    }),
+    channel: messageChannelEnum('channel').notNull(),
+    kind: text('kind').notNull(),
+    toAddress: text('to_address').notNull(),
+    guestId: uuid('guest_id').references(() => guests.id, { onDelete: 'set null' }),
+    bookingId: uuid('booking_id').references(() => bookings.id, { onDelete: 'set null' }),
+    status: messageStatusEnum('status').notNull().default('sent'),
+    provider: text('provider'),
+    providerMessageId: text('provider_message_id'),
+    subject: text('subject'),
+    bodyPreview: text('body_preview'),
+    error: text('error'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('message_logs_restaurant_created_idx').on(t.restaurantId, t.createdAt),
+    index('message_logs_kind_idx').on(t.kind),
+  ],
+)
+
+/* ------------------------------------------------------------------ */
+/* Attribution                                                         */
+/* ------------------------------------------------------------------ */
+
+export const trackingLinks = pgTable(
+  'tracking_links',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restaurantId: uuid('restaurant_id')
+      .notNull()
+      .references(() => restaurants.id, { onDelete: 'cascade' }),
+    code: text('code').notNull(),
+    label: text('label').notNull(),
+    channel: trackingChannelEnum('channel').notNull().default('other'),
+    destinationPath: text('destination_path').notNull(),
+    clicks: integer('clicks').notNull().default(0),
+    conversions: integer('conversions').notNull().default(0),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('tracking_links_code_key').on(t.code),
+    index('tracking_links_restaurant_channel_idx').on(t.restaurantId, t.channel),
+  ],
+)
+
+export const trackingEvents = pgTable(
+  'tracking_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restaurantId: uuid('restaurant_id')
+      .notNull()
+      .references(() => restaurants.id, { onDelete: 'cascade' }),
+    trackingLinkId: uuid('tracking_link_id').references(() => trackingLinks.id, {
+      onDelete: 'set null',
+    }),
+    type: trackingEventEnum('type').notNull(),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('tracking_events_restaurant_type_idx').on(t.restaurantId, t.type, t.createdAt),
+    index('tracking_events_link_idx').on(t.trackingLinkId),
+  ],
+)
+
+/* ------------------------------------------------------------------ */
+/* Billing                                                             */
+/* ------------------------------------------------------------------ */
+
+export const subscriptions = pgTable(
+  'subscriptions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restaurantId: uuid('restaurant_id')
+      .notNull()
+      .references(() => restaurants.id, { onDelete: 'cascade' }),
+    plan: planEnum('plan').notNull().default('digital_setup'),
+    status: subscriptionStatusEnum('status').notNull().default('trialing'),
+    amountInr: integer('amount_inr').notNull().default(0),
+    billingEmail: text('billing_email'),
+    billingName: text('billing_name'),
+    gstin: text('gstin'),
+    razorpaySubscriptionId: text('razorpay_subscription_id'),
+    razorpayPaymentId: text('razorpay_payment_id'),
+    currentPeriodStart: timestamp('current_period_start', { withTimezone: true }),
+    currentPeriodEnd: timestamp('current_period_end', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('subscriptions_restaurant_key').on(t.restaurantId)],
+)
+
+export type User = typeof users.$inferSelect
+export type Restaurant = typeof restaurants.$inferSelect
+export type MenuCategory = typeof menuCategories.$inferSelect
+export type MenuItem = typeof menuItems.$inferSelect
+export type Booking = typeof bookings.$inferSelect
+export type Enquiry = typeof enquiries.$inferSelect
+export type Guest = typeof guests.$inferSelect
+export type Voucher = typeof vouchers.$inferSelect
+export type TrackingLink = typeof trackingLinks.$inferSelect
+export type BookingSettingsRow = typeof bookingSettings.$inferSelect
+export type MemberRole = (typeof memberRoleEnum.enumValues)[number]
