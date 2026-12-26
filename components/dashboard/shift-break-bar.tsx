@@ -1,7 +1,8 @@
 'use client'
 
 import { useState } from 'react'
-import { Coffee, Play, Square } from 'lucide-react'
+import Link from 'next/link'
+import { Clock, Coffee, Play, Square } from 'lucide-react'
 import type { ActiveShiftView } from '@/lib/services/shifts'
 import { cn } from '@/lib/utils'
 
@@ -91,6 +92,13 @@ export function ShiftBreakBar({
 
       <div className="flex flex-wrap items-center gap-2">
         {error ? <span className="text-[12px] font-medium text-red">{error}</span> : null}
+        <Link
+          href="/dashboard/shifts"
+          className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1.5 text-[12px] font-semibold text-muted hover:border-ink hover:text-ink"
+        >
+          <Clock className="size-3.5" aria-hidden="true" />
+          My hours
+        </Link>
         {status === 'ended' ? (
           <button
             type="button"

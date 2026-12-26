@@ -7,9 +7,13 @@ import { CheckCircle2, Printer } from 'lucide-react'
 export function TableBillActions({
   sessionId,
   alreadyClosed,
+  canMarkPaid = true,
+  incompleteCount = 0,
 }: {
   sessionId: string
   alreadyClosed: boolean
+  canMarkPaid?: boolean
+  incompleteCount?: number
 }) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
@@ -54,6 +58,11 @@ export function TableBillActions({
         <div className="flex items-center justify-center gap-1.5 rounded-full border border-[#cde0cc] bg-[#f3f8f2] px-4 py-2 text-[12px] font-bold text-[#224d28]">
           <CheckCircle2 className="size-4" />
           Paid — Table released &amp; available
+        </div>
+      ) : !canMarkPaid ? (
+        <div className="rounded-xl border border-[#e6d6c3] bg-[#fbf7f2] px-4 py-2.5 text-center text-[11.5px] font-semibold text-[#7a4b1f]">
+          Cannot mark paid yet — finish &amp; serve {incompleteCount} remaining{' '}
+          {incompleteCount === 1 ? 'order' : 'orders'} first.
         </div>
       ) : (
         <button

@@ -181,12 +181,9 @@ export async function updateShiftAction(
   return { ok: true, shift: null }
 }
 
-/**
- * Picks the least-busy active waiter (never anyone on break or off shift).
- * Falls back to null if nobody is actively on shift — owner/manager or any waiter who resumes can still handle it.
- */
-export async function pickAvailableWaiterId(restaurantId: string): Promise<string | null> {
-  const activeWaiters = await db
+/** Returns active floor staff count (waiter, host, manager, owner currently clocked in & NOT on break). */
+export async function countActiveFloorStaff(restaurantId: string): Promise<number> {
+  const rows = await db
     .select({ userId: staffShifts.userId })
     .from(staffShifts)
     .innerJoin(
@@ -200,33 +197,117 @@ export async function pickAvailableWaiterId(restaurantId: string): Promise<strin
       and(
         eq(staffShifts.restaurantId, restaurantId),
         eq(staffShifts.status, 'active'),
-        inArray(restaurantMembers.role, ['waiter', 'manager', 'owner']),
+        inArray(restaurantMembers.role, ['waiter', 'host', 'manager', 'owner']),
+      ),
+    )
+  return new Set(rows.map((r) => r.userId)).size
+}
+
+/**
+ * Smart time-aware floor assignment:
+ * - Only active staff (status = 'active', NOT on break / off shift) are eligible.
+ * - Orders currently cooking in kitchen ('sent_to_kitchen' / 'preparing') do NOT block a waiter!
+ * - Only hands-on tasks ('pending_verification' / 'ready') count as busy load.
+ * - Priority: free waiter -> least-busy waiter -> active host (backup!) -> active manager -> active owner.
+ */
+export async function pickSmartAssignee(
+  restaurantId: string,
+  options?: { currentUserId?: string | null; preferDifferent?: boolean },
+): Promise<string | null> {
+  const activeStaff = await db
+    .select({ userId: staffShifts.userId, role: restaurantMembers.role })
+    .from(staffShifts)
+    .innerJoin(
+      restaurantMembers,
+      and(
+        eq(restaurantMembers.restaurantId, staffShifts.restaurantId),
+        eq(restaurantMembers.userId, staffShifts.userId),
+      ),
+    )
+    .where(
+      and(
+        eq(staffShifts.restaurantId, restaurantId),
+        eq(staffShifts.status, 'active'),
+        inArray(restaurantMembers.role, ['waiter', 'host', 'manager', 'owner']),
       ),
     )
 
-  if (activeWaiters.length === 0) return null
-  const uniqueIds = Array.from(new Set(activeWaiters.map((w) => w.userId)))
+  if (activeStaff.length === 0) return null
 
-  const openOrders = await db
+  const roleByUser = new Map<string, MemberRole>()
+  for (const s of activeStaff) {
+    if (!roleByUser.has(s.userId)) roleByUser.set(s.userId, s.role)
+  }
+
+  // Count ONLY active hands-on tasks (verifying new orders or delivering ready food)
+  const handsOnOrders = await db
     .select({ assignedToUserId: orders.assignedToUserId })
     .from(orders)
     .where(
       and(
         eq(orders.restaurantId, restaurantId),
-        inArray(orders.status, ['pending_verification', 'approved', 'sent_to_kitchen', 'preparing', 'ready']),
+        inArray(orders.status, ['pending_verification', 'ready']),
       ),
     )
 
   const load = new Map<string, number>()
-  for (const id of uniqueIds) load.set(id, 0)
-  for (const o of openOrders) {
+  for (const id of roleByUser.keys()) load.set(id, 0)
+  for (const o of handsOnOrders) {
     if (o.assignedToUserId && load.has(o.assignedToUserId)) {
       load.set(o.assignedToUserId, (load.get(o.assignedToUserId) ?? 0) + 1)
     }
   }
 
-  uniqueIds.sort((a, b) => (load.get(a) ?? 0) - (load.get(b) ?? 0))
-  return uniqueIds[0] ?? null
+  // Keep existing assignee ONLY if active and not currently overloaded with another hands-on task
+  if (
+    options?.currentUserId &&
+    !options.preferDifferent &&
+    roleByUser.has(options.currentUserId) &&
+    (load.get(options.currentUserId) ?? 0) <= 1
+  ) {
+    return options.currentUserId
+  }
+
+  const candidates = Array.from(roleByUser.entries())
+    .filter(([id]) => (!options?.preferDifferent ? true : id !== options.currentUserId))
+    .map(([userId, role]) => ({
+      userId,
+      role,
+      load: load.get(userId) ?? 0,
+    }))
+
+  if (candidates.length === 0) {
+    return options?.currentUserId && roleByUser.has(options.currentUserId)
+      ? options.currentUserId
+      : null
+  }
+
+  const rankRole = (role: MemberRole) => {
+    if (role === 'waiter') return 0
+    if (role === 'host') return 1
+    if (role === 'manager') return 2
+    return 3
+  }
+
+  // Prefer completely free waiters -> free hosts -> least-busy waiters -> least-busy hosts -> managers -> owners
+  candidates.sort((a, b) => {
+    const aFree = a.load === 0 ? 0 : 1
+    const bFree = b.load === 0 ? 0 : 1
+    const aWaiterOrHost = rankRole(a.role) <= 1 ? 0 : 1
+    const bWaiterOrHost = rankRole(b.role) <= 1 ? 0 : 1
+
+    if (aFree !== bFree) return aFree - bFree
+    if (aWaiterOrHost !== bWaiterOrHost) return aWaiterOrHost - bWaiterOrHost
+    if (a.load !== b.load) return a.load - b.load
+    return rankRole(a.role) - rankRole(b.role)
+  })
+
+  return candidates[0]?.userId ?? null
+}
+
+/** Back-compat alias */
+export async function pickAvailableWaiterId(restaurantId: string): Promise<string | null> {
+  return pickSmartAssignee(restaurantId)
 }
 
 function startOfTodayIST(): Date {

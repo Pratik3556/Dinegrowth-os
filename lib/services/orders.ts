@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import {
+  guests,
   menuCategories,
   menuItems,
   orderItems,
@@ -16,7 +17,7 @@ import {
 } from '@/lib/db/schema'
 import { resolveOrderConfig } from '@/lib/branding'
 import { randomToken } from '@/lib/security'
-import { pickAvailableWaiterId } from '@/lib/services/shifts'
+import { countActiveFloorStaff, pickSmartAssignee } from '@/lib/services/shifts'
 
 export type ActiveTableSessionView = {
   id: string
@@ -26,6 +27,8 @@ export type ActiveTableSessionView = {
   status: 'open' | 'bill_requested'
   openedAt: string
   orderCount: number
+  incompleteCount: number
+  canMarkPaid: boolean
   subtotalInr: number
   taxInr: number
   serviceChargeInr: number
@@ -185,11 +188,24 @@ export async function createOrder(input: {
         .limit(1)
     : []
 
-  // Auto-assign to least-busy active waiter (never anyone on break or off shift!)
+  // Strict shift gate: do NOT accept QR app orders unless at least 1 floor staff member is clocked in & NOT on break!
+  if (input.source === 'qr') {
+    const activeCount = await countActiveFloorStaff(input.restaurant.id)
+    if (activeCount === 0) {
+      return {
+        ok: false,
+        error:
+          'Online table ordering is paused because no staff member is on active shift right now. Please call your waiter or host to place your order.',
+        status: 409,
+      }
+    }
+  }
+
+  // Smart waiter -> host backup load balancing (orders cooking in kitchen do not block a waiter!)
   const assignedToUserId =
     input.source === 'waiter' && input.actorUserId
       ? input.actorUserId
-      : await pickAvailableWaiterId(input.restaurant.id)
+      : await pickSmartAssignee(input.restaurant.id)
 
   const created = await db.transaction(async (tx) => {
     // Reuse or open a reserved table session for this table
@@ -208,6 +224,7 @@ export async function createOrder(input: {
       .limit(1)
 
     let sessionId: string
+    let isNewSession = false
     if (existingSession) {
       sessionId = existingSession.id
       if (input.guestName || input.guestPhone || existingSession.status === 'bill_requested') {
@@ -221,6 +238,7 @@ export async function createOrder(input: {
           .where(eq(tableSessions.id, existingSession.id))
       }
     } else {
+      isNewSession = true
       const [newSession] = await tx
         .insert(tableSessions)
         .values({
@@ -233,6 +251,31 @@ export async function createOrder(input: {
         })
         .returning()
       sessionId = newSession!.id
+    }
+
+    // Automatically capture / update dine-in guest profile in Guests CRM!
+    const cleanPhone = input.guestPhone?.trim().slice(0, 24) || null
+    const cleanName = input.guestName?.trim().slice(0, 80) || null
+    if (cleanPhone) {
+      await tx
+        .insert(guests)
+        .values({
+          restaurantId: input.restaurant.id,
+          phone: cleanPhone,
+          name: cleanName,
+          source: input.source === 'qr' ? 'dine_in_qr' : 'dine_in',
+          visitCount: 1,
+          lastVisitAt: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: [guests.restaurantId, guests.phone],
+          set: {
+            ...(cleanName ? { name: cleanName } : {}),
+            lastVisitAt: new Date(),
+            ...(isNewSession ? { visitCount: sql`${guests.visitCount} + 1` } : {}),
+            updatedAt: new Date(),
+          },
+        })
     }
 
     const [orderRow] = await tx
@@ -421,6 +464,7 @@ export async function listLivePortalData(restaurantId: string) {
 
   const activeSessions: ActiveTableSessionView[] = openSessions.map((sess) => {
     const sessOrders = orderRows.filter((o) => o.sessionId === sess.id && o.status !== 'cancelled')
+    const incompleteCount = sessOrders.filter((o) => o.status !== 'served' && o.status !== 'completed').length
     return {
       id: sess.id,
       tableLabel: sess.tableLabel,
@@ -429,6 +473,8 @@ export async function listLivePortalData(restaurantId: string) {
       status: sess.status === 'bill_requested' ? 'bill_requested' : 'open',
       openedAt: sess.openedAt.toISOString(),
       orderCount: sessOrders.length,
+      incompleteCount,
+      canMarkPaid: sessOrders.length > 0 && incompleteCount === 0,
       subtotalInr: sessOrders.reduce((s, o) => s + o.subtotalInr, 0),
       taxInr: sessOrders.reduce((s, o) => s + o.taxInr, 0),
       serviceChargeInr: sessOrders.reduce((s, o) => s + o.serviceChargeInr, 0),
@@ -478,6 +524,7 @@ export async function listActiveTableSessions(restaurantId: string): Promise<Act
 
   return openSessions.map((sess) => {
     const sessOrders = orderRows.filter((o) => o.sessionId === sess.id)
+    const incompleteCount = sessOrders.filter((o) => o.status !== 'served' && o.status !== 'completed').length
     return {
       id: sess.id,
       tableLabel: sess.tableLabel,
@@ -486,6 +533,8 @@ export async function listActiveTableSessions(restaurantId: string): Promise<Act
       status: sess.status === 'bill_requested' ? 'bill_requested' : 'open',
       openedAt: sess.openedAt.toISOString(),
       orderCount: sessOrders.length,
+      incompleteCount,
+      canMarkPaid: sessOrders.length > 0 && incompleteCount === 0,
       subtotalInr: sessOrders.reduce((s, o) => s + o.subtotalInr, 0),
       taxInr: sessOrders.reduce((s, o) => s + o.taxInr, 0),
       serviceChargeInr: sessOrders.reduce((s, o) => s + o.serviceChargeInr, 0),
@@ -524,6 +573,9 @@ export async function getTableSessionBill(restaurantId: string, sessionId: strin
   const serviceChargeInr = validOrders.reduce((s, o) => s + o.serviceChargeInr, 0)
   const totalInr = validOrders.reduce((s, o) => s + o.totalInr, 0)
 
+  const incompleteCount = validOrders.filter((o) => o.status !== 'served' && o.status !== 'completed').length
+  const canMarkPaid = validOrders.length > 0 && incompleteCount === 0
+
   return {
     session: {
       id: session.id,
@@ -534,6 +586,8 @@ export async function getTableSessionBill(restaurantId: string, sessionId: strin
       openedAt: session.openedAt.toISOString(),
       closedAt: session.closedAt?.toISOString() ?? null,
     },
+    incompleteCount,
+    canMarkPaid,
     orders: validOrders.map((o) => ({
       id: o.id,
       orderNumber: o.orderNumber,

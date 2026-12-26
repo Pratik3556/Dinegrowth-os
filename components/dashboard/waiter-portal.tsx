@@ -1,8 +1,18 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
-import { Bell, CheckCircle2, ClipboardCheck, Plus, Printer, Volume2, VolumeX, X } from 'lucide-react'
+import {
+  Bell,
+  CheckCircle2,
+  ClipboardCheck,
+  Lock,
+  Plus,
+  Printer,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react'
 import { ShiftBreakBar } from '@/components/dashboard/shift-break-bar'
 import type { ActiveShiftView } from '@/lib/services/shifts'
 import { formatInr } from '@/lib/format'
@@ -57,8 +67,12 @@ function playChime() {
   }
 }
 
+function minsNum(iso: string): number {
+  return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000))
+}
+
 function minsAgo(iso: string): string {
-  const diff = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000))
+  const diff = minsNum(iso)
   return diff === 0 ? 'just now' : `${diff}m ago`
 }
 
@@ -68,6 +82,11 @@ const REQUEST_LABELS: Record<string, string> = {
   bill: 'Requested bill',
   assistance: 'Needs assistance',
 }
+
+type PriorityItem =
+  | { kind: 'ready'; rank: 1; timeMs: number; order: OrderWithItems }
+  | { kind: 'ping'; rank: 2; timeMs: number; request: ServiceReq }
+  | { kind: 'verify'; rank: 3; timeMs: number; order: OrderWithItems }
 
 export function WaiterPortal({
   initialVersion,
@@ -97,6 +116,7 @@ export function WaiterPortal({
   )
   const [sound, setSound] = useState(soundDefault)
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [actionError, setActionError] = useState('')
   const [newOrderOpen, setNewOrderOpen] = useState(false)
   const [tableInput, setTableInput] = useState('')
   const [guestName, setGuestName] = useState('')
@@ -122,22 +142,22 @@ export function WaiterPortal({
     if (data.activeSessions) setSessions(data.activeSessions)
     setRequests(data.serviceRequests)
     setTables(data.tables)
-    if (chime && sound) playChime()
-  }, [sound])
+    if (chime && sound && shiftStatus !== 'on_break') playChime()
+  }, [sound, shiftStatus])
 
-  // Continuous repeating bell — paused automatically when waiter is on break!
+  // Continuous repeating bell — paused automatically when waiter is on break
   useEffect(() => {
     const hasUrgent =
-      orders.some((o) => o.status === 'pending_verification') || requests.length > 0
+      orders.some((o) => o.status === 'pending_verification' || o.status === 'ready') || requests.length > 0
     if (!hasUrgent || !sound || shiftStatus === 'on_break') return
     playChime()
     const bellLoop = setInterval(() => {
       playChime()
-    }, 4000)
+    }, 4500)
     return () => clearInterval(bellLoop)
   }, [orders, requests, sound, shiftStatus])
 
-  // Lightweight conditional polling (pauses automatically when tab is hidden)
+  // Lightweight polling
   useEffect(() => {
     const timer = setInterval(async () => {
       if (document.visibilityState !== 'visible') return
@@ -145,24 +165,27 @@ export function WaiterPortal({
         const res = await fetch('/api/orders/version', { cache: 'no-store' })
         if (!res.ok) return
         const { version } = (await res.json()) as { version: number }
-        if (version !== versionRef.current) {
-          await refreshAll(true)
-        }
+        if (version !== versionRef.current) await refreshAll(true)
       } catch {
         /* transient */
       }
-    }, 6000)
+    }, 5000)
     return () => clearInterval(timer)
   }, [refreshAll])
 
   async function updateStatus(orderId: string, status: string, reason?: string) {
     setBusyId(orderId)
+    setActionError('')
     try {
-      await fetch(`/api/orders/${orderId}`, {
+      const res = await fetch(`/api/orders/${orderId}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ status, reason }),
       })
+      if (!res.ok) {
+        const d = (await res.json().catch(() => ({}))) as { error?: string }
+        setActionError(d.error ?? 'Action failed.')
+      }
       await refreshAll(false)
     } finally {
       setBusyId(null)
@@ -171,12 +194,17 @@ export function WaiterPortal({
 
   async function markSessionPaid(sessionId: string) {
     setBusyId(sessionId)
+    setActionError('')
     try {
-      await fetch(`/api/orders/${sessionId}`, {
+      const res = await fetch(`/api/orders/${sessionId}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ closeSessionId: sessionId }),
       })
+      if (!res.ok) {
+        const d = (await res.json().catch(() => ({}))) as { error?: string }
+        setActionError(d.error ?? 'Cannot mark paid yet — all orders must be served first.')
+      }
       await refreshAll(false)
     } finally {
       setBusyId(null)
@@ -186,7 +214,7 @@ export function WaiterPortal({
   async function resolveRequest(reqId: string) {
     setBusyId(reqId)
     try {
-      await fetch('/api/orders/service', {
+      await fetch(`/api/orders/${reqId}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ resolveRequestId: reqId }),
@@ -234,61 +262,70 @@ export function WaiterPortal({
     }
   }
 
-  const pendingVerification = orders.filter((o) => o.status === 'pending_verification')
-  const readyToServe = orders.filter((o) => o.status === 'ready')
+  // Strictly sorted urgent-first priority queue (oldest waiting always on top within each rank!)
+  const priorityQueue = useMemo<PriorityItem[]>(() => {
+    const items: PriorityItem[] = []
+    for (const o of orders) {
+      if (o.status === 'ready') {
+        items.push({ kind: 'ready', rank: 1, timeMs: new Date(o.readyAt ?? o.createdAt).getTime(), order: o })
+      } else if (o.status === 'pending_verification') {
+        items.push({ kind: 'verify', rank: 3, timeMs: new Date(o.createdAt).getTime(), order: o })
+      }
+    }
+    for (const req of requests) {
+      items.push({ kind: 'ping', rank: 2, timeMs: new Date(req.createdAt).getTime(), request: req })
+    }
+    items.sort((a, b) => (a.rank !== b.rank ? a.rank - b.rank : a.timeMs - b.timeMs))
+    return items
+  }, [orders, requests])
+
   const activeInKitchen = orders.filter((o) => o.status === 'sent_to_kitchen' || o.status === 'preparing')
-  const served = orders.filter((o) => o.status === 'served')
-  const hasUrgentAlert = pendingVerification.length > 0 || requests.length > 0
+  const readyCount = orders.filter((o) => o.status === 'ready').length
+  const verifyCount = orders.filter((o) => o.status === 'pending_verification').length
+  const sortedSessions = useMemo(
+    () =>
+      [...sessions].sort((a, b) => {
+        if (a.status === 'bill_requested' && b.status !== 'bill_requested') return -1
+        if (b.status === 'bill_requested' && a.status !== 'bill_requested') return 1
+        if (a.canMarkPaid && !b.canMarkPaid) return -1
+        if (b.canMarkPaid && !a.canMarkPaid) return 1
+        return new Date(a.openedAt).getTime() - new Date(b.openedAt).getTime()
+      }),
+    [sessions],
+  )
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-5">
       <ShiftBreakBar
         initialShift={initialShift}
         roleLabel="Waiter"
         onStatusChange={(next) => setShiftStatus(next?.status ?? 'ended')}
       />
 
-      {hasUrgentAlert && shiftStatus !== 'on_break' ? (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e0b8bc] bg-[#fbf0f1] px-4 py-3 text-[13px] text-[#7a1620]"
-        >
-          <span className="flex items-center gap-2 font-semibold">
-            <Bell className="size-4 animate-bounce text-red" />
-            Bell ringing — {pendingVerification.length > 0 ? `${pendingVerification.length} order${pendingVerification.length > 1 ? 's' : ''} awaiting verification` : ''}
-            {pendingVerification.length > 0 && requests.length > 0 ? ' · ' : ''}
-            {requests.length > 0 ? `${requests.length} table ping${requests.length > 1 ? 's' : ''}` : ''}
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              if (!sound) setSound(true)
-              playChime()
-            }}
-            className="rounded-full border border-[#d8a5aa] bg-white px-3 py-1 text-[11.5px] font-semibold text-red hover:bg-[#fff7f8]"
-          >
-            {sound ? 'Ring again' : 'Unmute bell'}
+      {actionError ? (
+        <div role="alert" className="flex items-center justify-between gap-2 rounded-xl border border-[#e0b8bc] bg-[#fbf0f1] px-4 py-2.5 text-[13px] font-medium text-[#7a1620]">
+          <span>{actionError}</span>
+          <button type="button" onClick={() => setActionError('')} className="text-xs underline">
+            Dismiss
           </button>
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
-          <span className="dg-chip bg-white">
-            <span className="size-1.5 rounded-full bg-[#b37432]" />
-            <span className="font-mono">{pendingVerification.length}</span> awaiting verification
+      {/* Mobile-first compact status strip + actions */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto sm:flex-wrap">
+          <span className={cn('rounded-xl border px-3 py-2 text-center text-[11.5px] font-semibold', readyCount > 0 ? 'border-[#2a7a3b] bg-[#f3f8f2] text-[#224d28]' : 'border-line bg-white text-muted')}>
+            <strong className="mr-1 font-mono text-[13px]">{readyCount}</strong> Ready
           </span>
-          <span className="dg-chip bg-white">
-            <span className="size-1.5 rounded-full bg-[#2a7a3b]" />
-            <span className="font-mono">{readyToServe.length}</span> ready to serve
+          <span className={cn('rounded-xl border px-3 py-2 text-center text-[11.5px] font-semibold', requests.length > 0 ? 'border-[#d8a5aa] bg-[#fbf0f1] text-red' : 'border-line bg-white text-muted')}>
+            <strong className="mr-1 font-mono text-[13px]">{requests.length}</strong> Pings
           </span>
-          <span className="dg-chip bg-white">
-            <span className="size-1.5 rounded-full bg-red" />
-            <span className="font-mono">{requests.length}</span> table pings
+          <span className={cn('rounded-xl border px-3 py-2 text-center text-[11.5px] font-semibold', verifyCount > 0 ? 'border-[#b37432] bg-[#fbf7f2] text-[#7a4b1f]' : 'border-line bg-white text-muted')}>
+            <strong className="mr-1 font-mono text-[13px]">{verifyCount}</strong> Verify
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex w-full gap-2 sm:w-auto">
           <button
             type="button"
             onClick={() => {
@@ -296,8 +333,7 @@ export function WaiterPortal({
               setSound(next)
               if (next) playChime()
             }}
-            className="dg-btn dg-btn-outline dg-btn-sm"
-            title="Toggle sound alert chime"
+            className="dg-btn dg-btn-outline dg-btn-sm flex-1 sm:flex-none"
           >
             {sound ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
             {sound ? 'Bell on' : 'Muted'}
@@ -305,61 +341,195 @@ export function WaiterPortal({
           <button
             type="button"
             onClick={() => setNewOrderOpen(true)}
-            className="dg-btn dg-btn-primary dg-btn-sm"
+            className="dg-btn dg-btn-primary dg-btn-sm flex-1 sm:flex-none"
           >
             <Plus className="size-4" />
-            New table order
+            New order
           </button>
         </div>
       </div>
 
-      {/* Service pings */}
-      {requests.length > 0 ? (
-        <section className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-          {requests.map((req) => (
-            <div key={req.id} className="flex items-center justify-between gap-3 rounded-xl border border-[#e8cdd0] bg-[#fbf3f4] px-4 py-3">
-              <div className="flex items-center gap-2.5">
-                <Bell className="size-4 shrink-0 text-red" />
-                <div>
-                  <p className="text-[13.5px] font-semibold text-ink">
-                    Table {req.tableLabel} · {REQUEST_LABELS[req.type] ?? req.type}
-                  </p>
-                  <p className="text-[11.5px] text-muted">{minsAgo(req.createdAt)}{req.note ? ` · ${req.note}` : ''}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                disabled={busyId === req.id}
-                onClick={() => resolveRequest(req.id)}
-                className="rounded-full border border-line bg-white px-3 py-1 text-[11.5px] font-semibold hover:border-ink"
-              >
-                Done
-              </button>
-            </div>
-          ))}
-        </section>
-      ) : null}
+      {/* 1. UNIFIED URGENT PRIORITY QUEUE (ALWAYS ON TOP — MOBILE FIRST) */}
+      <section className="grid gap-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-[15px] font-bold uppercase tracking-[0.04em] text-ink">
+            <Bell className={cn('size-4', priorityQueue.length > 0 ? 'animate-bounce text-red' : 'text-muted')} />
+            Urgent priority queue ({priorityQueue.length})
+          </h2>
+          <span className="text-[11.5px] text-muted">Ready → Pings → Verify</span>
+        </div>
 
-      {/* Reserved Tables & Running Bills */}
-      {sessions.length > 0 ? (
+        {priorityQueue.length === 0 ? (
+          <div className="dg-card px-5 py-7 text-center text-[13.5px] text-muted">
+            All caught up! New ready dishes, table pings, and QR orders will appear here sorted by urgency.
+          </div>
+        ) : (
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {priorityQueue.map((entry) => {
+              if (entry.kind === 'ready') {
+                const o = entry.order
+                return (
+                  <article key={`ready-${o.id}`} className="flex flex-col justify-between rounded-2xl border-2 border-[#2a7a3b] bg-[#f3f8f2] p-4 shadow-sm">
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="rounded-full bg-[#224d28] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-white">
+                          1 · Ready to serve
+                        </span>
+                        <span className="font-mono text-[11.5px] font-semibold text-[#224d28]">
+                          {minsAgo(o.readyAt ?? o.createdAt)}
+                        </span>
+                      </div>
+                      <div className="mt-2.5 flex items-baseline justify-between gap-2">
+                        <p className="font-mono text-[18px] font-bold text-[#1b3d20]">Table {o.tableLabel}</p>
+                        <span className="font-mono text-[11.5px] text-muted">{o.orderNumber}</span>
+                      </div>
+                      {o.assignedToName ? (
+                        <p className="text-[11.5px] font-semibold text-[#224d28]">Runner: {o.assignedToName}</p>
+                      ) : null}
+                      <ul className="mt-2.5 space-y-1 text-[13.5px] text-ink">
+                        {o.items.map((item) => (
+                          <li key={item.id}>
+                            <strong className="font-mono">{item.quantity}×</strong> {item.nameSnapshot}
+                            {item.isJain ? <span className="ml-1.5 rounded bg-white px-1.5 py-0.5 text-[10px] font-bold text-[#224d28]">JAIN</span> : null}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busyId === o.id}
+                      onClick={() => updateStatus(o.id, 'served')}
+                      className="dg-btn mt-4 w-full bg-[#224d28] py-2.5 text-[13.5px] text-white hover:bg-[#193b1e]"
+                    >
+                      <CheckCircle2 className="size-4" />
+                      Mark served
+                    </button>
+                  </article>
+                )
+              }
+
+              if (entry.kind === 'ping') {
+                const req = entry.request
+                const isBill = req.type === 'bill'
+                return (
+                  <article
+                    key={`ping-${req.id}`}
+                    className={cn(
+                      'flex flex-col justify-between rounded-2xl border-2 p-4 shadow-sm',
+                      isBill ? 'border-[#b91c1c] bg-[#fbf0f1]' : 'border-[#d8a5aa] bg-[#fff5f6]',
+                    )}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="rounded-full bg-red px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-white">
+                          2 · {isBill ? 'Bill request' : 'Table ping'}
+                        </span>
+                        <span className="font-mono text-[11.5px] font-semibold text-red">{minsAgo(req.createdAt)}</span>
+                      </div>
+                      <p className="mt-2.5 font-mono text-[18px] font-bold text-ink">Table {req.tableLabel}</p>
+                      <p className="mt-1 text-[14px] font-semibold text-[#7a1620]">
+                        {REQUEST_LABELS[req.type] ?? req.type}
+                      </p>
+                      {req.note ? <p className="mt-1 text-[12px] text-muted">{req.note}</p> : null}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={busyId === req.id}
+                      onClick={() => resolveRequest(req.id)}
+                      className="dg-btn mt-4 w-full border border-line bg-white py-2.5 text-[13.5px] font-semibold text-ink hover:border-ink"
+                    >
+                      Done / Attended
+                    </button>
+                  </article>
+                )
+              }
+
+              const o = entry.order
+              return (
+                <article key={`verify-${o.id}`} className="flex flex-col justify-between rounded-2xl border-2 border-[#c88d42] bg-[#fbf7f2] p-4 shadow-sm">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="rounded-full bg-[#9a5c1f] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-white">
+                        3 · Verify QR order
+                      </span>
+                      <span className="font-mono text-[11.5px] font-semibold text-[#7a4b1f]">{minsAgo(o.createdAt)}</span>
+                    </div>
+                    <div className="mt-2.5 flex items-baseline justify-between gap-2">
+                      <p className="font-mono text-[18px] font-bold text-ink">Table {o.tableLabel}</p>
+                      <span className="font-mono text-[15px] font-bold text-ink">{formatInr(o.totalInr)}</span>
+                    </div>
+                    <p className="text-[12px] text-muted">
+                      {o.guestName || 'Guest'}
+                      {o.guestPhone ? ` · ${o.guestPhone}` : ''}
+                      {o.assignedToName ? ` · Assigned: ${o.assignedToName}` : ''}
+                    </p>
+                    <ul className="mt-2.5 space-y-1 text-[13.5px]">
+                      {o.items.map((item) => (
+                        <li key={item.id} className="flex justify-between gap-2">
+                          <span>
+                            <strong className="font-mono">{item.quantity}×</strong> {item.nameSnapshot}
+                            {item.isJain ? <span className="ml-1.5 rounded bg-white px-1.5 py-0.5 text-[10px] font-bold text-[#224d28]">JAIN</span> : null}
+                          </span>
+                          <span className="font-mono text-[12px] text-muted">{formatInr(item.priceInrSnapshot * item.quantity)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                    {o.notes ? (
+                      <p className="mt-2 rounded-lg bg-white px-3 py-1.5 text-[12px] text-[#7a4b1f]">
+                        Note: {o.notes}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="mt-4 flex gap-2">
+                    <button
+                      type="button"
+                      disabled={busyId === o.id}
+                      onClick={() => updateStatus(o.id, 'sent_to_kitchen')}
+                      className="dg-btn dg-btn-primary flex-1 py-2.5 text-[13px]"
+                    >
+                      <ClipboardCheck className="size-4" />
+                      Approve → Kitchen
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === o.id}
+                      onClick={() => updateStatus(o.id, 'cancelled', 'Rejected by waiter')}
+                      className="dg-btn dg-btn-outline bg-white px-3.5 py-2.5 text-[13px]"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* 2. RESERVED TABLES & BILLS (Mark Paid locked until ALL orders are served!) */}
+      {sortedSessions.length > 0 ? (
         <section className="grid gap-3">
-          <h2 className="flex items-center gap-2 text-[16px] font-semibold text-ink">
-            Reserved tables &amp; bills ({sessions.length})
+          <h2 className="text-[15px] font-semibold text-ink">
+            Reserved tables &amp; bills ({sortedSessions.length})
           </h2>
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {sessions.map((sess) => {
+            {sortedSessions.map((sess) => {
               const billReq = sess.status === 'bill_requested'
               return (
                 <article
                   key={sess.id}
                   className={cn(
                     'rounded-2xl border p-4',
-                    billReq ? 'border-[#e0b8bc] bg-[#fbf0f1]' : 'border-line bg-white',
+                    billReq
+                      ? 'border-[#e0b8bc] bg-[#fbf0f1]'
+                      : sess.canMarkPaid
+                        ? 'border-[#cde0cc] bg-[#f3f8f2]'
+                        : 'border-line bg-white',
                   )}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="font-mono text-[15px] font-bold text-ink">Table {sess.tableLabel}</p>
+                      <p className="font-mono text-[16px] font-bold text-ink">Table {sess.tableLabel}</p>
                       <p className="text-[12px] text-muted">
                         {sess.guestName || 'Dine-in guest'}
                         {sess.guestPhone ? ` · ${sess.guestPhone}` : ''}
@@ -367,38 +537,55 @@ export function WaiterPortal({
                     </div>
                     <span
                       className={cn(
-                        'dg-chip text-[11px]',
-                        billReq ? 'border-[#d8a5aa] bg-white font-bold text-red' : 'bg-paper',
+                        'dg-chip text-[10.5px]',
+                        billReq
+                          ? 'border-[#d8a5aa] bg-white font-bold text-red'
+                          : sess.canMarkPaid
+                            ? 'border-[#cde0cc] bg-white font-semibold text-[#224d28]'
+                            : 'bg-paper',
                       )}
                     >
-                      {billReq ? 'Bill requested' : 'Reserved'}
+                      {billReq ? 'Bill requested' : sess.canMarkPaid ? 'All served' : 'In progress'}
                     </span>
                   </div>
+
                   <div className="mt-3 flex items-baseline justify-between border-t border-line/70 pt-2.5 text-[13px]">
                     <span className="text-muted">
                       {sess.orderCount} {sess.orderCount === 1 ? 'order' : 'orders'}
+                      {sess.incompleteCount > 0 ? ` · ${sess.incompleteCount} open` : ''}
                     </span>
-                    <span className="font-mono text-[16px] font-bold text-ink tabular-nums">
+                    <span className="font-mono text-[17px] font-bold text-ink tabular-nums">
                       {formatInr(sess.totalInr)}
                     </span>
                   </div>
+
                   <div className="mt-3 flex gap-2">
                     <Link
                       href={`/dashboard/tables/${sess.id}/bill`}
                       target="_blank"
-                      className="dg-btn dg-btn-outline dg-btn-sm flex-1"
+                      className="dg-btn dg-btn-outline dg-btn-sm flex-1 bg-white"
                     >
                       <Printer className="size-3.5" />
-                      Print Bill
+                      Bill
                     </Link>
-                    <button
-                      type="button"
-                      disabled={busyId === sess.id}
-                      onClick={() => markSessionPaid(sess.id)}
-                      className="dg-btn dg-btn-primary dg-btn-sm flex-1"
-                    >
-                      Mark Paid
-                    </button>
+                    {sess.canMarkPaid ? (
+                      <button
+                        type="button"
+                        disabled={busyId === sess.id}
+                        onClick={() => markSessionPaid(sess.id)}
+                        className="dg-btn dg-btn-primary dg-btn-sm flex-1"
+                      >
+                        Mark Paid
+                      </button>
+                    ) : (
+                      <span
+                        title={`Serve ${sess.incompleteCount} remaining order(s) before marking paid.`}
+                        className="inline-flex flex-1 items-center justify-center gap-1 rounded-full border border-line bg-stone/70 px-3 py-1.5 text-[11.5px] font-semibold text-muted"
+                      >
+                        <Lock className="size-3" />
+                        Serve all first
+                      </span>
+                    )}
                   </div>
                 </article>
               )
@@ -407,188 +594,47 @@ export function WaiterPortal({
         </section>
       ) : null}
 
-      {/* 1. Ready for pickup */}
-      {readyToServe.length > 0 ? (
-        <section className="grid gap-3">
-          <h2 className="flex items-center gap-2 text-[15px] font-semibold text-[#224d28]">
-            <CheckCircle2 className="size-4" />
-            Ready at kitchen pass ({readyToServe.length})
-          </h2>
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {readyToServe.map((order) => (
-              <article key={order.id} className="rounded-2xl border border-[#cde0cc] bg-[#f3f8f2] p-4">
-                <div className="flex items-center justify-between">
-                  <span className="font-mono text-[14px] font-bold text-[#224d28]">Table {order.tableLabel}</span>
-                  <span className="font-mono text-[11.5px] text-muted">{order.orderNumber}</span>
-                </div>
-                <ul className="mt-2.5 space-y-1 text-[13px]">
-                  {order.items.map((item) => (
-                    <li key={item.id}>
-                      <span className="font-mono font-semibold">{item.quantity}×</span> {item.nameSnapshot}
-                      {item.isJain ? <span className="ml-1.5 rounded bg-white px-1.5 py-0.5 text-[10px] font-bold text-[#224d28]">JAIN</span> : null}
-                    </li>
-                  ))}
-                </ul>
-                <button
-                  type="button"
-                  disabled={busyId === order.id}
-                  onClick={() => updateStatus(order.id, 'served')}
-                  className="dg-btn mt-4 w-full bg-[#224d28] text-white hover:bg-[#193b1e] dg-btn-sm"
-                >
-                  Mark served
-                </button>
-              </article>
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      {/* 2. Needs Waiter Verification */}
-      <section className="grid gap-3">
-        <h2 className="flex items-center gap-2 text-[16px] font-semibold text-ink">
-          <ClipboardCheck className="size-4 text-red" />
-          Awaiting verification ({pendingVerification.length})
-        </h2>
-        {pendingVerification.length === 0 ? (
-          <div className="dg-card px-6 py-8 text-center text-[13.5px] text-muted">
-            No incoming QR orders waiting right now. New guest orders appear here instantly with a chime.
-          </div>
+      {/* 3. Active in Kitchen */}
+      <section className="dg-card overflow-hidden">
+        <div className="border-b border-line px-5 py-3.5">
+          <h2 className="text-[15px] font-semibold">Cooking in kitchen ({activeInKitchen.length})</h2>
+        </div>
+        {activeInKitchen.length === 0 ? (
+          <p className="px-5 py-6 text-[13px] text-muted">Nothing cooking right now.</p>
         ) : (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {pendingVerification.map((order) => (
-              <article key={order.id} className="dg-card flex flex-col justify-between p-5 ring-1 ring-[#e6d6c3]">
+          <ul className="divide-y divide-[#efeae3]">
+            {activeInKitchen.map((order) => (
+              <li key={order.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
                 <div>
-                  <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
-                    <div>
-                      <p className="font-mono text-[15px] font-bold text-ink">Table {order.tableLabel}</p>
-                      <p className="text-[11.5px] text-muted">
-                        {order.orderNumber} · {minsAgo(order.createdAt)}
-                        {order.guestName ? ` · ${order.guestName}` : ''}
-                        {order.assignedToName ? ` · Assigned: ${order.assignedToName}` : ''}
-                      </p>
-                    </div>
-                    <span className="font-mono text-[14px] font-semibold text-ink">{formatInr(order.totalInr)}</span>
-                  </div>
-                  <ul className="mt-3 space-y-1.5 text-[13.5px]">
-                    {order.items.map((item) => (
-                      <li key={item.id} className="flex items-baseline justify-between gap-2">
-                        <span>
-                          <strong className="font-mono">{item.quantity}×</strong> {item.nameSnapshot}
-                          {item.isJain ? <span className="ml-1.5 rounded bg-green px-1.5 py-0.5 text-[10px] font-bold">JAIN</span> : null}
-                          {item.notes ? <span className="block text-[11.5px] text-muted">Note: {item.notes}</span> : null}
-                        </span>
-                        <span className="font-mono text-[12px] text-muted">{formatInr(item.priceInrSnapshot * item.quantity)}</span>
-                      </li>
-                    ))}
-                  </ul>
-                  {order.notes ? (
-                    <p className="mt-3 rounded-lg bg-paper px-3 py-2 text-[12px] text-muted">
-                      Table note: <span className="text-ink">{order.notes}</span>
-                    </p>
-                  ) : null}
+                  <p className="text-[13.5px] font-semibold">
+                    Table {order.tableLabel} · <span className="font-mono text-[12px] text-muted">{order.orderNumber}</span>
+                  </p>
+                  <p className="text-[12px] text-muted">
+                    {order.items.reduce((s, i) => s + i.quantity, 0)} items · {minsAgo(order.createdAt)}
+                    {order.assignedToName ? ` · ${order.assignedToName}` : ''}
+                  </p>
                 </div>
-                <div className="mt-4 flex gap-2 border-t border-line pt-3">
-                  <button
-                    type="button"
-                    disabled={busyId === order.id}
-                    onClick={() => updateStatus(order.id, 'sent_to_kitchen')}
-                    className="dg-btn dg-btn-primary dg-btn-sm flex-1"
-                  >
-                    Approve → Kitchen
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyId === order.id}
-                    onClick={() => updateStatus(order.id, 'cancelled', 'Rejected by waiter')}
-                    className="dg-btn dg-btn-outline dg-btn-sm"
-                  >
-                    Cancel
-                  </button>
+                <div className="flex items-center gap-2">
+                  <span className="dg-chip bg-paper capitalize">{order.status.replace(/_/g, ' ')}</span>
+                  <Link href={`/dashboard/orders/${order.id}/print`} target="_blank" className="text-muted hover:text-ink" title="Print KOT">
+                    <Printer className="size-4" />
+                  </Link>
                 </div>
-              </article>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
       </section>
-
-      {/* 3. Active in Kitchen + Served Tables */}
-      <div className="grid gap-5 lg:grid-cols-2">
-        <section className="dg-card overflow-hidden">
-          <div className="border-b border-line px-5 py-3.5">
-            <h2 className="text-[15px] font-semibold">In kitchen ({activeInKitchen.length})</h2>
-          </div>
-          {activeInKitchen.length === 0 ? (
-            <p className="px-5 py-6 text-[13px] text-muted">Nothing currently cooking.</p>
-          ) : (
-            <ul className="divide-y divide-[#efeae3]">
-              {activeInKitchen.map((order) => (
-                <li key={order.id} className="flex items-center justify-between gap-3 px-5 py-3">
-                  <div>
-                    <p className="text-[13.5px] font-semibold">
-                      Table {order.tableLabel} · <span className="font-mono text-[12px] text-muted">{order.orderNumber}</span>
-                    </p>
-                    <p className="text-[12px] text-muted">
-                      {order.items.reduce((s, i) => s + i.quantity, 0)} items · {minsAgo(order.createdAt)}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="dg-chip bg-paper capitalize">{order.status.replace(/_/g, ' ')}</span>
-                    <Link href={`/dashboard/orders/${order.id}/print`} target="_blank" className="text-muted hover:text-ink" title="Print KOT / Bill">
-                      <Printer className="size-4" />
-                    </Link>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        <section className="dg-card overflow-hidden">
-          <div className="border-b border-line px-5 py-3.5">
-            <h2 className="text-[15px] font-semibold">Served / Open bills ({served.length})</h2>
-          </div>
-          {served.length === 0 ? (
-            <p className="px-5 py-6 text-[13px] text-muted">No open served tables right now.</p>
-          ) : (
-            <ul className="divide-y divide-[#efeae3]">
-              {served.map((order) => (
-                <li key={order.id} className="flex items-center justify-between gap-3 px-5 py-3">
-                  <div>
-                    <p className="text-[13.5px] font-semibold">
-                      Table {order.tableLabel} · <span className="font-mono text-[13px]">{formatInr(order.totalInr)}</span>
-                    </p>
-                    <p className="font-mono text-[11.5px] text-muted">{order.orderNumber}</p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Link href={`/dashboard/orders/${order.id}/print`} target="_blank" className="dg-btn dg-btn-outline dg-btn-sm">
-                      Bill
-                    </Link>
-                    <button
-                      type="button"
-                      disabled={busyId === order.id}
-                      onClick={() => updateStatus(order.id, 'completed')}
-                      className="dg-btn dg-btn-primary dg-btn-sm"
-                    >
-                      Close
-                    </button>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      </div>
 
       {/* Floor overview */}
       {tables.length > 0 ? (
         <section className="dg-card p-5">
           <h2 className="mb-3 text-[15px] font-semibold">Tables overview</h2>
-          <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-6 lg:grid-cols-8">
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-8">
             {tables.map((tbl) => {
-              const tblOrders = orders.filter((o) => o.tableLabel === tbl.label)
-              const hasVerify = tblOrders.some((o) => o.status === 'pending_verification')
-              const hasReady = tblOrders.some((o) => o.status === 'ready')
-              const hasOpen = tblOrders.length > 0
+              const sess = sessions.find((s) => s.tableLabel === tbl.label)
+              const hasReady = orders.some((o) => o.tableLabel === tbl.label && o.status === 'ready')
+              const hasVerify = orders.some((o) => o.tableLabel === tbl.label && o.status === 'pending_verification')
               return (
                 <button
                   key={tbl.id}
@@ -599,18 +645,20 @@ export function WaiterPortal({
                   }}
                   className={cn(
                     'rounded-xl border p-2.5 text-center transition-colors',
-                    hasVerify
-                      ? 'border-[#b37432] bg-[#fbf7f2]'
-                      : hasReady
-                        ? 'border-[#2a7a3b] bg-[#f3f8f2]'
-                        : hasOpen
-                          ? 'border-ink/40 bg-paper'
-                          : 'border-line bg-white hover:border-ink/30',
+                    hasReady
+                      ? 'border-[#2a7a3b] bg-[#f3f8f2]'
+                      : hasVerify
+                        ? 'border-[#b37432] bg-[#fbf7f2]'
+                        : sess?.status === 'bill_requested'
+                          ? 'border-red bg-[#fbf0f1]'
+                          : sess
+                            ? 'border-ink/40 bg-paper'
+                            : 'border-line bg-white hover:border-ink/30',
                   )}
                 >
                   <p className="font-mono text-[13px] font-semibold">{tbl.label}</p>
                   <p className="text-[10px] text-muted">
-                    {hasVerify ? 'Verify' : hasReady ? 'Ready' : hasOpen ? 'Active' : 'Free'}
+                    {hasReady ? 'Ready' : hasVerify ? 'Verify' : sess?.status === 'bill_requested' ? 'Bill' : sess ? 'Reserved' : 'Free'}
                   </p>
                 </button>
               )

@@ -7,7 +7,7 @@ import { ActionButton } from '@/components/dashboard/action-button'
 import { GUEST_TAGS, daysUntilAnnual, matchesSegment, type GuestSegmentKey } from '@/lib/guests'
 import { deleteGuest, importGuestsCsv, saveGuest, type ImportResult } from '@/lib/actions/guests'
 import { formatPhoneDisplay } from '@/lib/phone'
-import { relativeDays } from '@/lib/format'
+import { formatInr, relativeDays } from '@/lib/format'
 
 export type GuestRow = {
   id: string
@@ -22,6 +22,10 @@ export type GuestRow = {
   marketingOptIn: boolean
   notes: string | null
   highParty: boolean
+  liveTableStatus?: string | null
+  isTableActive?: boolean
+  dineInOrdersCount?: number
+  dineInSpendInr?: number
 }
 
 const SEGMENTS: Array<{ key: GuestSegmentKey; label: string }> = [
@@ -481,6 +485,18 @@ export function GuestsManager({
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <h2 className="text-[16px] leading-tight">{guest.name || 'Unnamed guest'}</h2>
+                        {guest.liveTableStatus ? (
+                          <span
+                            className={
+                              guest.isTableActive
+                                ? 'dg-chip border-[#2a7a3b] bg-[#f3f8f2] font-semibold text-[#224d28]'
+                                : 'dg-chip border-line bg-paper text-muted'
+                            }
+                          >
+                            {guest.isTableActive ? '● ' : ''}
+                            {guest.liveTableStatus}
+                          </span>
+                        ) : null}
                         {guest.marketingOptIn ? (
                           <span className="dg-chip border-green-line bg-green">Opted in</span>
                         ) : (
@@ -519,11 +535,19 @@ export function GuestsManager({
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-6 lg:shrink-0">
+                  <div className="flex flex-wrap items-center gap-5 lg:shrink-0">
                     <div>
                       <p className="text-[11px] font-bold uppercase tracking-[0.055em] text-muted">Visits</p>
-                      <p className="text-[22px] font-bold leading-tight tracking-[-0.04em]">{guest.visitCount}</p>
+                      <p className="text-[20px] font-bold leading-tight tracking-[-0.04em]">{guest.visitCount}</p>
                     </div>
+                    {(guest.dineInOrdersCount ?? 0) > 0 ? (
+                      <div>
+                        <p className="text-[11px] font-bold uppercase tracking-[0.055em] text-muted">Dine-in</p>
+                        <p className="font-mono text-[14px] font-bold leading-tight">
+                          {guest.dineInOrdersCount} · {formatInr(guest.dineInSpendInr ?? 0)}
+                        </p>
+                      </div>
+                    ) : null}
                     <div>
                       <p className="text-[11px] font-bold uppercase tracking-[0.055em] text-muted">Last seen</p>
                       <p className="text-[14px] font-semibold">{relativeDays(guest.lastVisitAt)}</p>

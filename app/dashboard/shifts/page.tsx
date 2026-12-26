@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { PageHeader } from '@/components/ui/brand'
 import { ShiftBreakBar } from '@/components/dashboard/shift-break-bar'
 import { requireContext } from '@/lib/auth/context'
-import { ROLE_LABELS } from '@/lib/permissions'
+import { can, ROLE_LABELS } from '@/lib/permissions'
 import { formatDurationMinutes, getMyActiveShift, listStaffShiftsSummary } from '@/lib/services/shifts'
 import { formatDateTimeIST } from '@/lib/format'
 
@@ -16,12 +16,22 @@ const STATUS_META = {
 } as const
 
 export default async function ShiftsPage() {
-  const context = await requireContext('shifts:read')
+  const context = await requireContext()
   const { restaurant, user, role } = context
-  const [myShift, { summaries, recentShifts }] = await Promise.all([
+  const isManagerView = can(role, 'shifts:read')
+
+  const [myShift, summaryData] = await Promise.all([
     getMyActiveShift(restaurant.id, user.id),
     listStaffShiftsSummary(restaurant.id),
   ])
+
+  const summaries = isManagerView
+    ? summaryData.summaries
+    : summaryData.summaries.filter((s) => s.userId === user.id)
+  const myName = user.name || user.email
+  const recentShifts = isManagerView
+    ? summaryData.recentShifts
+    : summaryData.recentShifts.filter((s) => s.userName === myName || s.userName === user.email)
 
   const activeCount = summaries.filter((s) => s.status === 'active').length
   const breakCount = summaries.filter((s) => s.status === 'on_break').length
@@ -31,14 +41,20 @@ export default async function ShiftsPage() {
   return (
     <div className="grid gap-6">
       <PageHeader
-        eyebrow="Team attendance"
-        title="Staff shifts, breaks & hours"
-        description="Live floor availability. When staff take a break, new dine-in orders are automatically skipped over them until they resume."
+        eyebrow={isManagerView ? 'Team attendance' : 'My attendance'}
+        title={isManagerView ? 'Staff shifts, breaks & hours' : 'My working hours & breaks'}
+        description={
+          isManagerView
+            ? 'Live floor availability. When staff take a break, new dine-in orders are automatically skipped over them until they resume.'
+            : 'Clock in, take breaks, and track your worked hours and breaks over the last 7 days.'
+        }
         actions={
           <>
-            <Link href="/dashboard/settings#team" className="dg-btn dg-btn-outline dg-btn-sm">
-              Manage team
-            </Link>
+            {isManagerView ? (
+              <Link href="/dashboard/settings#team" className="dg-btn dg-btn-outline dg-btn-sm">
+                Manage team
+              </Link>
+            ) : null}
             <Link href="/dashboard/manual" className="dg-btn dg-btn-outline dg-btn-sm">
               User manual
             </Link>

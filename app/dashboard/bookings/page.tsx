@@ -14,7 +14,7 @@ import { CopyButton } from '@/components/dashboard/copy-button'
 import { BookingRulesForm } from '@/components/dashboard/booking-rules-form'
 import { BookingStatusPill, ENQUIRY_STATUS_LABEL } from '@/components/dashboard/booking-status'
 import { db } from '@/lib/db'
-import { bookings, enquiries } from '@/lib/db/schema'
+import { bookings, enquiries, orders } from '@/lib/db/schema'
 import { requireContext } from '@/lib/auth/context'
 import { can } from '@/lib/permissions'
 import { updateBookingStatus, updateEnquiryStatus } from '@/lib/actions/bookings'
@@ -85,7 +85,7 @@ export default async function BookingsPage({
   const canWrite = can(role, 'bookings:write')
   const canEditRules = can(role, 'settings:write')
 
-  const [dayBookings, enquiryRows, settingsRow, appUrl, myShift, activeTables] = await Promise.all([
+  const [dayBookings, enquiryRows, settingsRow, appUrl, myShift, activeTables, hostAssignedOrders] = await Promise.all([
     db
       .select()
       .from(bookings)
@@ -101,7 +101,21 @@ export default async function BookingsPage({
     headers().then((h) => resolveAppUrl(h)),
     getMyActiveShift(restaurantId, context.user.id),
     listActiveTableSessions(restaurantId),
+    db
+      .select({
+        id: orders.id,
+        orderNumber: orders.orderNumber,
+        tableLabel: orders.tableLabel,
+        status: orders.status,
+      })
+      .from(orders)
+      .where(and(eq(orders.restaurantId, restaurantId), eq(orders.assignedToUserId, context.user.id)))
+      .orderBy(desc(orders.createdAt))
+      .limit(10),
   ])
+  const hostPendingTasks = hostAssignedOrders.filter(
+    (o) => o.status === 'pending_verification' || o.status === 'ready',
+  )
 
   const rules = settingsRow ? toSlotRules(settingsRow) : DEFAULT_SLOT_RULES
   const newEnquiries = enquiryRows.filter((row) => row.status === 'new').length
@@ -142,6 +156,24 @@ export default async function BookingsPage({
       />
 
       <ShiftBreakBar initialShift={myShift} roleLabel="Host" />
+
+      {hostPendingTasks.length > 0 ? (
+        <section className="rounded-2xl border-2 border-[#c88d42] bg-[#fbf7f2] p-4">
+          <p className="text-[13px] font-bold text-[#7a4b1f]">
+            Backup floor assistance needed ({hostPendingTasks.length}) — waiters are busy:
+          </p>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {hostPendingTasks.map((t) => (
+              <span
+                key={t.id}
+                className="inline-flex items-center gap-2 rounded-full border border-[#e6d6c3] bg-white px-3.5 py-1.5 font-mono text-[12px] font-semibold text-ink"
+              >
+                Table {t.tableLabel} · {t.orderNumber} ({t.status === 'ready' ? 'Ready to serve' : 'Verify order'})
+              </span>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {activeTables.some((t) => t.status === 'bill_requested') ? (
         <section className="rounded-2xl border border-[#e0b8bc] bg-[#fbf0f1] p-4">

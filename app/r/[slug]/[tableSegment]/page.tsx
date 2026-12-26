@@ -26,10 +26,14 @@ export const dynamic = 'force-dynamic'
 
 export default async function DineInTablePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string; tableSegment: string }>
+  searchParams: Promise<{ table?: string }>
 }) {
   const { slug, tableSegment } = await params
+  const query = await searchParams
+  const queryTable = query.table?.trim().slice(0, 24) || ''
   const isGeneralDine = tableSegment === 'dine'
   if (!isGeneralDine && !tableSegment.startsWith('dine-')) notFound()
   const uniqueCode = isGeneralDine ? '' : tableSegment.slice('dine-'.length).trim()
@@ -39,12 +43,15 @@ export default async function DineInTablePage({
   if (isDemoSlug(slug)) {
     const demoTableList = Object.values(DEMO_TABLES).map((t) => ({ label: t.label, zone: t.zone }))
     const demoTable = isGeneralDine
-      ? null
+      ? queryTable
+        ? { label: queryTable, zone: 'Dine-in', qrCode: 'dine' }
+        : null
       : (DEMO_TABLES[uniqueCode.toUpperCase()] ?? {
           label: 'T1',
           zone: 'Main Dining',
           qrCode: uniqueCode.toUpperCase(),
         })
+    const needsTablePicker = isGeneralDine && !queryTable
     const jar = await cookies()
     const proof = verifyTablePinProof(jar.get(tablePinCookieName(DEMO_RESTAURANT_ID))?.value, DEMO_RESTAURANT_ID)
     const themeVars = brandingCssVars(DEMO_BRANDING)
@@ -57,8 +64,8 @@ export default async function DineInTablePage({
           tableLabel={demoTable?.label ?? ''}
           tableZone={demoTable?.zone ?? ''}
           tableCode={demoTable?.qrCode ?? 'DEMO1'}
-          tableSelectable={isGeneralDine}
-          availableTables={isGeneralDine ? demoTableList : []}
+          tableSelectable={needsTablePicker}
+          availableTables={needsTablePicker ? demoTableList : []}
           initialPinVerified={proof.valid}
           orderFlow={DEMO_ORDER_CONFIG.orderFlow}
           gstPercent={DEMO_ORDER_CONFIG.gstPercent}
@@ -84,8 +91,19 @@ export default async function DineInTablePage({
       .orderBy(asc(restaurantTables.zone), asc(restaurantTables.label)),
   ])
 
-  const lockedTable = isGeneralDine ? null : activeTables.find((t) => t.qrCode === uniqueCode) ?? null
+  const matchedQueryTable =
+    isGeneralDine && queryTable
+      ? activeTables.find((t) => t.label.toLowerCase() === queryTable.toLowerCase()) ?? {
+          label: queryTable,
+          zone: 'Dine-in',
+          qrCode: 'dine',
+        }
+      : null
+  const lockedTable = isGeneralDine
+    ? matchedQueryTable
+    : activeTables.find((t) => t.qrCode === uniqueCode) ?? null
   if (!isGeneralDine && !lockedTable) notFound()
+  const needsTablePicker = isGeneralDine && !lockedTable
 
   const view = toRestaurantView(restaurant)
   const branding = resolveBranding(restaurant.branding)
@@ -101,8 +119,8 @@ export default async function DineInTablePage({
         tableLabel={lockedTable?.label ?? ''}
         tableZone={lockedTable?.zone ?? ''}
         tableCode={lockedTable?.qrCode ?? 'dine'}
-        tableSelectable={isGeneralDine}
-        availableTables={isGeneralDine ? activeTables.map((t) => ({ label: t.label, zone: t.zone })) : []}
+        tableSelectable={needsTablePicker}
+        availableTables={needsTablePicker ? activeTables.map((t) => ({ label: t.label, zone: t.zone })) : []}
         initialPinVerified={proof.valid}
         orderFlow={orderConfig.orderFlow}
         gstPercent={orderConfig.gstPercent}

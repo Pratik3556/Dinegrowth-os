@@ -128,6 +128,8 @@ export default async function TableBillPage({
         <TableBillActions
           sessionId={bill.session.id}
           alreadyClosed={bill.session.status === 'closed'}
+          canMarkPaid={bill.canMarkPaid}
+          incompleteCount={bill.incompleteCount}
         />
       </div>
     </div>

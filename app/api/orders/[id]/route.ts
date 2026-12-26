@@ -4,6 +4,7 @@ import { menuItems, orderItems, orders, serviceRequests, tableSessions, type Ord
 import { getContext } from '@/lib/auth/context'
 import { can } from '@/lib/permissions'
 import { bumpOrdersVersion } from '@/lib/services/orders'
+import { pickSmartAssignee } from '@/lib/services/shifts'
 
 export const dynamic = 'force-dynamic'
 
@@ -51,6 +52,27 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       .limit(1)
     if (!sess) return Response.json({ error: 'Table session not found.' }, { status: 404 })
 
+    // Strict guard: block Mark as Paid until ALL non-cancelled orders in this table session are served!
+    const incompleteOrders = await db
+      .select({ orderNumber: orders.orderNumber, status: orders.status })
+      .from(orders)
+      .where(
+        and(
+          eq(orders.sessionId, sess.id),
+          eq(orders.restaurantId, context.restaurant.id),
+          inArray(orders.status, ['pending_verification', 'approved', 'sent_to_kitchen', 'preparing', 'ready']),
+        ),
+      )
+
+    if (incompleteOrders.length > 0) {
+      return Response.json(
+        {
+          error: `Cannot mark paid yet — ${incompleteOrders.length} order${incompleteOrders.length > 1 ? 's' : ''} (${incompleteOrders.map((o) => o.orderNumber).join(', ')}) must be served first.`,
+        },
+        { status: 409 },
+      )
+    }
+
     const now = new Date()
     await db.transaction(async (tx) => {
       await tx
@@ -64,7 +86,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
           and(
             eq(orders.sessionId, sess.id),
             eq(orders.restaurantId, context.restaurant.id),
-            inArray(orders.status, ['pending_verification', 'approved', 'sent_to_kitchen', 'preparing', 'ready', 'served']),
+            eq(orders.status, 'served'),
           ),
         )
       await tx
@@ -151,7 +173,19 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     patch.verifiedAt = new Date()
   }
   if (body.status === 'preparing') patch.kitchenStartedAt = new Date()
-  if (body.status === 'ready') patch.readyAt = new Date()
+  if (body.status === 'ready') {
+    patch.readyAt = new Date()
+    // Smart pickup routing: if assigned waiter is busy or on break/off-shift, auto-assign another free waiter or host!
+    const [existingOrder] = await db
+      .select({ assignedToUserId: orders.assignedToUserId })
+      .from(orders)
+      .where(and(eq(orders.id, id), eq(orders.restaurantId, context.restaurant.id)))
+      .limit(1)
+    const runnerId = await pickSmartAssignee(context.restaurant.id, {
+      currentUserId: existingOrder?.assignedToUserId ?? null,
+    })
+    if (runnerId) patch.assignedToUserId = runnerId
+  }
   if (body.status === 'served') patch.servedAt = new Date()
   if (body.status === 'cancelled') patch.cancelledReason = body.reason?.slice(0, 160) ?? null
 
