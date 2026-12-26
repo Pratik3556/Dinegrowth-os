@@ -86,6 +86,7 @@ export default async function WaiterPage() {
       <WaiterPortal
         initialVersion={portalData.version}
         initialOrders={portalData.orders}
+        initialSessions={portalData.activeSessions}
         initialRequests={portalData.serviceRequests}
         initialTables={portalData.tables}
         menuItems={menuRows}

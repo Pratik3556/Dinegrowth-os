@@ -6,7 +6,7 @@ import { Bell, CheckCircle2, ClipboardCheck, Plus, Printer, Volume2, VolumeX, X 
 import { ShiftBreakBar } from '@/components/dashboard/shift-break-bar'
 import type { ActiveShiftView } from '@/lib/services/shifts'
 import { formatInr } from '@/lib/format'
-import type { OrderWithItems } from '@/lib/services/orders'
+import type { ActiveTableSessionView, OrderWithItems } from '@/lib/services/orders'
 import { cn } from '@/lib/utils'
 
 type ServiceReq = {
@@ -72,6 +72,7 @@ const REQUEST_LABELS: Record<string, string> = {
 export function WaiterPortal({
   initialVersion,
   initialOrders,
+  initialSessions = [],
   initialRequests,
   initialTables,
   menuItems,
@@ -80,6 +81,7 @@ export function WaiterPortal({
 }: {
   initialVersion: number
   initialOrders: OrderWithItems[]
+  initialSessions?: ActiveTableSessionView[]
   initialRequests: ServiceReq[]
   initialTables: TableRow[]
   menuItems: QuickMenuItem[]
@@ -87,6 +89,7 @@ export function WaiterPortal({
   soundDefault?: boolean
 }) {
   const [orders, setOrders] = useState<OrderWithItems[]>(initialOrders)
+  const [sessions, setSessions] = useState<ActiveTableSessionView[]>(initialSessions)
   const [requests, setRequests] = useState<ServiceReq[]>(initialRequests)
   const [tables, setTables] = useState<TableRow[]>(initialTables)
   const [shiftStatus, setShiftStatus] = useState<'active' | 'on_break' | 'ended'>(
@@ -110,11 +113,13 @@ export function WaiterPortal({
     const data = (await res.json()) as {
       version: number
       orders: OrderWithItems[]
+      activeSessions?: ActiveTableSessionView[]
       serviceRequests: ServiceReq[]
       tables: TableRow[]
     }
     versionRef.current = data.version
     setOrders(data.orders)
+    if (data.activeSessions) setSessions(data.activeSessions)
     setRequests(data.serviceRequests)
     setTables(data.tables)
     if (chime && sound) playChime()
@@ -157,6 +162,20 @@ export function WaiterPortal({
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ status, reason }),
+      })
+      await refreshAll(false)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function markSessionPaid(sessionId: string) {
+    setBusyId(sessionId)
+    try {
+      await fetch(`/api/orders/${sessionId}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ closeSessionId: sessionId }),
       })
       await refreshAll(false)
     } finally {
@@ -318,6 +337,73 @@ export function WaiterPortal({
               </button>
             </div>
           ))}
+        </section>
+      ) : null}
+
+      {/* Reserved Tables & Running Bills */}
+      {sessions.length > 0 ? (
+        <section className="grid gap-3">
+          <h2 className="flex items-center gap-2 text-[16px] font-semibold text-ink">
+            Reserved tables &amp; bills ({sessions.length})
+          </h2>
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {sessions.map((sess) => {
+              const billReq = sess.status === 'bill_requested'
+              return (
+                <article
+                  key={sess.id}
+                  className={cn(
+                    'rounded-2xl border p-4',
+                    billReq ? 'border-[#e0b8bc] bg-[#fbf0f1]' : 'border-line bg-white',
+                  )}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-mono text-[15px] font-bold text-ink">Table {sess.tableLabel}</p>
+                      <p className="text-[12px] text-muted">
+                        {sess.guestName || 'Dine-in guest'}
+                        {sess.guestPhone ? ` · ${sess.guestPhone}` : ''}
+                      </p>
+                    </div>
+                    <span
+                      className={cn(
+                        'dg-chip text-[11px]',
+                        billReq ? 'border-[#d8a5aa] bg-white font-bold text-red' : 'bg-paper',
+                      )}
+                    >
+                      {billReq ? 'Bill requested' : 'Reserved'}
+                    </span>
+                  </div>
+                  <div className="mt-3 flex items-baseline justify-between border-t border-line/70 pt-2.5 text-[13px]">
+                    <span className="text-muted">
+                      {sess.orderCount} {sess.orderCount === 1 ? 'order' : 'orders'}
+                    </span>
+                    <span className="font-mono text-[16px] font-bold text-ink tabular-nums">
+                      {formatInr(sess.totalInr)}
+                    </span>
+                  </div>
+                  <div className="mt-3 flex gap-2">
+                    <Link
+                      href={`/dashboard/tables/${sess.id}/bill`}
+                      target="_blank"
+                      className="dg-btn dg-btn-outline dg-btn-sm flex-1"
+                    >
+                      <Printer className="size-3.5" />
+                      Print Bill
+                    </Link>
+                    <button
+                      type="button"
+                      disabled={busyId === sess.id}
+                      onClick={() => markSessionPaid(sess.id)}
+                      className="dg-btn dg-btn-primary dg-btn-sm flex-1"
+                    >
+                      Mark Paid
+                    </button>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
         </section>
       ) : null}
 

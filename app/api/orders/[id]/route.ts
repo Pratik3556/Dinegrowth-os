@@ -1,6 +1,6 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, inArray, isNull } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { menuItems, orderItems, orders, serviceRequests, type OrderStatus } from '@/lib/db/schema'
+import { menuItems, orderItems, orders, serviceRequests, tableSessions, type OrderStatus } from '@/lib/db/schema'
 import { getContext } from '@/lib/auth/context'
 import { can } from '@/lib/permissions'
 import { bumpOrdersVersion } from '@/lib/services/orders'
@@ -29,6 +29,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     toggleItemId?: string
     prepared?: boolean
     resolveRequestId?: string
+    closeSessionId?: string
     toggleMenuItemId?: string
     isAvailable?: boolean
   }
@@ -36,6 +37,49 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     body = (await request.json()) as typeof body
   } catch {
     return Response.json({ error: 'Invalid request body.' }, { status: 400 })
+  }
+
+  // Mark a reserved table bill as Paid & release the table for the next guests
+  if (body.closeSessionId) {
+    if (!can(context.role, 'orders:write') && !can(context.role, 'bookings:write')) {
+      return Response.json({ error: 'Forbidden' }, { status: 403 })
+    }
+    const [sess] = await db
+      .select()
+      .from(tableSessions)
+      .where(and(eq(tableSessions.id, body.closeSessionId), eq(tableSessions.restaurantId, context.restaurant.id)))
+      .limit(1)
+    if (!sess) return Response.json({ error: 'Table session not found.' }, { status: 404 })
+
+    const now = new Date()
+    await db.transaction(async (tx) => {
+      await tx
+        .update(tableSessions)
+        .set({ status: 'closed', closedAt: now })
+        .where(eq(tableSessions.id, sess.id))
+      await tx
+        .update(orders)
+        .set({ status: 'completed', updatedAt: now })
+        .where(
+          and(
+            eq(orders.sessionId, sess.id),
+            eq(orders.restaurantId, context.restaurant.id),
+            inArray(orders.status, ['pending_verification', 'approved', 'sent_to_kitchen', 'preparing', 'ready', 'served']),
+          ),
+        )
+      await tx
+        .update(serviceRequests)
+        .set({ resolvedAt: now, resolvedByUserId: context.user.id })
+        .where(
+          and(
+            eq(serviceRequests.restaurantId, context.restaurant.id),
+            eq(serviceRequests.tableLabel, sess.tableLabel),
+            isNull(serviceRequests.resolvedAt),
+          ),
+        )
+    })
+    await bumpOrdersVersion(context.restaurant.id)
+    return Response.json({ ok: true })
   }
 
   // Handle resolving a service request ("Call waiter" / "Bill requested")

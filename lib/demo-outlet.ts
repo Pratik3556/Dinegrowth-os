@@ -260,6 +260,7 @@ export function buildDemoOrderFromInput(input: {
   return {
     id: `demo-order-${Date.now()}`,
     orderNumber,
+    sessionId: `demo-session-${Date.now()}`,
     tableLabel: input.tableLabel.trim() || 'T1',
     guestName: input.guestName?.trim() || null,
     guestPhone: input.guestPhone?.trim() || null,

@@ -8,6 +8,7 @@ import {
   restaurantTables,
   restaurants,
   serviceRequests,
+  tableSessions,
   users,
   type KitchenStation,
   type OrderStatus,
@@ -17,9 +18,25 @@ import { resolveOrderConfig } from '@/lib/branding'
 import { randomToken } from '@/lib/security'
 import { pickAvailableWaiterId } from '@/lib/services/shifts'
 
+export type ActiveTableSessionView = {
+  id: string
+  tableLabel: string
+  guestName: string | null
+  guestPhone: string | null
+  status: 'open' | 'bill_requested'
+  openedAt: string
+  orderCount: number
+  subtotalInr: number
+  taxInr: number
+  serviceChargeInr: number
+  totalInr: number
+  latestOrderStatus: OrderStatus | null
+}
+
 export type OrderWithItems = {
   id: string
   orderNumber: string
+  sessionId: string | null
   tableLabel: string
   guestName: string | null
   guestPhone: string | null
@@ -175,12 +192,56 @@ export async function createOrder(input: {
       : await pickAvailableWaiterId(input.restaurant.id)
 
   const created = await db.transaction(async (tx) => {
+    // Reuse or open a reserved table session for this table
+    const tableKey = cleanTable || 'Walk-in'
+    const [existingSession] = await tx
+      .select()
+      .from(tableSessions)
+      .where(
+        and(
+          eq(tableSessions.restaurantId, input.restaurant.id),
+          eq(tableSessions.tableLabel, tableKey),
+          inArray(tableSessions.status, ['open', 'bill_requested']),
+        ),
+      )
+      .orderBy(desc(tableSessions.openedAt))
+      .limit(1)
+
+    let sessionId: string
+    if (existingSession) {
+      sessionId = existingSession.id
+      if (input.guestName || input.guestPhone || existingSession.status === 'bill_requested') {
+        await tx
+          .update(tableSessions)
+          .set({
+            guestName: input.guestName?.trim().slice(0, 80) || existingSession.guestName,
+            guestPhone: input.guestPhone?.trim().slice(0, 24) || existingSession.guestPhone,
+            status: 'open',
+          })
+          .where(eq(tableSessions.id, existingSession.id))
+      }
+    } else {
+      const [newSession] = await tx
+        .insert(tableSessions)
+        .values({
+          restaurantId: input.restaurant.id,
+          tableId: tableRow?.id ?? null,
+          tableLabel: tableKey,
+          guestName: input.guestName?.trim().slice(0, 80) || null,
+          guestPhone: input.guestPhone?.trim().slice(0, 24) || null,
+          status: 'open',
+        })
+        .returning()
+      sessionId = newSession!.id
+    }
+
     const [orderRow] = await tx
       .insert(orders)
       .values({
         restaurantId: input.restaurant.id,
+        sessionId,
         tableId: tableRow?.id ?? null,
-        tableLabel: cleanTable || 'Walk-in',
+        tableLabel: tableKey,
         orderNumber: generateOrderNumber(),
         guestName: input.guestName?.trim().slice(0, 80) || null,
         guestPhone: input.guestPhone?.trim().slice(0, 24) || null,
@@ -221,6 +282,7 @@ export async function createOrder(input: {
     order: {
       id: created.orderRow.id,
       orderNumber: created.orderRow.orderNumber,
+      sessionId: created.orderRow.sessionId,
       tableLabel: created.orderRow.tableLabel,
       guestName: created.orderRow.guestName,
       guestPhone: created.orderRow.guestPhone,
@@ -256,7 +318,7 @@ export async function createOrder(input: {
 }
 
 export async function listLivePortalData(restaurantId: string) {
-  const [restRow, orderRows, itemRows, requests, tables] = await Promise.all([
+  const [restRow, orderRows, itemRows, requests, tables, openSessions] = await Promise.all([
     db
       .select({ ordersVersion: restaurants.ordersVersion })
       .from(restaurants)
@@ -288,6 +350,16 @@ export async function listLivePortalData(restaurantId: string) {
       .from(restaurantTables)
       .where(and(eq(restaurantTables.restaurantId, restaurantId), eq(restaurantTables.isActive, true)))
       .orderBy(asc(restaurantTables.zone), asc(restaurantTables.label)),
+    db
+      .select()
+      .from(tableSessions)
+      .where(
+        and(
+          eq(tableSessions.restaurantId, restaurantId),
+          inArray(tableSessions.status, ['open', 'bill_requested']),
+        ),
+      )
+      .orderBy(desc(tableSessions.openedAt)),
   ])
 
   const assignedIds = Array.from(
@@ -314,6 +386,7 @@ export async function listLivePortalData(restaurantId: string) {
   const hydrated: OrderWithItems[] = orderRows.map((o) => ({
     id: o.id,
     orderNumber: o.orderNumber,
+    sessionId: o.sessionId,
     tableLabel: o.tableLabel,
     guestName: o.guestName,
     guestPhone: o.guestPhone,
@@ -346,9 +419,28 @@ export async function listLivePortalData(restaurantId: string) {
     })),
   }))
 
+  const activeSessions: ActiveTableSessionView[] = openSessions.map((sess) => {
+    const sessOrders = orderRows.filter((o) => o.sessionId === sess.id && o.status !== 'cancelled')
+    return {
+      id: sess.id,
+      tableLabel: sess.tableLabel,
+      guestName: sess.guestName,
+      guestPhone: sess.guestPhone,
+      status: sess.status === 'bill_requested' ? 'bill_requested' : 'open',
+      openedAt: sess.openedAt.toISOString(),
+      orderCount: sessOrders.length,
+      subtotalInr: sessOrders.reduce((s, o) => s + o.subtotalInr, 0),
+      taxInr: sessOrders.reduce((s, o) => s + o.taxInr, 0),
+      serviceChargeInr: sessOrders.reduce((s, o) => s + o.serviceChargeInr, 0),
+      totalInr: sessOrders.reduce((s, o) => s + o.totalInr, 0),
+      latestOrderStatus: sessOrders[0]?.status ?? null,
+    }
+  })
+
   return {
     version: restRow[0]?.ordersVersion ?? 1,
     orders: hydrated,
+    activeSessions,
     serviceRequests: requests.map((r) => ({
       id: r.id,
       tableLabel: r.tableLabel,
@@ -357,5 +449,108 @@ export async function listLivePortalData(restaurantId: string) {
       createdAt: r.createdAt.toISOString(),
     })),
     tables: tables.map((t) => ({ id: t.id, label: t.label, zone: t.zone, seats: t.seats })),
+  }
+}
+
+export async function listActiveTableSessions(restaurantId: string): Promise<ActiveTableSessionView[]> {
+  const [openSessions, orderRows] = await Promise.all([
+    db
+      .select()
+      .from(tableSessions)
+      .where(
+        and(
+          eq(tableSessions.restaurantId, restaurantId),
+          inArray(tableSessions.status, ['open', 'bill_requested']),
+        ),
+      )
+      .orderBy(desc(tableSessions.openedAt)),
+    db
+      .select()
+      .from(orders)
+      .where(
+        and(
+          eq(orders.restaurantId, restaurantId),
+          inArray(orders.status, ['pending_verification', 'approved', 'sent_to_kitchen', 'preparing', 'ready', 'served']),
+        ),
+      )
+      .orderBy(desc(orders.createdAt)),
+  ])
+
+  return openSessions.map((sess) => {
+    const sessOrders = orderRows.filter((o) => o.sessionId === sess.id)
+    return {
+      id: sess.id,
+      tableLabel: sess.tableLabel,
+      guestName: sess.guestName,
+      guestPhone: sess.guestPhone,
+      status: sess.status === 'bill_requested' ? 'bill_requested' : 'open',
+      openedAt: sess.openedAt.toISOString(),
+      orderCount: sessOrders.length,
+      subtotalInr: sessOrders.reduce((s, o) => s + o.subtotalInr, 0),
+      taxInr: sessOrders.reduce((s, o) => s + o.taxInr, 0),
+      serviceChargeInr: sessOrders.reduce((s, o) => s + o.serviceChargeInr, 0),
+      totalInr: sessOrders.reduce((s, o) => s + o.totalInr, 0),
+      latestOrderStatus: sessOrders[0]?.status ?? null,
+    }
+  })
+}
+
+export async function getTableSessionBill(restaurantId: string, sessionId: string) {
+  const [session] = await db
+    .select()
+    .from(tableSessions)
+    .where(and(eq(tableSessions.id, sessionId), eq(tableSessions.restaurantId, restaurantId)))
+    .limit(1)
+  if (!session) return null
+
+  const sessOrders = await db
+    .select()
+    .from(orders)
+    .where(and(eq(orders.sessionId, session.id), eq(orders.restaurantId, restaurantId)))
+    .orderBy(asc(orders.createdAt))
+
+  const validOrders = sessOrders.filter((o) => o.status !== 'cancelled')
+  const orderIds = validOrders.map((o) => o.id)
+  const items =
+    orderIds.length > 0
+      ? await db
+          .select()
+          .from(orderItems)
+          .where(and(eq(orderItems.restaurantId, restaurantId), inArray(orderItems.orderId, orderIds)))
+      : []
+
+  const subtotalInr = validOrders.reduce((s, o) => s + o.subtotalInr, 0)
+  const taxInr = validOrders.reduce((s, o) => s + o.taxInr, 0)
+  const serviceChargeInr = validOrders.reduce((s, o) => s + o.serviceChargeInr, 0)
+  const totalInr = validOrders.reduce((s, o) => s + o.totalInr, 0)
+
+  return {
+    session: {
+      id: session.id,
+      tableLabel: session.tableLabel,
+      guestName: session.guestName,
+      guestPhone: session.guestPhone,
+      status: session.status,
+      openedAt: session.openedAt.toISOString(),
+      closedAt: session.closedAt?.toISOString() ?? null,
+    },
+    orders: validOrders.map((o) => ({
+      id: o.id,
+      orderNumber: o.orderNumber,
+      status: o.status,
+      createdAt: o.createdAt.toISOString(),
+    })),
+    items: items.map((i) => ({
+      id: i.id,
+      nameSnapshot: i.nameSnapshot,
+      quantity: i.quantity,
+      priceInrSnapshot: i.priceInrSnapshot,
+      isJain: i.isJain,
+      notes: i.notes,
+    })),
+    subtotalInr,
+    taxInr,
+    serviceChargeInr,
+    totalInr,
   }
 }

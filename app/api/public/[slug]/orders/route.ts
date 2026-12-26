@@ -1,11 +1,12 @@
 import { and, eq } from 'drizzle-orm'
 import { cookies } from 'next/headers'
 import { db } from '@/lib/db'
-import { orderItems, orders } from '@/lib/db/schema'
+import { orderItems, orders, tableSessions } from '@/lib/db/schema'
 import { getPublicRestaurant } from '@/lib/services/public'
 import { createOrder } from '@/lib/services/orders'
 import { DEMO_RESTAURANT_ID, buildDemoOrderFromInput, isDemoSlug } from '@/lib/demo-outlet'
 import { tablePinCookieName, verifyTablePinProof } from '@/lib/table-pin'
+import { normalizeIndianPhone } from '@/lib/phone'
 
 export const dynamic = 'force-dynamic'
 
@@ -21,6 +22,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
           orderNumber,
           tableLabel: 'T1',
           status: 'sent_to_kitchen',
+          sessionStatus: 'open',
           totalInr: 798,
           createdAt: new Date().toISOString(),
           items: [{ name: 'Demo order (sandbox preview)', quantity: 1, isJain: true }],
@@ -42,7 +44,28 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
     .limit(1)
   if (!order) return Response.json({ error: 'Order not found.' }, { status: 404 })
 
-  const items = await db.select().from(orderItems).where(eq(orderItems.orderId, order.id))
+  const [items, sessionRow] = await Promise.all([
+    db.select().from(orderItems).where(eq(orderItems.orderId, order.id)),
+    order.sessionId
+      ? db
+          .select({ status: tableSessions.status })
+          .from(tableSessions)
+          .where(eq(tableSessions.id, order.sessionId))
+          .limit(1)
+      : Promise.resolve([]),
+  ])
+
+  const sessionOrders = order.sessionId
+    ? await db
+        .select({ totalInr: orders.totalInr, status: orders.status })
+        .from(orders)
+        .where(eq(orders.sessionId, order.sessionId))
+    : []
+  const billTotalInr =
+    sessionOrders.length > 0
+      ? sessionOrders.filter((o) => o.status !== 'cancelled').reduce((s, o) => s + o.totalInr, 0)
+      : order.totalInr
+
   return Response.json(
     {
       ok: true,
@@ -50,7 +73,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
         orderNumber: order.orderNumber,
         tableLabel: order.tableLabel,
         status: order.status,
+        sessionStatus: sessionRow[0]?.status ?? 'open',
+        subtotalInr: order.subtotalInr,
+        taxInr: order.taxInr,
+        serviceChargeInr: order.serviceChargeInr,
         totalInr: order.totalInr,
+        billTotalInr,
         createdAt: order.createdAt.toISOString(),
         items: items.map((i) => ({ name: i.nameSnapshot, quantity: i.quantity, isJain: i.isJain })),
       },
@@ -82,10 +110,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
         { status: 403 },
       )
     }
+    const cleanName = (body.guestName ?? '').trim()
+    const cleanPhone = normalizeIndianPhone(body.guestPhone ?? '')
+    if (cleanName.length < 2) {
+      return Response.json({ error: 'Please enter your name.' }, { status: 400 })
+    }
+    if (!cleanPhone) {
+      return Response.json({ error: 'Please enter a valid 10-digit mobile number.' }, { status: 400 })
+    }
     const order = buildDemoOrderFromInput({
       tableLabel: body.tableLabel ?? 'T1',
-      guestName: body.guestName,
-      guestPhone: body.guestPhone,
+      guestName: cleanName,
+      guestPhone: cleanPhone,
       notes: body.notes,
       items: Array.isArray(body.items) ? body.items : [],
     })
@@ -121,11 +157,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     )
   }
 
+  const cleanName = (body.guestName ?? '').trim()
+  const cleanPhone = normalizeIndianPhone(body.guestPhone ?? '')
+  if (cleanName.length < 2) {
+    return Response.json({ error: 'Please enter your name to place the order.' }, { status: 400 })
+  }
+  if (!cleanPhone) {
+    return Response.json({ error: 'Please enter a valid 10-digit mobile number.' }, { status: 400 })
+  }
+
   const result = await createOrder({
     restaurant,
     tableLabel: body.tableLabel ?? '',
-    guestName: body.guestName,
-    guestPhone: body.guestPhone,
+    guestName: cleanName,
+    guestPhone: cleanPhone,
     notes: body.notes,
     source: 'qr',
     items: Array.isArray(body.items) ? body.items : [],

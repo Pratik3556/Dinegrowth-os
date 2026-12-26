@@ -13,9 +13,11 @@ import { BookingStatusPill } from '@/components/dashboard/booking-status'
 import { getCurrentTablePin } from '@/lib/table-pin'
 import { requireContext } from '@/lib/auth/context'
 import { getDashboardMetrics } from '@/lib/services/dashboard'
+import { listActiveTableSessions } from '@/lib/services/orders'
 import {
   formatDateLabel,
   formatDateTimeIST,
+  formatInr,
   formatTimeLabel,
   istDateString,
   istTimeString,
@@ -39,7 +41,10 @@ export default async function DashboardHome({
 }) {
   const [{ denied }, context] = await Promise.all([searchParams, requireContext('dashboard:read')])
   const { restaurant, user, role } = context
-  const metrics = await getDashboardMetrics(restaurant.id)
+  const [metrics, activeTables] = await Promise.all([
+    getDashboardMetrics(restaurant.id),
+    listActiveTableSessions(restaurant.id),
+  ])
   const tablePin = getCurrentTablePin(restaurant.id)
 
   const firstName = user.name?.split(' ')[0] ?? 'there'
@@ -179,6 +184,61 @@ export default async function DashboardHome({
           </p>
         </Link>
       </div>
+
+      {/* Live Reserved Tables & Open Bills */}
+      {activeTables.length > 0 ? (
+        <section className="dg-card overflow-hidden">
+          <div className="flex items-center justify-between border-b border-line px-6 py-4">
+            <div>
+              <h2 className="text-[16px] font-semibold text-ink">
+                Reserved tables &amp; bills ({activeTables.length})
+              </h2>
+              <p className="text-[12px] text-muted">
+                Active dine-in tables. Open any bill to print or mark as paid to free the table.
+              </p>
+            </div>
+            <Link href="/dashboard/waiter" className="text-[12.5px] font-semibold text-red underline underline-offset-4">
+              Waiter Portal
+            </Link>
+          </div>
+          <div className="grid gap-3 p-5 sm:grid-cols-2 xl:grid-cols-4">
+            {activeTables.map((sess) => {
+              const billReq = sess.status === 'bill_requested'
+              return (
+                <div
+                  key={sess.id}
+                  className={
+                    billReq
+                      ? 'rounded-xl border border-[#e0b8bc] bg-[#fbf0f1] p-4'
+                      : 'rounded-xl border border-line bg-paper/60 p-4'
+                  }
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-[14px] font-bold text-ink">Table {sess.tableLabel}</span>
+                    <span className={billReq ? 'dg-chip bg-white font-semibold text-red' : 'dg-chip bg-white'}>
+                      {billReq ? 'Bill requested' : 'Reserved'}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 truncate text-[12.5px] text-muted">
+                    {sess.guestName || 'Guest'}
+                    {sess.guestPhone ? ` · ${sess.guestPhone}` : ''}
+                  </p>
+                  <div className="mt-3 flex items-center justify-between gap-2">
+                    <span className="font-mono text-[15px] font-bold text-ink">{formatInr(sess.totalInr)}</span>
+                    <Link
+                      href={`/dashboard/tables/${sess.id}/bill`}
+                      target="_blank"
+                      className="dg-btn dg-btn-outline dg-btn-sm bg-white"
+                    >
+                      Open bill
+                    </Link>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      ) : null}
 
       {/* Main 12-column grid */}
       <div className="grid gap-5 lg:grid-cols-12">

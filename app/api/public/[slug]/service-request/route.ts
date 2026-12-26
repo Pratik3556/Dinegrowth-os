@@ -1,5 +1,6 @@
+import { and, eq, inArray } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { serviceRequests } from '@/lib/db/schema'
+import { serviceRequests, tableSessions } from '@/lib/db/schema'
 import { getPublicRestaurant } from '@/lib/services/public'
 import { bumpOrdersVersion } from '@/lib/services/orders'
 import { isDemoSlug } from '@/lib/demo-outlet'
@@ -33,6 +34,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     type,
     note: body.note?.trim().slice(0, 160) || null,
   })
+
+  if (type === 'bill') {
+    await db
+      .update(tableSessions)
+      .set({ status: 'bill_requested' })
+      .where(
+        and(
+          eq(tableSessions.restaurantId, restaurant.id),
+          eq(tableSessions.tableLabel, tableLabel),
+          inArray(tableSessions.status, ['open', 'bill_requested']),
+        ),
+      )
+  }
+
   await bumpOrdersVersion(restaurant.id)
 
   return Response.json({ ok: true })

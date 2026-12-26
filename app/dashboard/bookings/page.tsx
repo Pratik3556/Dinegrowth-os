@@ -6,6 +6,8 @@ import { PageHeader } from '@/components/ui/brand'
 import { TablePinBadge } from '@/components/dashboard/table-pin-badge'
 import { ShiftBreakBar } from '@/components/dashboard/shift-break-bar'
 import { getCurrentTablePin } from '@/lib/table-pin'
+import { listActiveTableSessions } from '@/lib/services/orders'
+import { formatInr } from '@/lib/format'
 import { getMyActiveShift } from '@/lib/services/shifts'
 import { ActionButton } from '@/components/dashboard/action-button'
 import { CopyButton } from '@/components/dashboard/copy-button'
@@ -83,7 +85,7 @@ export default async function BookingsPage({
   const canWrite = can(role, 'bookings:write')
   const canEditRules = can(role, 'settings:write')
 
-  const [dayBookings, enquiryRows, settingsRow, appUrl, myShift] = await Promise.all([
+  const [dayBookings, enquiryRows, settingsRow, appUrl, myShift, activeTables] = await Promise.all([
     db
       .select()
       .from(bookings)
@@ -98,6 +100,7 @@ export default async function BookingsPage({
     getBookingSettingsRow(restaurantId),
     headers().then((h) => resolveAppUrl(h)),
     getMyActiveShift(restaurantId, context.user.id),
+    listActiveTableSessions(restaurantId),
   ])
 
   const rules = settingsRow ? toSlotRules(settingsRow) : DEFAULT_SLOT_RULES
@@ -139,6 +142,28 @@ export default async function BookingsPage({
       />
 
       <ShiftBreakBar initialShift={myShift} roleLabel="Host" />
+
+      {activeTables.some((t) => t.status === 'bill_requested') ? (
+        <section className="rounded-2xl border border-[#e0b8bc] bg-[#fbf0f1] p-4">
+          <p className="text-[13px] font-semibold text-[#7a1620]">
+            Bill requested — open bill to print or mark paid:
+          </p>
+          <div className="mt-2.5 flex flex-wrap gap-2">
+            {activeTables
+              .filter((t) => t.status === 'bill_requested')
+              .map((t) => (
+                <Link
+                  key={t.id}
+                  href={`/dashboard/tables/${t.id}/bill`}
+                  target="_blank"
+                  className="inline-flex items-center gap-2 rounded-full border border-[#d8a5aa] bg-white px-3.5 py-1.5 text-[12.5px] font-semibold text-ink hover:border-red"
+                >
+                  Table {t.tableLabel} · {formatInr(t.totalInr)} → Generate Bill
+                </Link>
+              ))}
+          </div>
+        </section>
+      ) : null}
 
       <section className="dg-card flex flex-wrap items-center justify-between gap-3 p-4">
         <div className="flex flex-wrap items-center gap-2">
