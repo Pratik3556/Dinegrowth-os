@@ -311,7 +311,7 @@ export function DashboardShell({
           </div>
         </div>
 
-        <main className="dg-enter mx-auto w-full max-w-[1160px] px-4 py-7 sm:px-6 lg:px-9 lg:py-9">
+        <main className="dg-enter w-full px-4 py-7 sm:px-6 lg:px-10 lg:py-9">
           {children}
         </main>
       </div>

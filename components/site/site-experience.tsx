@@ -38,6 +38,7 @@ export function SiteExperience({
   maxPartySize,
   linkCode,
   initialOpenBooking,
+  showBottomBar = true,
 }: {
   restaurant: PublicRestaurantView
   categories: PublicMenuCategory[]
@@ -48,6 +49,7 @@ export function SiteExperience({
   maxPartySize: number
   linkCode?: string
   initialOpenBooking?: boolean
+  showBottomBar?: boolean
 }) {
   const [bookingOpen, setBookingOpen] = useState(Boolean(initialOpenBooking))
   const [filter, setFilter] = useState<DietFilter>('all')
@@ -92,7 +94,7 @@ export function SiteExperience({
       </a>
 
       <header className="sticky top-0 z-20 border-b border-line/80 bg-paper/92 backdrop-blur-md">
-        <div className="mx-auto flex h-16 w-full max-w-5xl items-center justify-between gap-3 px-5 sm:px-8">
+        <div className="flex h-16 w-full items-center justify-between gap-3 px-5 sm:px-8 lg:px-12 xl:px-16">
           <a href="#top" className="flex min-w-0 items-center gap-2.5">
             <span className="flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-red text-[14px] font-bold text-white">
               {restaurant.name.slice(0, 1)}
@@ -133,7 +135,7 @@ export function SiteExperience({
       </header>
 
       <main id="top">
-        <section className="mx-auto grid w-full max-w-5xl gap-9 px-5 pb-12 pt-8 sm:px-8 lg:grid-cols-[1.05fr_1fr] lg:items-center lg:gap-12 lg:pb-16 lg:pt-12">
+        <section className="grid w-full gap-9 px-5 pb-12 pt-8 sm:px-8 lg:grid-cols-[1.05fr_1fr] lg:items-center lg:gap-12 lg:px-12 lg:pb-16 lg:pt-12 xl:px-16">
           <div>
             {placeLine ? (
               <p className="eyebrow mb-4">
@@ -232,7 +234,7 @@ export function SiteExperience({
         </section>
 
         <section id="menu" className="scroll-mt-20 border-t border-line bg-white">
-          <div className="mx-auto w-full max-w-5xl px-5 py-12 sm:px-8">
+          <div className="w-full px-5 py-12 sm:px-8 lg:px-12 xl:px-16">
             <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
               <div>
                 <p className="eyebrow mb-3">Menu · prices in ₹</p>
@@ -402,36 +404,38 @@ export function SiteExperience({
         </section>
       </main>
 
-      <div className="fixed inset-x-3 bottom-3 z-30 sm:inset-x-0 sm:bottom-5 sm:mx-auto sm:w-fit">
-        <div className="flex items-center gap-2 rounded-full border border-line bg-white/96 p-1.5 shadow-[0_16px_40px_rgba(57,19,20,0.16)] backdrop-blur">
-          {selectedItems.length > 0 ? (
-            <span className="hidden rounded-full bg-peach px-3 py-2 text-[12px] font-bold sm:inline-flex">
-              {selectedItems.length} {selectedItems.length === 1 ? 'dish' : 'dishes'} · {formatInr(orderTotal)}
-            </span>
-          ) : null}
-          <a
-            href={whatsappHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="dg-btn dg-btn-soft flex-1 sm:flex-none"
-          >
-            <MessageCircle className="size-4" aria-hidden="true" />
-            <span className="sm:hidden">
-              {selectedItems.length > 0 ? `WhatsApp (${selectedItems.length})` : 'WhatsApp'}
-            </span>
-            <span className="hidden sm:inline">
-              {selectedItems.length > 0 ? 'Order on WhatsApp' : 'Enquire on WhatsApp'}
-            </span>
-          </a>
-          <button
-            type="button"
-            onClick={() => setBookingOpen(true)}
-            className="dg-btn dg-btn-primary flex-1 sm:flex-none"
-          >
-            Book a table
-          </button>
+      {showBottomBar ? (
+        <div className="fixed inset-x-3 bottom-3 z-30 sm:inset-x-0 sm:bottom-5 sm:mx-auto sm:w-fit">
+          <div className="flex items-center gap-2 rounded-full border border-line bg-white/96 p-1.5 shadow-[0_16px_40px_rgba(57,19,20,0.16)] backdrop-blur">
+            {selectedItems.length > 0 ? (
+              <span className="hidden rounded-full bg-peach px-3 py-2 text-[12px] font-bold sm:inline-flex">
+                {selectedItems.length} {selectedItems.length === 1 ? 'dish' : 'dishes'} · {formatInr(orderTotal)}
+              </span>
+            ) : null}
+            <a
+              href={whatsappHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="dg-btn dg-btn-soft flex-1 sm:flex-none"
+            >
+              <MessageCircle className="size-4" aria-hidden="true" />
+              <span className="sm:hidden">
+                {selectedItems.length > 0 ? `WhatsApp (${selectedItems.length})` : 'WhatsApp'}
+              </span>
+              <span className="hidden sm:inline">
+                {selectedItems.length > 0 ? 'Order on WhatsApp' : 'Enquire on WhatsApp'}
+              </span>
+            </a>
+            <button
+              type="button"
+              onClick={() => setBookingOpen(true)}
+              className="dg-btn dg-btn-primary flex-1 sm:flex-none"
+            >
+              Book a table
+            </button>
+          </div>
         </div>
-      </div>
+      ) : null}
 
       <BookingDialog
         open={bookingOpen}
@@ -448,7 +452,7 @@ export function SiteExperience({
         linkCode={linkCode}
       />
 
-      <div className="h-20" aria-hidden="true" />
+      <div className="h-0" aria-hidden="true" />
     </>
   )
 }

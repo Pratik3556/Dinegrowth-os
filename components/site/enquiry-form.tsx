@@ -68,7 +68,7 @@ export function EnquirySection({
 
   return (
     <section id="private-dining" className="scroll-mt-20 border-t border-line bg-peach">
-      <div className="mx-auto grid w-full max-w-5xl gap-8 px-5 py-12 sm:px-8 lg:grid-cols-[0.85fr_1.15fr] lg:gap-12">
+      <div className="grid w-full gap-8 px-5 py-12 sm:px-8 lg:grid-cols-[0.85fr_1.15fr] lg:gap-12 lg:px-12 xl:px-16">
         <div>
           <p className="eyebrow mb-4">Private dining &amp; catering</p>
           <h2 className="text-balance text-[32px] leading-[1.05] sm:text-[38px]">

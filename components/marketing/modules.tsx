@@ -82,7 +82,7 @@ const TILES: Tile[] = [
 
 export function MarketingModules() {
   return (
-    <section id="modules" className="mx-auto w-full max-w-6xl scroll-mt-20 px-5 py-20 sm:px-8 lg:py-28">
+    <section id="modules" className="w-full scroll-mt-20 px-5 py-20 sm:px-8 lg:px-12 lg:py-28 xl:px-16">
       <div className="max-w-2xl">
         <p className="eyebrow mb-4">Everything in one desk</p>
         <h2 className="font-display text-balance text-[36px] leading-[1.06] sm:text-[46px]">

@@ -30,8 +30,8 @@ export function SiteFooter({
     : []
 
   return (
-    <footer id="visit" className="scroll-mt-20 border-t border-line bg-[#1f1312] px-5 py-12 text-paper sm:px-8">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 md:flex-row md:items-end md:justify-between">
+    <footer id="visit" className="scroll-mt-20 border-t border-line bg-[#1f1312] px-5 pb-28 pt-12 text-paper sm:px-8 lg:px-12 xl:px-16">
+      <div className="flex w-full flex-col gap-6 md:flex-row md:items-end md:justify-between">
         <div>
           <p className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-soft/85">Visit us</p>
           <p className="font-display mt-2 text-[28px] leading-tight text-white">
@@ -71,7 +71,7 @@ export function SiteFooter({
           </a>
         </div>
       </div>
-      <div className="mx-auto mt-10 flex w-full max-w-5xl flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-5 text-[12px] text-white/55">
+      <div className="mt-10 flex w-full flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-5 text-[12px] text-white/55">
         <span>
           © {new Date().getFullYear()} {restaurant.name}
         </span>

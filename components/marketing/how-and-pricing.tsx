@@ -23,7 +23,7 @@ const STEPS = [
 export function MarketingHow() {
   return (
     <section id="how" className="scroll-mt-20 border-y border-line bg-white">
-      <div className="mx-auto w-full max-w-6xl px-5 py-20 sm:px-8 lg:py-24">
+      <div className="w-full px-5 py-20 sm:px-8 lg:px-12 lg:py-24 xl:px-16">
         <div className="grid gap-12 lg:grid-cols-[0.85fr_1.45fr]">
           <div>
             <p className="eyebrow mb-4">How it works</p>
@@ -52,7 +52,7 @@ export function MarketingHow() {
 
 export function MarketingPricing() {
   return (
-    <section id="pricing" className="mx-auto w-full max-w-6xl scroll-mt-20 px-5 py-20 sm:px-8 lg:py-28">
+    <section id="pricing" className="w-full scroll-mt-20 px-5 py-20 sm:px-8 lg:px-12 lg:py-28 xl:px-16">
       <div className="max-w-2xl">
         <p className="eyebrow mb-4">Pricing in INR</p>
         <h2 className="font-display text-balance text-[36px] leading-[1.06] sm:text-[46px]">

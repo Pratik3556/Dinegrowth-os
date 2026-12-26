@@ -4,7 +4,7 @@ import { BrandMark } from '@/components/ui/brand'
 export function MarketingHeader({ signedIn }: { signedIn: boolean }) {
   return (
     <header className="sticky top-0 z-30 border-b border-line/80 bg-paper/92 backdrop-blur-md">
-      <div className="mx-auto flex h-18 w-full max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
+      <div className="flex h-18 w-full items-center justify-between gap-4 px-5 sm:px-8 lg:px-12 xl:px-16">
         <Link href="/" aria-label="DineGrowth home" className="transition-opacity hover:opacity-85">
           <BrandMark size="lg" />
         </Link>

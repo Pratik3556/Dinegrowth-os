@@ -3,7 +3,7 @@ import { BrandMark } from '@/components/ui/brand'
 
 export function MarketingCta() {
   return (
-    <section className="mx-auto w-full max-w-6xl px-5 pb-20 sm:px-8 lg:pb-24">
+    <section className="w-full px-5 pb-20 sm:px-8 lg:px-12 lg:pb-24 xl:px-16">
       <div className="relative overflow-hidden rounded-[22px] bg-[#211312] px-7 py-14 text-white sm:px-14 sm:py-18">
         <div className="relative z-10 max-w-xl">
           <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.14em] text-soft/90">
@@ -35,7 +35,7 @@ export function MarketingCta() {
 export function MarketingFooter() {
   return (
     <footer className="border-t border-line bg-paper">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-5 py-12 sm:px-8 md:flex-row md:items-center md:justify-between">
+      <div className="flex w-full flex-col gap-6 px-5 py-12 sm:px-8 md:flex-row md:items-center md:justify-between lg:px-12 xl:px-16">
         <div>
           <BrandMark size="lg" />
           <p className="mt-3 max-w-sm text-[13px] leading-relaxed text-muted">
@@ -51,7 +51,7 @@ export function MarketingFooter() {
           <a href="mailto:hello@dinegrowth.in" className="transition-colors hover:text-red">hello@dinegrowth.in</a>
         </nav>
       </div>
-      <div className="mx-auto max-w-6xl overflow-hidden px-5 sm:px-8">
+      <div className="w-full overflow-hidden px-5 sm:px-8 lg:px-12 xl:px-16">
         <p
           aria-hidden="true"
           className="font-display select-none whitespace-nowrap text-[clamp(48px,11vw,148px)] leading-[0.86] tracking-[-0.04em] text-ink/[0.07]"
@@ -59,7 +59,7 @@ export function MarketingFooter() {
           DineGrowth<span className="text-red/40">.</span>
         </p>
       </div>
-      <p className="mx-auto w-full max-w-6xl px-5 pb-8 pt-4 text-[12px] text-muted sm:px-8">
+      <p className="w-full px-5 pb-8 pt-4 text-[12px] text-muted sm:px-8 lg:px-12 xl:px-16">
         © {new Date().getFullYear()} DineGrowth. All rights reserved.
       </p>
     </footer>

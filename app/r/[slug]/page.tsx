@@ -167,6 +167,7 @@ export default async function RestaurantPublicPage({
         maxPartySize={rules.maxPartySize}
         linkCode={linkCode}
         initialOpenBooking={query.book === '1'}
+        showBottomBar={!orderConfig.enableDineInOrdering || orderConfig.orderFlow === 'waiter_only'}
       />
       {orderConfig.enablePrivateDining ? (
         <EnquirySection
