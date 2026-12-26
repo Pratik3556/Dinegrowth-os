@@ -56,7 +56,7 @@ export function MarketingHero({ signedIn }: { signedIn: boolean }) {
             <div className="relative aspect-[4/3] overflow-hidden rounded-[20px] border border-line bg-stone sm:aspect-auto">
               <Image
                 src="/images/hero-plates.jpg"
-                alt="Freshly plated restaurant dishes photographed overhead on warm timber"
+                alt="Guests sharing artisan lattes and cold brew coffee over a wooden café table"
                 fill
                 priority
                 sizes="(min-width: 1024px) 24vw, 100vw"
