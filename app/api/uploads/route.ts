@@ -1,4 +1,5 @@
 import { getContext } from '@/lib/auth/context'
+import { getSessionUser } from '@/lib/auth/session'
 import { can } from '@/lib/permissions'
 import {
   UPLOAD_LIMITS,
@@ -11,7 +12,10 @@ export const dynamic = 'force-dynamic'
 
 export async function POST(request: Request) {
   const context = await getContext()
-  if (!context) return Response.json({ error: 'Please sign in to upload files.' }, { status: 401 })
+  const sessionUser = context?.user ?? (await getSessionUser())
+  if (!sessionUser) {
+    return Response.json({ error: 'Please sign in to upload files.' }, { status: 401 })
+  }
 
   let form: FormData
   try {
@@ -26,10 +30,14 @@ export async function POST(request: Request) {
   }
   const kind = kindRaw as UploadKind
 
-  // Capability check per upload type
-  const requiredCap = kind === 'dish' ? 'menu:write' : 'settings:write'
-  if (!can(context.role, requiredCap)) {
-    return Response.json({ error: 'You do not have permission to upload this asset.' }, { status: 403 })
+  // Before an outlet is created (during /onboarding), allow signed-in users to upload logo & cover only.
+  if (context) {
+    const requiredCap = kind === 'dish' ? 'menu:write' : 'settings:write'
+    if (!can(context.role, requiredCap)) {
+      return Response.json({ error: 'You do not have permission to upload this asset.' }, { status: 403 })
+    }
+  } else if (kind !== 'logo' && kind !== 'cover') {
+    return Response.json({ error: 'Finish creating your outlet before uploading this file.' }, { status: 403 })
   }
 
   const file = form.get('file')
@@ -51,7 +59,8 @@ export async function POST(request: Request) {
 
   try {
     const arrayBuffer = await file.arrayBuffer()
-    const key = buildMediaKey(context.restaurant.id, kind, file.type)
+    const scopeId = context ? context.restaurant.id : `onboarding-${sessionUser.id}`
+    const key = buildMediaKey(scopeId, kind, file.type)
     const saved = await putMediaObject({
       key,
       data: new Uint8Array(arrayBuffer),
