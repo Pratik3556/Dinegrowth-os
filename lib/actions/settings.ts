@@ -180,7 +180,7 @@ export async function updateMemberRole(input: { memberId: string; role: MemberRo
   } catch (error) {
     return { ok: false, error: (error as Error).message }
   }
-  if (!['owner', 'manager', 'host'].includes(input.role)) {
+  if (!['owner', 'manager', 'host', 'waiter', 'kitchen'].includes(input.role)) {
     return { ok: false, error: 'Unknown role.' }
   }
   const restaurantId = context.restaurant.id

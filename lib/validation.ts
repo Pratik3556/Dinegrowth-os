@@ -314,7 +314,7 @@ export const trackingLinkSchema = z.object({
 
 export const inviteSchema = z.object({
   email: emailSchema,
-  role: z.enum(['owner', 'manager', 'host']),
+  role: z.enum(['owner', 'manager', 'host', 'waiter', 'kitchen']),
 })
 
 export const restaurantSettingsSchema = z.object({
