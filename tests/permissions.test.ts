@@ -56,8 +56,14 @@ describe('role-scoped permissions', () => {
     }
   })
 
-  it('hosts only see the host stand and voucher desk in navigation', () => {
+  it('hosts only see the host stand, voucher desk, links and user manual in navigation', () => {
     const hostNav = NAV_ITEMS.filter((item) => can('host', item.capability)).map((item) => item.href)
-    expect(hostNav).toEqual(['/dashboard/bookings', '/dashboard/vouchers', '/dashboard/reviews'])
+    expect(hostNav).toEqual([
+      '/dashboard/bookings',
+      '/dashboard/vouchers',
+      '/dashboard/links',
+      '/dashboard/reviews',
+      '/dashboard/manual',
+    ])
   })
 })

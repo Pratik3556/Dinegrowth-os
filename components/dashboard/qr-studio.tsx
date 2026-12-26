@@ -141,7 +141,7 @@ export function QrStudio({ links, appUrl }: { links: StudioLink[]; appUrl: strin
         ok: true,
         text:
           data.status === 'dry_run'
-            ? `Email sandbox: 7-day download link generated for ${data.count} tables (connect Brevo to deliver emails).`
+            ? `Email delivery is not configured yet — use Download all as ZIP to save QR codes for ${data.count} tables.`
             : `Sent 7-day ZIP download link for ${data.count} tables to ${bulkEmail.trim().toLowerCase()}.`,
       })
     } catch {

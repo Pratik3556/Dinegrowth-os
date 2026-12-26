@@ -171,7 +171,7 @@ export function RulesManager({ rules, canWrite }: { rules: RuleRow[]; canWrite: 
         ok: true,
         message:
           result.status === 'dry_run'
-            ? 'Sandbox mode: the test message was logged, not delivered. Add WHATSAPP_ACCESS_TOKEN and WHATSAPP_PHONE_NUMBER_ID to go live.'
+            ? 'Automated WhatsApp Business API delivery is coming soon — your message template has been saved in the log.'
             : 'Test message sent to your WhatsApp number.',
       })
     })
@@ -188,9 +188,9 @@ export function RulesManager({ rules, canWrite }: { rules: RuleRow[]; canWrite: 
         </div>
         {canWrite ? (
           <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={sendTest} disabled={testing} className="dg-btn dg-btn-outline dg-btn-sm">
-              {testing ? 'Sending…' : 'Send test WhatsApp'}
-            </button>
+            <span className="dg-chip border-line bg-stone text-muted">
+              Auto-send · Coming soon
+            </span>
             <button type="button" onClick={() => setDialog({})} className="dg-btn dg-btn-primary dg-btn-sm">
               <Plus className="size-4" aria-hidden="true" /> Add auto-reply
             </button>

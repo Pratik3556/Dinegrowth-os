@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Bell, CheckCircle2, ClipboardCheck, Plus, Printer, Volume2, VolumeX, X } from 'lucide-react'
+import { ShiftBreakBar } from '@/components/dashboard/shift-break-bar'
+import type { ActiveShiftView } from '@/lib/services/shifts'
 import { formatInr } from '@/lib/format'
 import type { OrderWithItems } from '@/lib/services/orders'
 import { cn } from '@/lib/utils'
@@ -73,6 +75,7 @@ export function WaiterPortal({
   initialRequests,
   initialTables,
   menuItems,
+  initialShift = null,
   soundDefault = true,
 }: {
   initialVersion: number
@@ -80,11 +83,15 @@ export function WaiterPortal({
   initialRequests: ServiceReq[]
   initialTables: TableRow[]
   menuItems: QuickMenuItem[]
+  initialShift?: ActiveShiftView | null
   soundDefault?: boolean
 }) {
   const [orders, setOrders] = useState<OrderWithItems[]>(initialOrders)
   const [requests, setRequests] = useState<ServiceReq[]>(initialRequests)
   const [tables, setTables] = useState<TableRow[]>(initialTables)
+  const [shiftStatus, setShiftStatus] = useState<'active' | 'on_break' | 'ended'>(
+    initialShift?.status ?? 'ended',
+  )
   const [sound, setSound] = useState(soundDefault)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [newOrderOpen, setNewOrderOpen] = useState(false)
@@ -113,17 +120,17 @@ export function WaiterPortal({
     if (chime && sound) playChime()
   }, [sound])
 
-  // Continuous repeating bell — rings every 4s while ANY order awaits verification OR table ping is unresolved!
+  // Continuous repeating bell — paused automatically when waiter is on break!
   useEffect(() => {
     const hasUrgent =
       orders.some((o) => o.status === 'pending_verification') || requests.length > 0
-    if (!hasUrgent || !sound) return
+    if (!hasUrgent || !sound || shiftStatus === 'on_break') return
     playChime()
     const bellLoop = setInterval(() => {
       playChime()
     }, 4000)
     return () => clearInterval(bellLoop)
-  }, [orders, requests, sound])
+  }, [orders, requests, sound, shiftStatus])
 
   // Lightweight conditional polling (pauses automatically when tab is hidden)
   useEffect(() => {
@@ -216,7 +223,13 @@ export function WaiterPortal({
 
   return (
     <div className="grid gap-6">
-      {hasUrgentAlert ? (
+      <ShiftBreakBar
+        initialShift={initialShift}
+        roleLabel="Waiter"
+        onStatusChange={(next) => setShiftStatus(next?.status ?? 'ended')}
+      />
+
+      {hasUrgentAlert && shiftStatus !== 'on_break' ? (
         <div
           role="alert"
           className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e0b8bc] bg-[#fbf0f1] px-4 py-3 text-[13px] text-[#7a1620]"
@@ -365,6 +378,7 @@ export function WaiterPortal({
                       <p className="text-[11.5px] text-muted">
                         {order.orderNumber} · {minsAgo(order.createdAt)}
                         {order.guestName ? ` · ${order.guestName}` : ''}
+                        {order.assignedToName ? ` · Assigned: ${order.assignedToName}` : ''}
                       </p>
                     </div>
                     <span className="font-mono text-[14px] font-semibold text-ink">{formatInr(order.totalInr)}</span>

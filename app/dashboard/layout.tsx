@@ -8,8 +8,6 @@ import { requireContext } from '@/lib/auth/context'
 import { NAV_ITEMS, ROLE_LABELS, can } from '@/lib/permissions'
 import { getPlan } from '@/lib/billing'
 import { resolveOrderConfig } from '@/lib/branding'
-import { brevoConfigured } from '@/lib/email/config'
-import { whatsappIsConfigured } from '@/lib/whatsapp'
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · DineGrowth' },
@@ -72,7 +70,6 @@ export default async function DashboardLayout({ children }: { children: React.Re
       }))}
       userEmail={context.user.email}
       userName={context.user.name}
-      sandboxMode={!brevoConfigured() || !whatsappIsConfigured()}
     >
       {children}
     </DashboardShell>

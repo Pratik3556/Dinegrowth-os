@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Bell, ChefHat, Maximize2, PackageX, Volume2, VolumeX, X } from 'lucide-react'
+import { ShiftBreakBar } from '@/components/dashboard/shift-break-bar'
+import type { ActiveShiftView } from '@/lib/services/shifts'
 import type { KitchenStation } from '@/lib/db/schema'
 import type { OrderWithItems } from '@/lib/services/orders'
 import { cn } from '@/lib/utils'
@@ -62,15 +64,20 @@ export function KitchenPortal({
   initialVersion,
   initialOrders,
   initialStock,
+  initialShift = null,
   soundDefault = true,
 }: {
   initialVersion: number
   initialOrders: OrderWithItems[]
   initialStock: StockItem[]
+  initialShift?: ActiveShiftView | null
   soundDefault?: boolean
 }) {
   const [orders, setOrders] = useState<OrderWithItems[]>(initialOrders)
   const [stock, setStock] = useState<StockItem[]>(initialStock)
+  const [shiftStatus, setShiftStatus] = useState<'active' | 'on_break' | 'ended'>(
+    initialShift?.status ?? 'ended',
+  )
   const [station, setStation] = useState<'all' | KitchenStation>('all')
   const [sound, setSound] = useState(soundDefault)
   const [stockOpen, setStockOpen] = useState(false)
@@ -87,16 +94,16 @@ export function KitchenPortal({
     if (chime && sound) playTicketDing()
   }, [sound])
 
-  // Continuous repeating kitchen ticket bell — rings every 4s while ANY approved ticket sits in Queued!
+  // Continuous repeating kitchen ticket bell — paused automatically when chef is on break!
   useEffect(() => {
     const hasQueued = orders.some((o) => o.status === 'sent_to_kitchen')
-    if (!hasQueued || !sound) return
+    if (!hasQueued || !sound || shiftStatus === 'on_break') return
     playTicketDing()
     const bellLoop = setInterval(() => {
       playTicketDing()
     }, 4000)
     return () => clearInterval(bellLoop)
-  }, [orders, sound])
+  }, [orders, sound, shiftStatus])
 
   useEffect(() => {
     const poll = setInterval(async () => {
@@ -244,7 +251,13 @@ export function KitchenPortal({
 
   return (
     <div className="grid gap-5">
-      {queued.length > 0 ? (
+      <ShiftBreakBar
+        initialShift={initialShift}
+        roleLabel="Kitchen"
+        onStatusChange={(next) => setShiftStatus(next?.status ?? 'ended')}
+      />
+
+      {queued.length > 0 && shiftStatus !== 'on_break' ? (
         <div
           role="alert"
           className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e0b8bc] bg-[#fbf0f1] px-4 py-3 text-[13px] text-[#7a1620]"

@@ -164,6 +164,15 @@
     animation: dg-fade-up 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
   .dg-skeleton {
     border-radius: 14px;
     background: linear-gradient(90deg, #ede8e0 25%, #f5f2ec 50%, #ede8e0 75%);

@@ -55,15 +55,14 @@ export async function requestOtp(email: string, ip: string, appUrl: string): Pro
   }
 
   if (result.status === 'dry_run') {
-    const allowSandbox = process.env.NODE_ENV !== 'production' || process.env.ALLOW_SANDBOX_AUTH === 'true'
-    if (!allowSandbox) {
+    if (process.env.NODE_ENV === 'production') {
       return {
         ok: false,
         error: 'Email delivery is not configured for this deployment yet.',
         status: 503,
       }
     }
-    // Local/staging preview only: Brevo is not connected, so surface the code inline.
+    // Local development preview only (when NODE_ENV !== 'production').
     return { ok: true, devCode: code, devLink: link, expiresMinutes: OTP_TTL_MINUTES }
   }
 

@@ -21,7 +21,6 @@ import {
   istTimeString,
 } from '@/lib/format'
 import { brevoConfigured } from '@/lib/email/config'
-import { whatsappIsConfigured } from '@/lib/whatsapp'
 
 export const metadata = { title: 'Home' }
 export const dynamic = 'force-dynamic'
@@ -51,22 +50,26 @@ export default async function DashboardHome({
   const integrations = [
     {
       label: 'Brevo email',
-      ok: brevoConfigured(),
-      detail: brevoConfigured() ? 'Booking confirmations live' : 'Sandbox — logged locally',
+      status: brevoConfigured() ? 'Live' : 'Setup pending',
+      tone: brevoConfigured() ? 'ok' : 'warn',
+      detail: brevoConfigured() ? 'Booking confirmations & OTP emails live' : 'Add BREVO_API_KEY to send emails',
     },
     {
-      label: 'WhatsApp Cloud API',
-      ok: whatsappIsConfigured(),
-      detail: whatsappIsConfigured() ? 'Reminders & check-ins live' : 'Sandbox — logged locally',
+      label: 'WhatsApp Business API',
+      status: 'Coming soon',
+      tone: 'soon',
+      detail: 'Automated WhatsApp reminders & bots coming soon — direct wa.me links work today',
     },
     {
       label: 'Google review link',
-      ok: Boolean(restaurant.googleReviewUrl),
+      status: restaurant.googleReviewUrl ? 'Ready' : 'Setup pending',
+      tone: restaurant.googleReviewUrl ? 'ok' : 'warn',
       detail: restaurant.googleReviewUrl ? 'Connected to review page' : 'Add link in Settings',
     },
     {
       label: 'Automated crons',
-      ok: Boolean(process.env.CRON_SECRET),
+      status: process.env.CRON_SECRET ? 'Ready' : 'Setup pending',
+      tone: process.env.CRON_SECRET ? 'ok' : 'warn',
       detail: process.env.CRON_SECRET ? 'Reminders & digest armed' : 'Set CRON_SECRET to enable',
     },
   ]
@@ -87,8 +90,8 @@ export default async function DashboardHome({
             <Link href="/dashboard/bookings" className="dg-btn dg-btn-primary dg-btn-sm">
               Open host stand
             </Link>
-            <Link href="/dashboard/qr" className="dg-btn dg-btn-outline dg-btn-sm">
-              QR studio
+            <Link href="/dashboard/links" className="dg-btn dg-btn-outline dg-btn-sm">
+              All links
             </Link>
           </>
         }
@@ -407,9 +410,15 @@ export default async function DashboardHome({
                 <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-paper px-2.5 py-0.5 text-[11px] font-semibold text-ink">
                   <span
                     aria-hidden="true"
-                    className={item.ok ? 'size-1.5 rounded-full bg-[#2a7a3b]' : 'size-1.5 rounded-full bg-[#b37432]'}
+                    className={
+                      item.tone === 'ok'
+                        ? 'size-1.5 rounded-full bg-[#2a7a3b]'
+                        : item.tone === 'soon'
+                          ? 'size-1.5 rounded-full bg-[#6f605b]'
+                          : 'size-1.5 rounded-full bg-[#b37432]'
+                    }
                   />
-                  {item.ok ? 'Ready' : 'Sandbox'}
+                  {item.status}
                 </span>
               </li>
             ))}

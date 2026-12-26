@@ -5,12 +5,15 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
   BarChart3,
+  BookOpen,
   CalendarCheck2,
   ChefHat,
   ClipboardCheck,
+  Clock,
   CreditCard,
   ExternalLink,
   LayoutDashboard,
+  Link2,
   LogOut,
   Menu,
   QrCode,
@@ -35,13 +38,16 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   '/dashboard/bookings': CalendarCheck2,
   '/dashboard/waiter': ClipboardCheck,
   '/dashboard/kitchen': ChefHat,
+  '/dashboard/shifts': Clock,
   '/dashboard/vouchers': Ticket,
   '/dashboard/guests': Users,
   '/dashboard/menu': UtensilsCrossed,
   '/dashboard/qr': QrCode,
+  '/dashboard/links': Link2,
   '/dashboard/reviews': Star,
   '/dashboard/automation': Zap,
   '/dashboard/analytics': BarChart3,
+  '/dashboard/manual': BookOpen,
   '/dashboard/settings': Settings,
   '/dashboard/billing': CreditCard,
 }
@@ -60,7 +66,6 @@ export function DashboardShell({
   memberships,
   userEmail,
   userName,
-  sandboxMode = false,
   children,
 }: {
   navItems: NavItem[]
@@ -69,11 +74,11 @@ export function DashboardShell({
   memberships: Array<{ id: string; label: string }>
   userEmail: string
   userName: string | null
-  sandboxMode?: boolean
   children: React.ReactNode
 }) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
+  const [confirmSignOut, setConfirmSignOut] = useState(false)
   const [switching, startSwitching] = useTransition()
 
   const groups: Array<NavItem['group']> = ['Desk', 'Grow', 'Account']
@@ -117,38 +122,44 @@ export function DashboardShell({
         </button>
       </div>
 
-      <div className="px-4 pb-2 pt-4">
-        <div className="rounded-xl border border-line bg-paper/75 p-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted">
-              {memberships.length > 1 ? 'Active outlet' : 'Outlet'}
-            </p>
-            <span className="rounded-full border border-line bg-white px-2 py-0.5 text-[10px] font-semibold text-muted">
+      {/* Slim outlet & role strip */}
+      <div className="border-b border-line/80 px-4 py-2.5">
+        {memberships.length > 1 ? (
+          <div className="grid gap-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="truncate text-[10px] font-semibold uppercase tracking-[0.09em] text-muted">
+                Active outlet
+              </span>
+              <span className="shrink-0 rounded-full bg-red/[0.08] px-2 py-0.5 text-[10px] font-semibold text-red">
+                {roleLabel}
+              </span>
+            </div>
+            <SelectMenu
+              options={memberships.map((m) => ({ value: m.id, label: m.label }))}
+              defaultValue={restaurant.id}
+              onChange={switchOutlet}
+              disabled={switching}
+              placeholder="Choose outlet"
+            />
+          </div>
+        ) : (
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="min-w-0">
+              <p className="truncate text-[13px] font-semibold leading-tight text-ink">
+                {restaurant.name}
+              </p>
+              <p className="mt-0.5 truncate text-[11px] leading-tight text-muted">
+                {restaurant.city} · {restaurant.planName}
+              </p>
+            </div>
+            <span className="shrink-0 rounded-full bg-red/[0.08] px-2 py-0.5 text-[10px] font-semibold text-red">
               {roleLabel}
             </span>
           </div>
-          {memberships.length > 1 ? (
-            <div className="mt-2">
-              <SelectMenu
-                options={memberships.map((m) => ({ value: m.id, label: m.label }))}
-                defaultValue={restaurant.id}
-                onChange={switchOutlet}
-                disabled={switching}
-                placeholder="Choose outlet"
-              />
-            </div>
-          ) : (
-            <p className="mt-1.5 truncate text-[14px] font-semibold tracking-[-0.015em] text-ink">
-              {restaurant.name}
-            </p>
-          )}
-          <p className="mt-1 truncate text-[12px] text-muted">
-            {[restaurant.locality, restaurant.city].filter(Boolean).join(', ')} · {restaurant.planName}
-          </p>
-        </div>
+        )}
       </div>
 
-      <nav aria-label="Dashboard" className="flex-1 overflow-y-auto px-3 py-3">
+      <nav aria-label="Dashboard" className="no-scrollbar flex-1 overflow-y-auto px-3 py-3">
         {groups.map((group) => {
           const items = navItems.filter((item) => item.group === group)
           if (items.length === 0) return null
@@ -222,16 +233,15 @@ export function DashboardShell({
             </p>
             <p className="truncate text-[11px] text-muted">{userEmail}</p>
           </div>
-          <form action={signOutAction}>
-            <button
-              type="submit"
-              title="Sign out"
-              className="inline-flex size-8 items-center justify-center rounded-full border border-transparent text-muted transition-colors hover:border-line hover:bg-paper hover:text-ink"
-              aria-label="Sign out"
-            >
-              <LogOut className="size-3.5" aria-hidden="true" />
-            </button>
-          </form>
+          <button
+            type="button"
+            onClick={() => setConfirmSignOut(true)}
+            title="Sign out"
+            className="inline-flex size-8 items-center justify-center rounded-full border border-transparent text-muted transition-colors hover:border-line hover:bg-paper hover:text-red"
+            aria-label="Sign out"
+          >
+            <LogOut className="size-3.5" aria-hidden="true" />
+          </button>
         </div>
       </div>
     </div>
@@ -285,20 +295,17 @@ export function DashboardShell({
             <span className="font-semibold text-ink">{activeNav?.label ?? 'Home'}</span>
           </div>
           <div className="flex items-center gap-2.5">
-            {sandboxMode ? (
-              <span
-                title="Brevo email or WhatsApp Cloud API credentials are not set yet — messages are logged safely without sending."
-                className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-2.5 py-1 text-[11px] font-semibold text-muted"
-              >
-                <span aria-hidden="true" className="size-1.5 rounded-full bg-[#b37432]" />
-                Sandbox
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-2.5 py-1 text-[11px] font-semibold text-ink">
-                <span aria-hidden="true" className="size-1.5 rounded-full bg-[#2a7a3b]" />
-                Live
-              </span>
-            )}
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-2.5 py-1 text-[11px] font-semibold text-ink">
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-[#2a7a3b]" />
+              Live
+            </span>
+            <Link
+              href="/dashboard/manual"
+              className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1 text-[12px] font-semibold text-muted transition-colors hover:border-ink/40 hover:text-ink"
+            >
+              <BookOpen className="size-3" aria-hidden="true" />
+              Guide
+            </Link>
             <a
               href={`/r/${restaurant.slug}`}
               target="_blank"
@@ -315,6 +322,39 @@ export function DashboardShell({
           {children}
         </main>
       </div>
+
+      {confirmSignOut ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#1e100f]/45 p-4 backdrop-blur-[2px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="signout-title"
+        >
+          <div className="dg-card w-full max-w-sm p-6">
+            <h2 id="signout-title" className="font-display text-[24px] leading-tight text-ink">
+              Sign out of DineGrowth?
+            </h2>
+            <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
+              You&apos;ll need a one-time email code to sign back in as <strong>{userEmail}</strong>.
+            </p>
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmSignOut(false)}
+                className="dg-btn dg-btn-outline dg-btn-sm"
+              >
+                Cancel
+              </button>
+              <form action={signOutAction}>
+                <button type="submit" className="dg-btn dg-btn-primary dg-btn-sm">
+                  <LogOut className="size-3.5" aria-hidden="true" />
+                  Sign out
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }

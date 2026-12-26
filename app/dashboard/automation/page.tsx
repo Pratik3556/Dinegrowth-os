@@ -1,6 +1,5 @@
 import { headers } from 'next/headers'
 import { asc, desc, eq } from 'drizzle-orm'
-import Link from 'next/link'
 import { PageHeader } from '@/components/ui/brand'
 import { CopyButton } from '@/components/dashboard/copy-button'
 import { RulesManager } from '@/components/dashboard/rules-manager'
@@ -10,7 +9,6 @@ import { requireContext } from '@/lib/auth/context'
 import { can } from '@/lib/permissions'
 import { hasFeature } from '@/lib/plan-features'
 import { brevoConfigured } from '@/lib/email/config'
-import { whatsappIsConfigured } from '@/lib/whatsapp'
 import { formatDateTimeIST } from '@/lib/format'
 import { resolveAppUrl } from '@/lib/urls'
 
@@ -39,7 +37,7 @@ const STATUS_STYLE: Record<string, string> = {
 
 const STATUS_LABEL: Record<string, string> = {
   sent: 'Sent',
-  dry_run: 'Sandbox',
+  dry_run: 'Queued',
   failed: 'Failed',
 }
 
@@ -64,39 +62,37 @@ export default async function AutomationPage() {
     hasFeature(restaurantId, 'automation'),
   ])
 
-  const whatsappReady = whatsappIsConfigured()
   const webhookUrl = `${appUrl}/api/webhooks/whatsapp`
   const cronReady = Boolean(process.env.CRON_SECRET)
-  const webhookReady = Boolean(process.env.WHATSAPP_VERIFY_TOKEN && process.env.WHATSAPP_APP_SECRET)
 
   const rails = [
     {
-      label: 'WhatsApp sender',
-      ok: whatsappReady,
-      detail: whatsappReady
-        ? 'Cloud API connected — confirmations, reminders and auto-replies send for real.'
-        : 'Sandbox — messages are logged under Automations but not delivered.',
+      label: 'WhatsApp Business API',
+      badge: 'Coming soon',
+      tone: 'soon' as const,
+      detail: 'Automated WhatsApp confirmations, reminders & bot replies are coming soon. Direct wa.me buttons on guest pages work today.',
     },
     {
-      label: 'Inbound webhook',
-      ok: webhookReady,
-      detail: webhookReady
-        ? 'Verify token and app secret set — inbound questions get auto-replied.'
-        : 'Set WHATSAPP_VERIFY_TOKEN and WHATSAPP_APP_SECRET to switch on auto-replies.',
+      label: 'WhatsApp inbound webhook',
+      badge: 'Coming soon',
+      tone: 'soon' as const,
+      detail: 'Automatic keyword replies will switch on with the WhatsApp Business API launch.',
     },
     {
       label: 'Brevo email',
-      ok: brevoConfigured(),
+      badge: brevoConfigured() ? 'Live' : 'Setup pending',
+      tone: brevoConfigured() ? ('ok' as const) : ('warn' as const),
       detail: brevoConfigured()
-        ? 'Transactional email live for confirmations, alerts and the digest.'
-        : 'Sandbox — emails are logged, not delivered.',
+        ? 'Transactional email live for confirmations, OTP codes, alerts, and the weekly digest.'
+        : 'Add BREVO_API_KEY in environment settings to enable email delivery.',
     },
     {
-      label: 'Cron secret',
-      ok: cronReady,
+      label: 'Scheduled crons',
+      badge: cronReady ? 'Live' : 'Setup pending',
+      tone: cronReady ? ('ok' as const) : ('warn' as const),
       detail: cronReady
-        ? 'Hourly reminders and the Monday digest can run on schedule.'
-        : 'Set CRON_SECRET to let Vercel Cron call the reminder and digest jobs.',
+        ? 'Hourly reminders and the Monday digest are armed and running on schedule.'
+        : 'Set CRON_SECRET to enable scheduled reminder and digest jobs.',
     },
   ]
 
@@ -105,18 +101,17 @@ export default async function AutomationPage() {
       <PageHeader
         eyebrow="Automations"
         title="Follow-ups that run without you"
-        description="Auto-reply to common WhatsApp questions, nudge guests two hours before their table, ask for a review two hours after, and email yourself the Monday digest."
+        description="Transactional emails and weekly digests run live via Brevo. Automated WhatsApp Business API messaging is coming soon."
       />
 
-      {!automationEnabled ? (
-        <p className="rounded-2xl border border-peach-line bg-peach px-4 py-3 text-[13px]">
-          WhatsApp automation is part of Growth partnership.{' '}
-          <Link href="/dashboard/billing" className="font-semibold text-red underline underline-offset-4">
-            Upgrade in Billing
-          </Link>{' '}
-          to switch rules and cron sends on.
-        </p>
-      ) : null}
+      <p className="rounded-2xl border border-line bg-white px-4 py-3 text-[13px] text-ink">
+        <span className="mr-2 rounded-full bg-stone px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-muted">
+          Coming soon
+        </span>
+        Automated WhatsApp Business API reminders &amp; FAQ bots are launching soon. You can pre-configure
+        your FAQ replies below, and direct <strong>WhatsApp</strong> buttons on your public menu and host
+        stand already work via <code>wa.me</code>.
+      </p>
 
       <section className="dg-card p-5 sm:p-6">
         <h2 className="text-[22px] leading-tight">Messaging rails</h2>
@@ -127,8 +122,16 @@ export default async function AutomationPage() {
                 <p className="text-[14px] font-semibold">{rail.label}</p>
                 <p className="mt-0.5 text-[12px] leading-relaxed text-muted">{rail.detail}</p>
               </div>
-              <span className={rail.ok ? 'dg-chip shrink-0 border-green-line bg-green' : 'dg-chip shrink-0 border-peach-line bg-peach'}>
-                {rail.ok ? 'Live' : 'Sandbox'}
+              <span
+                className={
+                  rail.tone === 'ok'
+                    ? 'dg-chip shrink-0 border-green-line bg-green'
+                    : rail.tone === 'soon'
+                      ? 'dg-chip shrink-0 border-line bg-stone text-muted'
+                      : 'dg-chip shrink-0 border-peach-line bg-peach'
+                }
+              >
+                {rail.badge}
               </span>
             </div>
           ))}
@@ -136,9 +139,14 @@ export default async function AutomationPage() {
 
         <div className="mt-4 grid gap-3 lg:grid-cols-2">
           <div className="rounded-2xl border border-line bg-paper p-4">
-            <p className="text-[13px] font-semibold">WhatsApp webhook URL</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-[13px] font-semibold">WhatsApp webhook URL</p>
+              <span className="rounded-full bg-stone px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted">
+                Coming soon
+              </span>
+            </div>
             <p className="mt-1 text-[12px] text-muted">
-              Paste this in Meta → WhatsApp → Configuration → Webhook, then subscribe to <code>messages</code>.
+              Reserved for Meta WhatsApp Business API integration.
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <code className="min-w-0 break-all rounded-lg bg-white px-2 py-1 text-[12px]">{webhookUrl}</code>
@@ -149,12 +157,12 @@ export default async function AutomationPage() {
             <p className="text-[13px] font-semibold">Scheduled jobs</p>
             <ul className="mt-1.5 grid gap-1.5 text-[12px] text-muted">
               <li>
-                <code className="rounded bg-white px-1">/api/cron/reminders</code> hourly — T-2h WhatsApp reminder, T+2h review check-in.
+                <code className="rounded bg-white px-1">/api/cron/reminders</code> hourly — T-2h reminders &amp; T+2h review check-ins.
               </li>
               <li>
-                <code className="rounded bg-white px-1">/api/cron/digest</code> Monday 9:00 AM IST — owner digest email.
+                <code className="rounded bg-white px-1">/api/cron/digest</code> Monday 9:00 AM IST — owner digest email (live via Brevo).
               </li>
-              <li>Both require <code className="rounded bg-white px-1">Authorization: Bearer $CRON_SECRET</code> and are scheduled in vercel.json.</li>
+              <li>Both require <code className="rounded bg-white px-1">Authorization: Bearer $CRON_SECRET</code>.</li>
             </ul>
           </div>
         </div>

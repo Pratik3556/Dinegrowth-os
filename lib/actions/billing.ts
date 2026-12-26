@@ -81,7 +81,7 @@ export async function changePlan(input: unknown): Promise<BillingResult> {
     }
   }
 
-  // Sandbox: without Razorpay keys, save the preferred plan so the team can invoice manually.
+  // Without Razorpay keys configured, save the preferred plan for manual GST invoicing.
   await db
     .insert(subscriptions)
     .values({

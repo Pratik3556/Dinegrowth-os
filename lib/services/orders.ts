@@ -8,12 +8,14 @@ import {
   restaurantTables,
   restaurants,
   serviceRequests,
+  users,
   type KitchenStation,
   type OrderStatus,
   type Restaurant,
 } from '@/lib/db/schema'
 import { resolveOrderConfig } from '@/lib/branding'
 import { randomToken } from '@/lib/security'
+import { pickAvailableWaiterId } from '@/lib/services/shifts'
 
 export type OrderWithItems = {
   id: string
@@ -28,6 +30,8 @@ export type OrderWithItems = {
   taxInr: number
   serviceChargeInr: number
   totalInr: number
+  assignedToUserId: string | null
+  assignedToName: string | null
   createdAt: string
   verifiedAt: string | null
   kitchenStartedAt: string | null
@@ -164,6 +168,12 @@ export async function createOrder(input: {
         .limit(1)
     : []
 
+  // Auto-assign to least-busy active waiter (never anyone on break or off shift!)
+  const assignedToUserId =
+    input.source === 'waiter' && input.actorUserId
+      ? input.actorUserId
+      : await pickAvailableWaiterId(input.restaurant.id)
+
   const created = await db.transaction(async (tx) => {
     const [orderRow] = await tx
       .insert(orders)
@@ -181,6 +191,7 @@ export async function createOrder(input: {
         taxInr,
         serviceChargeInr,
         totalInr,
+        assignedToUserId,
         verifiedByUserId: input.source === 'waiter' ? input.actorUserId ?? null : null,
         verifiedAt: input.source === 'waiter' ? new Date() : null,
       })
@@ -220,6 +231,8 @@ export async function createOrder(input: {
       taxInr: created.orderRow.taxInr,
       serviceChargeInr: created.orderRow.serviceChargeInr,
       totalInr: created.orderRow.totalInr,
+      assignedToUserId: created.orderRow.assignedToUserId,
+      assignedToName: null,
       createdAt: created.orderRow.createdAt.toISOString(),
       verifiedAt: created.orderRow.verifiedAt?.toISOString() ?? null,
       kitchenStartedAt: created.orderRow.kitchenStartedAt?.toISOString() ?? null,
@@ -277,6 +290,20 @@ export async function listLivePortalData(restaurantId: string) {
       .orderBy(asc(restaurantTables.zone), asc(restaurantTables.label)),
   ])
 
+  const assignedIds = Array.from(
+    new Set(orderRows.map((o) => o.assignedToUserId).filter((v): v is string => Boolean(v))),
+  )
+  const assigneeRows =
+    assignedIds.length > 0
+      ? await db
+          .select({ id: users.id, name: users.name, email: users.email })
+          .from(users)
+          .where(inArray(users.id, assignedIds))
+      : []
+  const assigneeNameMap = new Map(
+    assigneeRows.map((u) => [u.id, u.name?.trim() || u.email.split('@')[0] || 'Staff']),
+  )
+
   const itemsByOrder = new Map<string, typeof itemRows>()
   for (const item of itemRows) {
     const list = itemsByOrder.get(item.orderId) ?? []
@@ -297,6 +324,8 @@ export async function listLivePortalData(restaurantId: string) {
     taxInr: o.taxInr,
     serviceChargeInr: o.serviceChargeInr,
     totalInr: o.totalInr,
+    assignedToUserId: o.assignedToUserId,
+    assignedToName: o.assignedToUserId ? assigneeNameMap.get(o.assignedToUserId) ?? null : null,
     createdAt: o.createdAt.toISOString(),
     verifiedAt: o.verifiedAt?.toISOString() ?? null,
     kitchenStartedAt: o.kitchenStartedAt?.toISOString() ?? null,

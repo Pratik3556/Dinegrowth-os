@@ -1,10 +1,12 @@
 import Link from 'next/link'
 import { headers } from 'next/headers'
 import { and, asc, desc, eq } from 'drizzle-orm'
-import { MessageCircle, Phone } from 'lucide-react'
+import { BookOpen, MessageCircle, Phone } from 'lucide-react'
 import { PageHeader } from '@/components/ui/brand'
 import { TablePinBadge } from '@/components/dashboard/table-pin-badge'
+import { ShiftBreakBar } from '@/components/dashboard/shift-break-bar'
 import { getCurrentTablePin } from '@/lib/table-pin'
+import { getMyActiveShift } from '@/lib/services/shifts'
 import { ActionButton } from '@/components/dashboard/action-button'
 import { CopyButton } from '@/components/dashboard/copy-button'
 import { BookingRulesForm } from '@/components/dashboard/booking-rules-form'
@@ -81,7 +83,7 @@ export default async function BookingsPage({
   const canWrite = can(role, 'bookings:write')
   const canEditRules = can(role, 'settings:write')
 
-  const [dayBookings, enquiryRows, settingsRow, appUrl] = await Promise.all([
+  const [dayBookings, enquiryRows, settingsRow, appUrl, myShift] = await Promise.all([
     db
       .select()
       .from(bookings)
@@ -95,6 +97,7 @@ export default async function BookingsPage({
       .limit(60),
     getBookingSettingsRow(restaurantId),
     headers().then((h) => resolveAppUrl(h)),
+    getMyActiveShift(restaurantId, context.user.id),
   ])
 
   const rules = settingsRow ? toSlotRules(settingsRow) : DEFAULT_SLOT_RULES
@@ -124,12 +127,18 @@ export default async function BookingsPage({
         actions={
           <>
             <TablePinBadge pin={tablePin.pin} minutesRemaining={tablePin.minutesRemaining} />
+            <Link href="/dashboard/manual?role=host" className="dg-btn dg-btn-outline dg-btn-sm">
+              <BookOpen className="size-4" aria-hidden="true" />
+              Guide
+            </Link>
             <Link href={`/dashboard/bookings?tab=enquiries`} className="dg-btn dg-btn-outline dg-btn-sm">
               Enquiries {newEnquiries > 0 ? `· ${newEnquiries} new` : ''}
             </Link>
           </>
         }
       />
+
+      <ShiftBreakBar initialShift={myShift} roleLabel="Host" />
 
       <section className="dg-card flex flex-wrap items-center justify-between gap-3 p-4">
         <div className="flex flex-wrap items-center gap-2">

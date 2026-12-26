@@ -21,7 +21,10 @@ export type Capability =
   | 'automation:read'
   | 'automation:write'
   | 'analytics:read'
+  | 'links:read'
   | 'links:write'
+  | 'shifts:read'
+  | 'manual:read'
   | 'settings:write'
   | 'team:manage'
   | 'billing:manage'
@@ -31,6 +34,8 @@ const KITCHEN: readonly Capability[] = [
   'kitchen:write',
   'menu:read',
   'menu:write',
+  'links:read',
+  'manual:read',
 ]
 
 const WAITER: readonly Capability[] = [
@@ -40,6 +45,8 @@ const WAITER: readonly Capability[] = [
   'bookings:read',
   'vouchers:read',
   'menu:read',
+  'links:read',
+  'manual:read',
 ]
 
 const HOST: readonly Capability[] = [
@@ -49,6 +56,8 @@ const HOST: readonly Capability[] = [
   'vouchers:write',
   'reviews:read',
   'reviews:write',
+  'links:read',
+  'manual:read',
 ]
 
 const MANAGER: readonly Capability[] = [
@@ -72,7 +81,10 @@ const MANAGER: readonly Capability[] = [
   'automation:read',
   'automation:write',
   'analytics:read',
+  'links:read',
   'links:write',
+  'shifts:read',
+  'manual:read',
   'settings:write',
 ]
 
@@ -120,10 +132,12 @@ export const NAV_ITEMS: Array<{
   { href: '/dashboard/bookings', label: 'Bookings', capability: 'bookings:read', group: 'Desk', featureFlag: 'bookings' },
   { href: '/dashboard/waiter', label: 'Waiter Portal', capability: 'orders:read', group: 'Desk', featureFlag: 'waiter' },
   { href: '/dashboard/kitchen', label: 'Kitchen KDS', capability: 'kitchen:read', group: 'Desk', featureFlag: 'kitchen' },
+  { href: '/dashboard/shifts', label: 'Shifts & Hours', capability: 'shifts:read', group: 'Desk' },
   { href: '/dashboard/vouchers', label: 'Vouchers', capability: 'vouchers:read', group: 'Desk', featureFlag: 'vouchers' },
   { href: '/dashboard/guests', label: 'Guests', capability: 'guests:read', group: 'Grow' },
   { href: '/dashboard/menu', label: 'Menu', capability: 'menu:read', group: 'Grow' },
   { href: '/dashboard/qr', label: 'QR Studio', capability: 'links:write', group: 'Grow' },
+  { href: '/dashboard/links', label: 'Links', capability: 'links:read', group: 'Grow' },
   { href: '/dashboard/reviews', label: 'Reviews', capability: 'reviews:read', group: 'Grow' },
   {
     href: '/dashboard/automation',
@@ -137,6 +151,7 @@ export const NAV_ITEMS: Array<{
     capability: 'analytics:read',
     group: 'Grow',
   },
+  { href: '/dashboard/manual', label: 'User Manual', capability: 'manual:read', group: 'Account' },
   {
     href: '/dashboard/settings',
     label: 'Settings',

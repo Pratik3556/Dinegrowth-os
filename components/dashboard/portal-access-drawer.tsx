@@ -94,8 +94,8 @@ export function PortalAccessButton({
                 <Link href="/dashboard/settings#team" className="dg-btn dg-btn-primary dg-btn-sm">
                   Invite / manage {roleLabel.toLowerCase()}s
                 </Link>
-                <Link href="/dashboard/settings" className="dg-btn dg-btn-outline dg-btn-sm">
-                  Portal &amp; flow settings
+                <Link href="/dashboard/shifts" className="dg-btn dg-btn-outline dg-btn-sm">
+                  Shifts &amp; hours
                 </Link>
               </div>
             </div>

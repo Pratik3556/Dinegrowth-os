@@ -1,5 +1,7 @@
+import Link from 'next/link'
 import { headers } from 'next/headers'
 import { and, asc, eq, inArray } from 'drizzle-orm'
+import { BookOpen } from 'lucide-react'
 import { PageHeader } from '@/components/ui/brand'
 import { PortalAccessButton } from '@/components/dashboard/portal-access-drawer'
 import { KitchenPortal } from '@/components/dashboard/kitchen-portal'
@@ -8,6 +10,7 @@ import { menuCategories, menuItems, restaurantMembers, users } from '@/lib/db/sc
 import { requireContext } from '@/lib/auth/context'
 import { can } from '@/lib/permissions'
 import { listLivePortalData } from '@/lib/services/orders'
+import { getMyActiveShift } from '@/lib/services/shifts'
 import { resolveOrderConfig } from '@/lib/branding'
 import { resolveAppUrl } from '@/lib/urls'
 
@@ -20,7 +23,7 @@ export default async function KitchenPage() {
   const appUrl = resolveAppUrl(await headers())
   const canConfigure = can(context.role, 'team:manage') || can(context.role, 'settings:write')
 
-  const [portalData, stockRows, staffRows] = await Promise.all([
+  const [portalData, stockRows, staffRows, myShift] = await Promise.all([
     listLivePortalData(context.restaurant.id),
     db
       .select({
@@ -48,6 +51,7 @@ export default async function KitchenPage() {
           inArray(restaurantMembers.role, ['owner', 'manager', 'kitchen']),
         ),
       ),
+    getMyActiveShift(context.restaurant.id, context.user.id),
   ])
 
   return (
@@ -57,20 +61,27 @@ export default async function KitchenPage() {
         title="Live kitchen tickets"
         description="The ticket bell rings continuously when a waiter approves an order until you tap Start preparing."
         actions={
-          canConfigure ? (
-            <PortalAccessButton
-              portalName="Kitchen KDS"
-              portalUrl={`${appUrl}/dashboard/kitchen`}
-              roleLabel="Kitchen"
-              members={staffRows}
-            />
-          ) : undefined
+          <>
+            <Link href="/dashboard/manual?role=kitchen" className="dg-btn dg-btn-outline dg-btn-sm">
+              <BookOpen className="size-4" aria-hidden="true" />
+              Guide
+            </Link>
+            {canConfigure ? (
+              <PortalAccessButton
+                portalName="Kitchen KDS"
+                portalUrl={`${appUrl}/dashboard/kitchen`}
+                roleLabel="Kitchen"
+                members={staffRows}
+              />
+            ) : null}
+          </>
         }
       />
       <KitchenPortal
         initialVersion={portalData.version}
         initialOrders={portalData.orders}
         initialStock={stockRows}
+        initialShift={myShift}
         soundDefault={config.soundAlerts}
       />
     </div>

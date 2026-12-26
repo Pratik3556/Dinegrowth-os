@@ -66,7 +66,7 @@ export function TeamManager({
       setInviteMessage(
         result.emailed
           ? `Invitation emailed to ${email}. They sign in with a one-time code — no password.`
-          : `Invitation created for ${email}. Email delivery is in sandbox mode: ask them to sign in at /login with this email and a one-time code.`,
+          : `Invitation created for ${email}. Ask them to sign in at /login with this email address to accept.`,
       )
       router.refresh()
     })

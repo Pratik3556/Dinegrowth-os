@@ -20,6 +20,7 @@ import type {
 } from '@/lib/branding'
 
 export const memberRoleEnum = pgEnum('member_role', ['owner', 'manager', 'host', 'waiter', 'kitchen'])
+export const shiftStatusEnum = pgEnum('shift_status', ['active', 'on_break', 'ended'])
 export const orderFlowEnum = pgEnum('order_flow_mode', ['waiter_verified', 'direct_to_kitchen', 'waiter_only'])
 export const kitchenStationEnum = pgEnum('kitchen_station', ['kitchen', 'tandoor', 'bar', 'bakery', 'dessert'])
 export const tableSessionStatusEnum = pgEnum('table_session_status', ['open', 'bill_requested', 'closed'])
@@ -633,6 +634,7 @@ export const orders = pgTable(
     serviceChargeInr: integer('service_charge_inr').notNull().default(0),
     totalInr: integer('total_inr').notNull().default(0),
     verifiedByUserId: uuid('verified_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    assignedToUserId: uuid('assigned_to_user_id').references(() => users.id, { onDelete: 'set null' }),
     verifiedAt: timestamp('verified_at', { withTimezone: true }),
     kitchenStartedAt: timestamp('kitchen_started_at', { withTimezone: true }),
     readyAt: timestamp('ready_at', { withTimezone: true }),
@@ -690,6 +692,29 @@ export const serviceRequests = pgTable(
   (t) => [index('service_requests_restaurant_idx').on(t.restaurantId, t.createdAt)],
 )
 
+export const staffShifts = pgTable(
+  'staff_shifts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restaurantId: uuid('restaurant_id')
+      .notNull()
+      .references(() => restaurants.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    status: shiftStatusEnum('status').notNull().default('active'),
+    startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
+    endedAt: timestamp('ended_at', { withTimezone: true }),
+    breakStartedAt: timestamp('break_started_at', { withTimezone: true }),
+    totalBreakMinutes: integer('total_break_minutes').notNull().default(0),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('staff_shifts_restaurant_status_idx').on(t.restaurantId, t.status),
+    index('staff_shifts_restaurant_user_idx').on(t.restaurantId, t.userId, t.startedAt),
+  ],
+)
+
 export type User = typeof users.$inferSelect
 export type Restaurant = typeof restaurants.$inferSelect
 export type MenuCategory = typeof menuCategories.$inferSelect
@@ -705,6 +730,8 @@ export type TableSession = typeof tableSessions.$inferSelect
 export type Order = typeof orders.$inferSelect
 export type OrderItem = typeof orderItems.$inferSelect
 export type ServiceRequest = typeof serviceRequests.$inferSelect
+export type StaffShift = typeof staffShifts.$inferSelect
 export type MemberRole = (typeof memberRoleEnum.enumValues)[number]
+export type ShiftStatus = (typeof shiftStatusEnum.enumValues)[number]
 export type OrderStatus = (typeof orderStatusEnum.enumValues)[number]
 export type KitchenStation = (typeof kitchenStationEnum.enumValues)[number]
