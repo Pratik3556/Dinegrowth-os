@@ -66,7 +66,7 @@ export function SiteExperience({
     : `Hi ${restaurant.name}, I have a question about a table booking.`
   const whatsappHref = `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(orderMessage)}`
 
-  const coverSrc = restaurant.coverImageUrl || '/images/menu-spread.png'
+  const coverSrc = restaurant.coverImageUrl || '/images/example-cover.jpg'
   const placeLine = [restaurant.locality, restaurant.city].filter(Boolean).join(' · ')
 
   function toggleItem(id: string) {

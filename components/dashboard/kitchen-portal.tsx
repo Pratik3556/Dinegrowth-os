@@ -1,0 +1,334 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ChefHat, Maximize2, PackageX, Volume2, VolumeX, X } from 'lucide-react'
+import type { KitchenStation } from '@/lib/db/schema'
+import type { OrderWithItems } from '@/lib/services/orders'
+import { cn } from '@/lib/utils'
+
+const STATIONS: Array<{ id: 'all' | KitchenStation; label: string }> = [
+  { id: 'all', label: 'All stations' },
+  { id: 'kitchen', label: 'Kitchen' },
+  { id: 'tandoor', label: 'Tandoor' },
+  { id: 'bar', label: 'Bar' },
+  { id: 'bakery', label: 'Bakery' },
+  { id: 'dessert', label: 'Dessert' },
+]
+
+type StockItem = { id: string; name: string; isAvailable: boolean; categoryName: string }
+
+function elapsedMinutes(iso: string): number {
+  return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000))
+}
+
+function playTicketDing() {
+  try {
+    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+    if (!AudioCtx) return
+    const ctx = new AudioCtx()
+    const osc = ctx.createOscillator()
+    const gain = ctx.createGain()
+    osc.type = 'triangle'
+    osc.frequency.setValueAtTime(523.25, ctx.currentTime)
+    osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.12)
+    gain.gain.setValueAtTime(0.09, ctx.currentTime)
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4)
+    osc.connect(gain)
+    gain.connect(ctx.destination)
+    osc.start()
+    osc.stop(ctx.currentTime + 0.42)
+  } catch {
+    /* ignore */
+  }
+}
+
+export function KitchenPortal({
+  initialVersion,
+  initialOrders,
+  initialStock,
+  soundDefault = true,
+}: {
+  initialVersion: number
+  initialOrders: OrderWithItems[]
+  initialStock: StockItem[]
+  soundDefault?: boolean
+}) {
+  const [orders, setOrders] = useState<OrderWithItems[]>(initialOrders)
+  const [stock, setStock] = useState<StockItem[]>(initialStock)
+  const [station, setStation] = useState<'all' | KitchenStation>('all')
+  const [sound, setSound] = useState(soundDefault)
+  const [stockOpen, setStockOpen] = useState(false)
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [, setTick] = useState(0)
+  const versionRef = useRef(initialVersion)
+
+  const refreshAll = useCallback(async (chime = false) => {
+    const res = await fetch('/api/orders', { cache: 'no-store' })
+    if (!res.ok) return
+    const data = (await res.json()) as { version: number; orders: OrderWithItems[] }
+    versionRef.current = data.version
+    setOrders(data.orders)
+    if (chime && sound) playTicketDing()
+  }, [sound])
+
+  useEffect(() => {
+    const poll = setInterval(async () => {
+      if (document.visibilityState !== 'visible') return
+      try {
+        const res = await fetch('/api/orders/version', { cache: 'no-store' })
+        if (!res.ok) return
+        const { version } = (await res.json()) as { version: number }
+        if (version !== versionRef.current) await refreshAll(true)
+      } catch {
+        /* ignore */
+      }
+    }, 5000)
+    const clock = setInterval(() => setTick((t) => t + 1), 30_000)
+    return () => {
+      clearInterval(poll)
+      clearInterval(clock)
+    }
+  }, [refreshAll])
+
+  async function updateOrder(id: string, body: Record<string, unknown>) {
+    setBusyId(id)
+    try {
+      await fetch(`/api/orders/${id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      await refreshAll(false)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function toggleStock(itemId: string, nextVal: boolean) {
+    setStock((cur) => cur.map((s) => (s.id === itemId ? { ...s, isAvailable: nextVal } : s)))
+    await fetch(`/api/orders/${itemId}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ toggleMenuItemId: itemId, isAvailable: nextVal }),
+    })
+  }
+
+  function filterItems(order: OrderWithItems) {
+    return station === 'all' ? order.items : order.items.filter((i) => i.station === station)
+  }
+
+  const queued = orders.filter((o) => o.status === 'sent_to_kitchen' && filterItems(o).length > 0)
+  const preparing = orders.filter((o) => o.status === 'preparing' && filterItems(o).length > 0)
+  const ready = orders.filter((o) => o.status === 'ready' && filterItems(o).length > 0)
+
+  function TicketCard({ order }: { order: OrderWithItems }) {
+    const mins = elapsedMinutes(order.verifiedAt ?? order.createdAt)
+    const timerTone =
+      mins >= 20
+        ? 'bg-[#fbf3f4] text-[#9b2c35] border-[#e8cdd0]'
+        : mins >= 10
+          ? 'bg-[#fbf7f2] text-[#9a5c1f] border-[#e6d6c3]'
+          : 'bg-[#f3f8f2] text-[#224d28] border-[#cde0cc]'
+
+    const lines = filterItems(order)
+
+    return (
+      <article className="dg-card flex flex-col overflow-hidden">
+        <div className="flex items-center justify-between gap-2 border-b border-line bg-paper/70 px-4 py-3">
+          <div>
+            <p className="font-mono text-[16px] font-bold text-ink">Table {order.tableLabel}</p>
+            <p className="font-mono text-[11px] text-muted">{order.orderNumber}</p>
+          </div>
+          <span className={cn('rounded-full border px-2.5 py-0.5 font-mono text-[12px] font-bold tabular-nums', timerTone)}>
+            {mins}m
+          </span>
+        </div>
+
+        <ul className="flex-1 divide-y divide-[#efeae3] px-4 py-2">
+          {lines.map((item) => (
+            <li key={item.id} className="py-2.5">
+              <label className="flex cursor-pointer items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  checked={item.prepared}
+                  onChange={(e) => updateOrder(order.id, { toggleItemId: item.id, prepared: e.target.checked })}
+                  className="mt-1 size-4 accent-[#224d28]"
+                />
+                <span className={cn('flex-1 text-[14px] leading-snug', item.prepared && 'text-muted line-through')}>
+                  <strong className="font-mono text-[15px]">{item.quantity}×</strong> {item.nameSnapshot}
+                  {item.isJain ? (
+                    <span className="ml-2 rounded bg-[#eef2e9] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#224d28]">
+                      Jain
+                    </span>
+                  ) : null}
+                  {item.notes ? (
+                    <span className="mt-0.5 block rounded bg-[#fbf7f2] px-2 py-0.5 text-[12px] font-medium text-[#7a4b1f]">
+                      {item.notes}
+                    </span>
+                  ) : null}
+                </span>
+              </label>
+            </li>
+          ))}
+        </ul>
+
+        {order.notes ? (
+          <p className="mx-4 mb-3 rounded-lg border border-[#e6d6c3] bg-[#fbf7f2] px-3 py-1.5 text-[12px] font-medium text-[#6e461d]">
+            Ticket note: {order.notes}
+          </p>
+        ) : null}
+
+        <div className="border-t border-line p-3">
+          {order.status === 'sent_to_kitchen' ? (
+            <button
+              type="button"
+              disabled={busyId === order.id}
+              onClick={() => updateOrder(order.id, { status: 'preparing' })}
+              className="dg-btn dg-btn-primary w-full"
+            >
+              Start preparing
+            </button>
+          ) : order.status === 'preparing' ? (
+            <button
+              type="button"
+              disabled={busyId === order.id}
+              onClick={() => updateOrder(order.id, { status: 'ready' })}
+              className="dg-btn w-full bg-[#224d28] text-white hover:bg-[#18381d]"
+            >
+              Mark ready for pickup
+            </button>
+          ) : (
+            <div className="flex items-center justify-between text-[12px] font-semibold text-[#224d28]">
+              <span>Waiting for waiter pickup</span>
+              <button
+                type="button"
+                disabled={busyId === order.id}
+                onClick={() => updateOrder(order.id, { status: 'preparing' })}
+                className="underline underline-offset-2"
+              >
+                Recall
+              </button>
+            </div>
+          )}
+        </div>
+      </article>
+    )
+  }
+
+  return (
+    <div className="grid gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1.5">
+          {STATIONS.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => setStation(s.id)}
+              className={cn(
+                'rounded-full border px-3 py-1.5 text-[12.5px] font-semibold transition-colors',
+                station === s.id ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted hover:text-ink',
+              )}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={() => setStockOpen(true)} className="dg-btn dg-btn-outline dg-btn-sm">
+            <PackageX className="size-4" />
+            86 Stock
+          </button>
+          <button type="button" onClick={() => setSound((v) => !v)} className="dg-btn dg-btn-outline dg-btn-sm">
+            {sound ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+          </button>
+          <button
+            type="button"
+            onClick={() => document.documentElement.requestFullscreen?.().catch(() => {})}
+            className="dg-btn dg-btn-outline dg-btn-sm"
+            title="Fullscreen tablet mode"
+          >
+            <Maximize2 className="size-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* 3-Column KDS Board */}
+      <div className="grid gap-5 lg:grid-cols-3">
+        <section className="grid content-start gap-3">
+          <h2 className="flex items-center gap-2 border-b border-line pb-2 text-[14px] font-bold uppercase tracking-[0.06em]">
+            <ChefHat className="size-4 text-red" />
+            Queued ({queued.length})
+          </h2>
+          {queued.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-line p-6 text-center text-[13px] text-muted">No queued tickets.</p>
+          ) : (
+            queued.map((o) => <TicketCard key={o.id} order={o} />)
+          )}
+        </section>
+
+        <section className="grid content-start gap-3">
+          <h2 className="border-b border-line pb-2 text-[14px] font-bold uppercase tracking-[0.06em] text-[#9a5c1f]">
+            Preparing ({preparing.length})
+          </h2>
+          {preparing.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-line p-6 text-center text-[13px] text-muted">Nothing cooking yet.</p>
+          ) : (
+            preparing.map((o) => <TicketCard key={o.id} order={o} />)
+          )}
+        </section>
+
+        <section className="grid content-start gap-3">
+          <h2 className="border-b border-line pb-2 text-[14px] font-bold uppercase tracking-[0.06em] text-[#224d28]">
+            Ready ({ready.length})
+          </h2>
+          {ready.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-line p-6 text-center text-[13px] text-muted">No orders waiting pickup.</p>
+          ) : (
+            ready.map((o) => <TicketCard key={o.id} order={o} />)
+          )}
+        </section>
+      </div>
+
+      {/* Quick 86 Sold-Out Drawer */}
+      {stockOpen ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1e100f]/45 p-4 backdrop-blur-[2px]">
+          <div className="dg-card flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden">
+            <div className="flex items-center justify-between border-b border-line px-5 py-4">
+              <div>
+                <h2 className="font-display text-[22px]">Quick 86 stock control</h2>
+                <p className="text-[12px] text-muted">Sold-out items update on the guest QR menu immediately.</p>
+              </div>
+              <button type="button" onClick={() => setStockOpen(false)} className="text-muted hover:text-ink">
+                <X className="size-5" />
+              </button>
+            </div>
+            <ul className="divide-y divide-[#efeae3] overflow-y-auto px-5 py-2">
+              {stock.map((item) => (
+                <li key={item.id} className="flex items-center justify-between gap-3 py-3">
+                  <div>
+                    <p className={cn('text-[13.5px] font-semibold', !item.isAvailable && 'text-muted line-through')}>
+                      {item.name}
+                    </p>
+                    <p className="text-[11.5px] text-muted">{item.categoryName}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => toggleStock(item.id, !item.isAvailable)}
+                    className={cn(
+                      'rounded-full border px-3 py-1 text-[11.5px] font-semibold',
+                      item.isAvailable
+                        ? 'border-[#cde0cc] bg-[#f3f8f2] text-[#224d28]'
+                        : 'border-[#e8cdd0] bg-[#fbf3f4] text-[#9b2c35]',
+                    )}
+                  >
+                    {item.isAvailable ? 'Available' : 'Sold out (86)'}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}

@@ -7,8 +7,8 @@ import { getContext, homePathForRole } from '@/lib/auth/context'
 import { getSessionUser } from '@/lib/auth/session'
 
 export const metadata = {
-  title: 'Sign in',
-  description: 'Sign in to DineGrowth with a one-time code — no password needed.',
+  title: 'Log in',
+  description: 'Log in to your DineGrowth restaurant workspace with a one-time email code.',
 }
 
 export const dynamic = 'force-dynamic'
@@ -37,14 +37,14 @@ export default async function LoginPage({
     <main className="grid min-h-screen lg:grid-cols-[1.08fr_1fr]">
       <section className="relative hidden overflow-hidden bg-[#1e100f] lg:block">
         <Image
-          src="/images/courtyard-hero.png"
-          alt="A warmly lit Indian restaurant courtyard at dusk with brass lanterns and marigold garlands"
+          src="/images/login-ambience.jpg"
+          alt="Warmly lit dining table during evening restaurant service"
           fill
           priority
           sizes="55vw"
-          className="object-cover opacity-70"
+          className="object-cover opacity-75"
         />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#190c0b] via-[#1f100f]/45 to-[#190c0b]/25" />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#190c0b] via-[#1f100f]/45 to-[#190c0b]/20" />
         <div className="relative z-10 flex h-full flex-col justify-between p-12 xl:p-16">
           <Link href="/" aria-label="DineGrowth home" className="w-fit transition-opacity hover:opacity-90">
             <BrandMark light size="lg" />
@@ -52,31 +52,19 @@ export default async function LoginPage({
 
           <div className="max-w-lg">
             <p className="mb-4 text-[11px] font-semibold uppercase tracking-[0.14em] text-soft/90">
-              Hospitality Growth Platform
+              Welcome back
             </p>
             <h2 className="font-display text-balance text-[44px] leading-[1.05] text-white xl:text-[52px]">
-              Own your tables. Own your regulars.
+              Your dining room, quietly in sync.
             </h2>
             <p className="mt-5 max-w-md text-pretty text-[15px] leading-relaxed text-white/75">
-              Turn Google and Instagram discovery into direct bookings, capture every +91 guest on
-              WhatsApp, and bring diners back — without paying 25% to an aggregator.
+              Sign in to manage tonight&apos;s bookings, verify QR table orders, run your kitchen
+              display, and keep guests coming back directly.
             </p>
-            <dl className="mt-10 grid max-w-md grid-cols-3 gap-6 border-t border-white/15 pt-7">
-              {[
-                ['0%', 'Commission'],
-                ['2 hrs', 'Review check-in'],
-                ['1 desk', 'Full operations'],
-              ].map(([value, label]) => (
-                <div key={label}>
-                  <dt className="font-mono text-[22px] font-semibold text-white tabular-nums">{value}</dt>
-                  <dd className="mt-1 text-[12px] text-white/65">{label}</dd>
-                </div>
-              ))}
-            </dl>
           </div>
 
           <p className="text-[12px] text-white/50">
-            Trusted by independent restaurants across India · Consent-first by design
+            DineGrowth · Built for independent restaurants and hospitality teams
           </p>
         </div>
       </section>
@@ -87,18 +75,17 @@ export default async function LoginPage({
             <BrandMark size="md" />
           </Link>
           <Link
-            href="/r/saffron-courtyard"
-            className="ml-auto text-[13px] font-medium text-muted underline-offset-4 transition-colors hover:text-ink hover:underline"
+            href="/signup"
+            className="ml-auto text-[13px] font-semibold text-red underline-offset-4 hover:underline"
           >
-            View live menu ↗
+            New restaurant? Sign up →
           </Link>
         </div>
 
-        <div className="dg-enter mx-auto flex w-full max-w-[410px] flex-1 flex-col justify-center py-10">
+        <div className="dg-enter mx-auto flex w-full max-w-[420px] flex-1 flex-col justify-center py-10">
           <LoginForm initialEmail={initialEmail} initialError={initialError} />
           <p className="mt-6 text-center text-[12px] leading-relaxed text-muted">
-            By continuing you agree to receive the transactional sign-in code you requested.
-            Marketing messages are always opt-in.
+            Passwordless sign-in via one-time email verification code.
           </p>
         </div>
       </section>

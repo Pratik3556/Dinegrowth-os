@@ -6,6 +6,8 @@ import { usePathname } from 'next/navigation'
 import {
   BarChart3,
   CalendarCheck2,
+  ChefHat,
+  ClipboardCheck,
   CreditCard,
   ExternalLink,
   LayoutDashboard,
@@ -31,6 +33,8 @@ type NavItem = { href: string; label: string; group: 'Desk' | 'Grow' | 'Account'
 const NAV_ICONS: Record<string, LucideIcon> = {
   '/dashboard': LayoutDashboard,
   '/dashboard/bookings': CalendarCheck2,
+  '/dashboard/waiter': ClipboardCheck,
+  '/dashboard/kitchen': ChefHat,
   '/dashboard/vouchers': Ticket,
   '/dashboard/guests': Users,
   '/dashboard/menu': UtensilsCrossed,

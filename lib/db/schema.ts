@@ -13,7 +13,32 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 
-export const memberRoleEnum = pgEnum('member_role', ['owner', 'manager', 'host'])
+import type {
+  RestaurantBranding,
+  RestaurantOrderConfig,
+  RestaurantSocialLinks,
+} from '@/lib/branding'
+
+export const memberRoleEnum = pgEnum('member_role', ['owner', 'manager', 'host', 'waiter', 'kitchen'])
+export const orderFlowEnum = pgEnum('order_flow_mode', ['waiter_verified', 'direct_to_kitchen', 'waiter_only'])
+export const kitchenStationEnum = pgEnum('kitchen_station', ['kitchen', 'tandoor', 'bar', 'bakery', 'dessert'])
+export const tableSessionStatusEnum = pgEnum('table_session_status', ['open', 'bill_requested', 'closed'])
+export const orderStatusEnum = pgEnum('order_status', [
+  'pending_verification',
+  'approved',
+  'sent_to_kitchen',
+  'preparing',
+  'ready',
+  'served',
+  'completed',
+  'cancelled',
+])
+export const serviceRequestTypeEnum = pgEnum('service_request_type', [
+  'call_waiter',
+  'water',
+  'bill',
+  'assistance',
+])
 export const dietEnum = pgEnum('diet_type', ['veg', 'non_veg', 'egg', 'jain'])
 export const bookingStatusEnum = pgEnum('booking_status', [
   'confirmed',
@@ -154,6 +179,11 @@ export const restaurants = pgTable(
     operatingHours: text('operating_hours'),
     gstin: text('gstin'),
     isAcceptingBookings: boolean('is_accepting_bookings').notNull().default(true),
+    profileCompletedAt: timestamp('profile_completed_at', { withTimezone: true }),
+    branding: jsonb('branding').$type<Partial<RestaurantBranding>>().notNull().default({}),
+    socialLinks: jsonb('social_links').$type<RestaurantSocialLinks>().notNull().default({}),
+    orderConfig: jsonb('order_config').$type<Partial<RestaurantOrderConfig>>().notNull().default({}),
+    ordersVersion: integer('orders_version').notNull().default(1),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -171,6 +201,7 @@ export const restaurantMembers = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
     role: memberRoleEnum('role').notNull().default('owner'),
+    pinHash: text('pin_hash'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -216,6 +247,7 @@ export const menuCategories = pgTable(
     name: text('name').notNull(),
     description: text('description'),
     sortOrder: integer('sort_order').notNull().default(0),
+    station: kitchenStationEnum('station').notNull().default('kitchen'),
     isActive: boolean('is_active').notNull().default(true),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -534,6 +566,130 @@ export const subscriptions = pgTable(
   (t) => [uniqueIndex('subscriptions_restaurant_key').on(t.restaurantId)],
 )
 
+/* ------------------------------------------------------------------ */
+/* Tables, Dine-in Ordering, Waiter & Kitchen (KDS)                    */
+/* ------------------------------------------------------------------ */
+
+export const restaurantTables = pgTable(
+  'restaurant_tables',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restaurantId: uuid('restaurant_id')
+      .notNull()
+      .references(() => restaurants.id, { onDelete: 'cascade' }),
+    label: text('label').notNull(),
+    zone: text('zone').notNull().default('Main Dining'),
+    seats: integer('seats').notNull().default(4),
+    qrCode: text('qr_code').notNull(),
+    isActive: boolean('is_active').notNull().default(true),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('restaurant_tables_qr_code_key').on(t.qrCode),
+    uniqueIndex('restaurant_tables_restaurant_label_key').on(t.restaurantId, t.label),
+    index('restaurant_tables_restaurant_idx').on(t.restaurantId),
+  ],
+)
+
+export const tableSessions = pgTable(
+  'table_sessions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restaurantId: uuid('restaurant_id')
+      .notNull()
+      .references(() => restaurants.id, { onDelete: 'cascade' }),
+    tableId: uuid('table_id').references(() => restaurantTables.id, { onDelete: 'set null' }),
+    tableLabel: text('table_label').notNull(),
+    guestName: text('guest_name'),
+    guestPhone: text('guest_phone'),
+    status: tableSessionStatusEnum('status').notNull().default('open'),
+    openedAt: timestamp('opened_at', { withTimezone: true }).notNull().defaultNow(),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('table_sessions_restaurant_status_idx').on(t.restaurantId, t.status),
+    index('table_sessions_restaurant_table_idx').on(t.restaurantId, t.tableLabel),
+  ],
+)
+
+export const orders = pgTable(
+  'orders',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restaurantId: uuid('restaurant_id')
+      .notNull()
+      .references(() => restaurants.id, { onDelete: 'cascade' }),
+    sessionId: uuid('session_id').references(() => tableSessions.id, { onDelete: 'set null' }),
+    tableId: uuid('table_id').references(() => restaurantTables.id, { onDelete: 'set null' }),
+    tableLabel: text('table_label').notNull(),
+    orderNumber: text('order_number').notNull(),
+    guestName: text('guest_name'),
+    guestPhone: text('guest_phone'),
+    source: text('source').notNull().default('qr'),
+    status: orderStatusEnum('status').notNull().default('pending_verification'),
+    notes: text('notes'),
+    subtotalInr: integer('subtotal_inr').notNull().default(0),
+    taxInr: integer('tax_inr').notNull().default(0),
+    serviceChargeInr: integer('service_charge_inr').notNull().default(0),
+    totalInr: integer('total_inr').notNull().default(0),
+    verifiedByUserId: uuid('verified_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    verifiedAt: timestamp('verified_at', { withTimezone: true }),
+    kitchenStartedAt: timestamp('kitchen_started_at', { withTimezone: true }),
+    readyAt: timestamp('ready_at', { withTimezone: true }),
+    servedAt: timestamp('served_at', { withTimezone: true }),
+    cancelledReason: text('cancelled_reason'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('orders_restaurant_number_key').on(t.restaurantId, t.orderNumber),
+    index('orders_restaurant_status_idx').on(t.restaurantId, t.status),
+    index('orders_restaurant_created_idx').on(t.restaurantId, t.createdAt),
+    index('orders_session_idx').on(t.sessionId),
+  ],
+)
+
+export const orderItems = pgTable(
+  'order_items',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => orders.id, { onDelete: 'cascade' }),
+    restaurantId: uuid('restaurant_id')
+      .notNull()
+      .references(() => restaurants.id, { onDelete: 'cascade' }),
+    menuItemId: uuid('menu_item_id').references(() => menuItems.id, { onDelete: 'set null' }),
+    nameSnapshot: text('name_snapshot').notNull(),
+    priceInrSnapshot: integer('price_inr_snapshot').notNull(),
+    dietSnapshot: dietEnum('diet_snapshot').notNull().default('veg'),
+    isJainSnapshot: boolean('is_jain_snapshot').notNull().default(false),
+    station: kitchenStationEnum('station').notNull().default('kitchen'),
+    quantity: integer('quantity').notNull().default(1),
+    isJain: boolean('is_jain').notNull().default(false),
+    notes: text('notes'),
+    prepared: boolean('prepared').notNull().default(false),
+  },
+  (t) => [index('order_items_order_idx').on(t.orderId)],
+)
+
+export const serviceRequests = pgTable(
+  'service_requests',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restaurantId: uuid('restaurant_id')
+      .notNull()
+      .references(() => restaurants.id, { onDelete: 'cascade' }),
+    tableLabel: text('table_label').notNull(),
+    type: serviceRequestTypeEnum('type').notNull().default('call_waiter'),
+    note: text('note'),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    resolvedByUserId: uuid('resolved_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('service_requests_restaurant_idx').on(t.restaurantId, t.createdAt)],
+)
+
 export type User = typeof users.$inferSelect
 export type Restaurant = typeof restaurants.$inferSelect
 export type MenuCategory = typeof menuCategories.$inferSelect
@@ -544,4 +700,11 @@ export type Guest = typeof guests.$inferSelect
 export type Voucher = typeof vouchers.$inferSelect
 export type TrackingLink = typeof trackingLinks.$inferSelect
 export type BookingSettingsRow = typeof bookingSettings.$inferSelect
+export type RestaurantTable = typeof restaurantTables.$inferSelect
+export type TableSession = typeof tableSessions.$inferSelect
+export type Order = typeof orders.$inferSelect
+export type OrderItem = typeof orderItems.$inferSelect
+export type ServiceRequest = typeof serviceRequests.$inferSelect
 export type MemberRole = (typeof memberRoleEnum.enumValues)[number]
+export type OrderStatus = (typeof orderStatusEnum.enumValues)[number]
+export type KitchenStation = (typeof kitchenStationEnum.enumValues)[number]

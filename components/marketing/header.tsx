@@ -12,7 +12,7 @@ export function MarketingHeader({ signedIn }: { signedIn: boolean }) {
           <a href="#modules" className="transition-colors hover:text-red">Product</a>
           <a href="#how" className="transition-colors hover:text-red">How it works</a>
           <a href="#pricing" className="transition-colors hover:text-red">Pricing</a>
-          <Link href="/r/saffron-courtyard" className="transition-colors hover:text-red">Live example</Link>
+          <Link href="/r/dinegrowth-example" className="transition-colors hover:text-red">Example menu</Link>
         </nav>
         <div className="flex items-center gap-3">
           {signedIn ? (
@@ -22,10 +22,10 @@ export function MarketingHeader({ signedIn }: { signedIn: boolean }) {
           ) : (
             <>
               <Link href="/login" className="hidden px-2 text-[13.5px] font-semibold text-ink/80 transition-colors hover:text-red sm:inline">
-                Sign in
+                Log in
               </Link>
-              <Link href="/login" className="dg-btn dg-btn-primary dg-btn-sm">
-                Get started ↗
+              <Link href="/signup" className="dg-btn dg-btn-primary dg-btn-sm">
+                Create account ↗
               </Link>
             </>
           )}

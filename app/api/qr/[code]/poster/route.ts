@@ -4,6 +4,7 @@ import { db } from '@/lib/db'
 import { trackingLinks } from '@/lib/db/schema'
 import { getContext } from '@/lib/auth/context'
 import { buildPosterSvg, POSTER_TEMPLATES, type PosterTemplate } from '@/lib/qr'
+import { getThemePreset, resolveBranding } from '@/lib/branding'
 import { formatPhoneDisplay } from '@/lib/phone'
 import { resolveAppUrl } from '@/lib/urls'
 
@@ -29,6 +30,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
 
   const appUrl = resolveAppUrl(await headers())
   const restaurant = context.restaurant
+  const branding = resolveBranding(restaurant.branding)
+  const theme = getThemePreset(branding.themeId)
 
   const svg = await buildPosterSvg({
     template,
@@ -37,6 +40,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
     place: [restaurant.locality, restaurant.city].filter(Boolean).join(', '),
     phone: formatPhoneDisplay(restaurant.phone),
     menuUrl: `${appUrl.replace(/^https?:\/\//, '')}/r/${restaurant.slug}`,
+    tableLabel: url.searchParams.get('table')?.slice(0, 20) || undefined,
+    primaryColor: branding.primaryColor,
+    paperColor: theme.paper,
+    inkColor: theme.ink,
+    mutedColor: theme.muted,
+    lineColor: theme.line,
   })
 
   return new Response(svg, {

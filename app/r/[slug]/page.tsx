@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import { notFound } from 'next/navigation'
 import { SiteExperience } from '@/components/site/site-experience'
+import { DineInOrderBar } from '@/components/site/dinein-order-bar'
 import { EnquirySection } from '@/components/site/enquiry-form'
 import { SiteFooter } from '@/components/site/site-footer'
 import type { BookingDateOption } from '@/components/site/booking-dialog'
@@ -13,6 +14,7 @@ import {
   toRestaurantView,
   toSlotRules,
 } from '@/lib/services/public'
+import { brandingCssVars, resolveBranding, resolveOrderConfig } from '@/lib/branding'
 import { addDaysToDateString, istDateString } from '@/lib/format'
 import { resolveAppUrl } from '@/lib/urls'
 
@@ -46,7 +48,7 @@ export async function generateMetadata({
   const description =
     restaurant.description ??
     `${restaurant.name} in ${place}. See the live menu with prices in ₹ and book a table directly. ${restaurant.cuisine}.`
-  const image = restaurant.coverImageUrl || '/images/menu-spread.png'
+  const image = restaurant.coverImageUrl || '/images/example-cover.jpg'
 
   return {
     title,
@@ -68,7 +70,7 @@ export default async function RestaurantPublicPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>
-  searchParams: Promise<{ lref?: string; src?: string; book?: string }>
+  searchParams: Promise<{ lref?: string; src?: string; book?: string; table?: string }>
 }) {
   const { slug } = await params
   const query = await searchParams
@@ -103,7 +105,7 @@ export default async function RestaurantPublicPage({
     priceRange: '₹₹',
     telephone: restaurant.phone,
     url: `${appUrl}/r/${restaurant.slug}`,
-    image: `${appUrl}${restaurant.coverImageUrl || '/images/menu-spread.png'}`,
+    image: `${appUrl}${restaurant.coverImageUrl || '/images/example-cover.jpg'}`,
     acceptsReservations: restaurant.isAcceptingBookings,
     openingHours: restaurant.operatingHours ?? undefined,
     hasMenu: {
@@ -136,13 +138,25 @@ export default async function RestaurantPublicPage({
     },
   }
 
+  const branding = resolveBranding(restaurant.branding)
+  const orderConfig = resolveOrderConfig(restaurant.orderConfig)
+  const themeVars = brandingCssVars(branding)
+
   return (
-    <>
+    <div style={themeVars as React.CSSProperties} className="min-h-screen bg-paper text-ink">
       <script
         type="application/ld+json"
         // Restaurant fields are serialized as JSON; `<` is escaped to prevent script breakout.
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, '\\u003c') }}
       />
+      {branding.announcementText ? (
+        <div
+          className="px-4 py-2 text-center text-[12.5px] font-medium text-white"
+          style={{ background: branding.primaryColor }}
+        >
+          {branding.announcementText}
+        </div>
+      ) : null}
       <SiteExperience
         restaurant={view}
         categories={categories}
@@ -154,13 +168,32 @@ export default async function RestaurantPublicPage({
         linkCode={linkCode}
         initialOpenBooking={query.book === '1'}
       />
-      <EnquirySection
-        slug={restaurant.slug}
-        restaurantName={restaurant.name}
+      {orderConfig.enablePrivateDining ? (
+        <EnquirySection
+          slug={restaurant.slug}
+          restaurantName={restaurant.name}
+          whatsappHref={enquiryWhatsapp}
+          linkCode={linkCode}
+        />
+      ) : null}
+      <SiteFooter
+        restaurant={view}
         whatsappHref={enquiryWhatsapp}
-        linkCode={linkCode}
+        socialLinks={branding.showSocials ? restaurant.socialLinks : undefined}
       />
-      <SiteFooter restaurant={view} whatsappHref={enquiryWhatsapp} />
-    </>
+      {orderConfig.enableDineInOrdering ? (
+        <DineInOrderBar
+          slug={restaurant.slug}
+          restaurantName={restaurant.name}
+          categories={categories}
+          initialTable={query.table?.slice(0, 20)}
+          orderFlow={orderConfig.orderFlow}
+          gstPercent={orderConfig.gstPercent}
+          serviceChargePercent={orderConfig.serviceChargePercent}
+          requireTableNumber={orderConfig.requireTableNumber}
+          requireGuestPhone={orderConfig.requireGuestPhone}
+        />
+      ) : null}
+    </div>
   )
 }

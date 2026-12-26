@@ -11,6 +11,7 @@ import {
   subscriptions,
 } from '@/lib/db/schema'
 import { getSessionUser, setActiveOutlet } from '@/lib/auth/session'
+import { DEFAULT_ORDER_CONFIG, getThemePreset } from '@/lib/branding'
 import { onboardingSchema } from '@/lib/validation'
 import { checkRateLimit } from '@/lib/rate-limit'
 
@@ -78,6 +79,7 @@ export async function createRestaurant(input: unknown): Promise<OnboardingState>
 
   try {
     const restaurantId = await db.transaction(async (tx) => {
+      const theme = getThemePreset(data.themeId)
       const [restaurant] = await tx
         .insert(restaurants)
         .values({
@@ -91,9 +93,34 @@ export async function createRestaurant(input: unknown): Promise<OnboardingState>
           phone: data.phone,
           whatsappNumber: data.whatsappNumber ?? data.phone,
           notificationEmail: user.email,
+          logoUrl: data.logoUrl,
+          coverImageUrl: data.coverImageUrl,
           googleReviewUrl: data.googleReviewUrl ?? null,
           googleMapsUrl: data.googleMapsUrl ?? null,
-          operatingHours: data.operatingHours || null,
+          operatingHours: data.operatingHours,
+          profileCompletedAt: new Date(),
+          branding: {
+            themeId: theme.id,
+            primaryColor: theme.primaryColor,
+            accentColor: theme.accentColor,
+            fontPreset: theme.fontPreset,
+            radiusPreset: theme.radiusPreset,
+            heroLayout: 'split',
+            announcementText: '',
+            showPriceTags: true,
+            showAllergens: true,
+            showSpiceLevel: true,
+            showSearch: true,
+            showSocials: true,
+          },
+          orderConfig: {
+            ...DEFAULT_ORDER_CONFIG,
+            enableTableBookings: data.enableTableBookings ?? true,
+            enableDineInOrdering: data.enableDineInOrdering ?? true,
+            enableWaiterPortal: data.enableWaiterPortal ?? true,
+            enableKitchenPortal: data.enableKitchenPortal ?? true,
+            orderFlow: data.orderFlow ?? 'waiter_verified',
+          },
         })
         .returning()
 

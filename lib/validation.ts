@@ -37,6 +37,64 @@ export const RESTAURANT_FORMATS = [
   'Hospitality group',
 ] as const
 
+const mediaOrHttpsUrl = z
+  .string()
+  .trim()
+  .max(500)
+  .refine(
+    (v) => v === '' || /^\/api\/media\//.test(v) || /^\/images\//.test(v) || /^\/logo\.webp$/.test(v) || /^https?:\/\/[^\s]+$/i.test(v),
+    'Upload a valid image or enter an https:// link',
+  )
+
+export const brandingSchema = z.object({
+  themeId: z.enum([
+    'heritage_crimson',
+    'editorial_charcoal',
+    'coastal_linen',
+    'botanical_sage',
+    'saffron_brass',
+    'minimal_mono',
+  ]),
+  primaryColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a valid hex color'),
+  accentColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Use a valid hex color'),
+  fontPreset: z.enum(['editorial_serif', 'modern_sans', 'classic_bistro']),
+  radiusPreset: z.enum(['sharp', 'soft', 'rounded']),
+  heroLayout: z.enum(['split', 'full_bleed', 'compact']),
+  announcementText: z.string().trim().max(180).default(''),
+  showPriceTags: z.boolean().default(true),
+  showAllergens: z.boolean().default(true),
+  showSpiceLevel: z.boolean().default(true),
+  showSearch: z.boolean().default(true),
+  showSocials: z.boolean().default(true),
+})
+
+export const socialLinksSchema = z.object({
+  instagram: optionalUrl,
+  facebook: optionalUrl,
+  twitter: optionalUrl,
+  youtube: optionalUrl,
+  website: optionalUrl,
+  zomato: optionalUrl,
+  swiggy: optionalUrl,
+  tripadvisor: optionalUrl,
+})
+
+export const orderConfigSchema = z.object({
+  enableTableBookings: z.boolean().default(true),
+  enableDineInOrdering: z.boolean().default(true),
+  enableWaiterPortal: z.boolean().default(true),
+  enableKitchenPortal: z.boolean().default(true),
+  enableVouchers: z.boolean().default(true),
+  enablePrivateDining: z.boolean().default(true),
+  orderFlow: z.enum(['waiter_verified', 'direct_to_kitchen', 'waiter_only']).default('waiter_verified'),
+  requireTableNumber: z.boolean().default(true),
+  requireGuestPhone: z.boolean().default(false),
+  allowAddOnRounds: z.boolean().default(true),
+  gstPercent: z.coerce.number().min(0).max(28).default(5),
+  serviceChargePercent: z.coerce.number().min(0).max(20).default(0),
+  soundAlerts: z.boolean().default(true),
+})
+
 export const onboardingSchema = z.object({
   name: trimmed(2, 80),
   slug: slugSchema,
@@ -68,10 +126,27 @@ export const onboardingSchema = z.object({
       }
       return normalized
     }),
+  logoUrl: mediaOrHttpsUrl.refine((v) => v.length > 0, 'Please upload your restaurant logo'),
+  coverImageUrl: mediaOrHttpsUrl.refine((v) => v.length > 0, 'Please upload your restaurant cover photo'),
   googleReviewUrl: optionalUrl,
   googleMapsUrl: optionalUrl,
-  operatingHours: trimmed(0, 120).optional(),
+  operatingHours: trimmed(2, 120),
   description: trimmed(0, 400).optional(),
+  themeId: z
+    .enum([
+      'heritage_crimson',
+      'editorial_charcoal',
+      'coastal_linen',
+      'botanical_sage',
+      'saffron_brass',
+      'minimal_mono',
+    ])
+    .optional(),
+  enableDineInOrdering: z.boolean().optional(),
+  enableWaiterPortal: z.boolean().optional(),
+  enableKitchenPortal: z.boolean().optional(),
+  enableTableBookings: z.boolean().optional(),
+  orderFlow: z.enum(['waiter_verified', 'direct_to_kitchen', 'waiter_only']).optional(),
   seedSampleMenu: z.boolean().optional(),
 })
 

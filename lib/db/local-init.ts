@@ -40,13 +40,13 @@ async function run() {
     }
 
     const seeded = await client.query<{ count: string }>(
-      `select count(*)::text as count from restaurants where slug = 'saffron-courtyard'`,
+      `select count(*)::text as count from restaurants where slug = 'dinegrowth-example'`,
     )
     const needsSeed = Number(seeded.rows[0]?.count ?? 0) === 0
     await client.close()
 
     if (needsSeed) {
-      console.log('Seeding demo restaurant (Saffron Courtyard)...')
+      console.log('Seeding example showcase (DineGrowth Example)...')
       const { execFileSync } = await import('node:child_process')
       const seedScript = path.join(process.cwd(), 'lib', 'db', 'seed.ts')
       execFileSync(process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm', ['exec', 'tsx', seedScript], {

@@ -2,7 +2,9 @@ import Link from 'next/link'
 import { and, eq, gt, isNull } from 'drizzle-orm'
 import { PageHeader } from '@/components/ui/brand'
 import { SettingsForm } from '@/components/dashboard/settings-form'
+import { BrandStudio } from '@/components/dashboard/brand-studio'
 import { TeamManager } from '@/components/dashboard/team-manager'
+import { resolveBranding, resolveOrderConfig } from '@/lib/branding'
 import { db } from '@/lib/db'
 import { restaurantMembers, teamInvites, users } from '@/lib/db/schema'
 import { requireContext } from '@/lib/auth/context'
@@ -50,6 +52,16 @@ export default async function SettingsPage() {
             View public page ↗
           </Link>
         }
+      />
+
+      <BrandStudio
+        restaurantName={restaurant.name}
+        restaurantSlug={restaurant.slug}
+        initialLogoUrl={restaurant.logoUrl ?? ''}
+        initialCoverUrl={restaurant.coverImageUrl ?? ''}
+        initialBranding={resolveBranding(restaurant.branding)}
+        initialSocials={restaurant.socialLinks ?? {}}
+        initialOrderConfig={resolveOrderConfig(restaurant.orderConfig)}
       />
 
       <section className="dg-card p-5 sm:p-6">

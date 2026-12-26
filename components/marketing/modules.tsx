@@ -28,7 +28,7 @@ const TILES: Tile[] = [
     body: 'Mobile-first and server-rendered, with Veg / Non-Veg / Egg / Jain marks, spice levels, INR prices and Google Restaurant schema built in.',
     icon: UtensilsCrossed,
     span: 'lg:col-span-7',
-    link: { href: '/r/saffron-courtyard', label: 'Open live menu example' },
+    link: { href: '/r/dinegrowth-example', label: 'Open example menu' },
   },
   {
     index: '02',

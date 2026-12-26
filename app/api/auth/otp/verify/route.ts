@@ -17,8 +17,16 @@ export async function POST(request: Request) {
     return Response.json({ error: firstIssue(parsed.error) }, { status: 400 })
   }
 
+  const rawProfile = (body as { profile?: { name?: unknown; phone?: unknown } })?.profile
+  const profile = rawProfile
+    ? {
+        name: typeof rawProfile.name === 'string' ? rawProfile.name.trim().slice(0, 120) : undefined,
+        phone: typeof rawProfile.phone === 'string' ? rawProfile.phone.trim().slice(0, 24) : undefined,
+      }
+    : undefined
+
   const ip = getClientIp(await headers())
-  const result = await verifyOtp(parsed.data.email, parsed.data.code, ip)
+  const result = await verifyOtp(parsed.data.email, parsed.data.code, ip, profile)
   if (!result.ok) return Response.json({ error: result.error }, { status: result.status })
 
   await createSession(result.userId)

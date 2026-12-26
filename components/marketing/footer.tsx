@@ -17,11 +17,11 @@ export function MarketingCta() {
             digest show you which channel filled your room.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/login" className="dg-btn bg-white text-ink hover:bg-paper">
-              Set up my restaurant
+            <Link href="/signup" className="dg-btn bg-white text-ink hover:bg-paper">
+              Create my restaurant
             </Link>
-            <Link href="/r/saffron-courtyard" className="dg-btn border border-white/30 text-white hover:border-white/70 hover:bg-white/10">
-              Explore live example
+            <Link href="/r/dinegrowth-example" className="dg-btn border border-white/30 text-white hover:border-white/70 hover:bg-white/10">
+              View example menu
             </Link>
           </div>
         </div>
@@ -44,8 +44,9 @@ export function MarketingFooter() {
           </p>
         </div>
         <nav aria-label="Footer" className="flex flex-wrap gap-x-7 gap-y-2 text-[13px] font-medium text-ink/80">
-          <Link href="/login" className="transition-colors hover:text-red">Sign in</Link>
-          <Link href="/r/saffron-courtyard" className="transition-colors hover:text-red">Live menu</Link>
+          <Link href="/login" className="transition-colors hover:text-red">Log in</Link>
+          <Link href="/signup" className="transition-colors hover:text-red">Sign up</Link>
+          <Link href="/r/dinegrowth-example" className="transition-colors hover:text-red">Example menu</Link>
           <a href="#pricing" className="transition-colors hover:text-red">Pricing</a>
           <a href="mailto:hello@dinegrowth.in" className="transition-colors hover:text-red">hello@dinegrowth.in</a>
         </nav>

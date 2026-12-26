@@ -70,11 +70,24 @@ export async function requestOtp(email: string, ip: string, appUrl: string): Pro
   return { ok: true, expiresMinutes: OTP_TTL_MINUTES }
 }
 
-async function upsertUserByEmail(email: string) {
+async function upsertUserByEmail(email: string, profile?: { name?: string; phone?: string }) {
+  const cleanName = profile?.name?.trim().slice(0, 120) || undefined
+  const cleanPhone = profile?.phone?.trim().slice(0, 24) || undefined
   const [user] = await db
     .insert(users)
-    .values({ email })
-    .onConflictDoUpdate({ target: users.email, set: { updatedAt: new Date() } })
+    .values({
+      email,
+      ...(cleanName ? { name: cleanName } : {}),
+      ...(cleanPhone ? { phone: cleanPhone } : {}),
+    })
+    .onConflictDoUpdate({
+      target: users.email,
+      set: {
+        updatedAt: new Date(),
+        ...(cleanName ? { name: cleanName } : {}),
+        ...(cleanPhone ? { phone: cleanPhone } : {}),
+      },
+    })
     .returning()
   return user!
 }
@@ -108,7 +121,12 @@ export type VerifyOtpResult =
   | { ok: true; userId: string }
   | { ok: false; error: string; status: number }
 
-export async function verifyOtp(email: string, code: string, ip: string): Promise<VerifyOtpResult> {
+export async function verifyOtp(
+  email: string,
+  code: string,
+  ip: string,
+  profile?: { name?: string; phone?: string },
+): Promise<VerifyOtpResult> {
   const ipLimit = await checkRateLimit(`otp:verify:ip:${ip}`, 30, 10 * 60)
   if (!ipLimit.allowed) return { ok: false, error: 'Too many attempts. Please wait a few minutes.', status: 429 }
 
@@ -146,7 +164,7 @@ export async function verifyOtp(email: string, code: string, ip: string): Promis
     .set({ consumedAt: new Date() })
     .where(eq(verificationTokens.id, token.id))
 
-  const user = await upsertUserByEmail(email)
+  const user = await upsertUserByEmail(email, profile)
   await acceptPendingInvites(user.id, email)
   return { ok: true, userId: user.id }
 }

@@ -26,8 +26,8 @@ export function MarketingHero({ signedIn }: { signedIn: boolean }) {
             <Link href={signedIn ? '/dashboard' : '/login'} className="dg-btn dg-btn-primary">
               {signedIn ? 'Open dashboard' : 'Set up my restaurant'}
             </Link>
-            <Link href="/r/saffron-courtyard" className="dg-btn dg-btn-outline">
-              See live example
+            <Link href="/r/dinegrowth-example" className="dg-btn dg-btn-outline">
+              See example menu
             </Link>
           </div>
 
@@ -48,8 +48,8 @@ export function MarketingHero({ signedIn }: { signedIn: boolean }) {
         <div className="relative mx-auto w-full max-w-[540px]">
           <div className="relative aspect-[4/3.6] overflow-hidden rounded-[20px] border border-line bg-stone">
             <Image
-              src="/images/courtyard-hero.png"
-              alt="Warmly lit courtyard of an Indian restaurant at dusk with brass lanterns and marigold garlands"
+              src="/images/hero-dining.jpg"
+              alt="Modern dining room interior with warm timber lighting and round tables set for service"
               fill
               priority
               sizes="(min-width: 1024px) 540px, 100vw"
@@ -57,7 +57,7 @@ export function MarketingHero({ signedIn }: { signedIn: boolean }) {
             />
             <div className="absolute inset-0 bg-gradient-to-t from-[#1f100f]/45 via-transparent to-transparent" />
             <div className="absolute left-4 top-4 rounded-full border border-white/25 bg-[#1f100f]/65 px-3 py-1 text-[11px] font-medium text-white backdrop-blur-md">
-              Saffron Courtyard · Bengaluru
+              DineGrowth Example · Showcase
             </div>
             <span className="absolute right-4 top-4 inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1 text-[11.5px] font-semibold text-ink shadow-sm backdrop-blur">
               <span aria-hidden="true" className="size-1.5 rounded-full bg-[#2a7a3b]" />

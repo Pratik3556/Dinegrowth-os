@@ -105,7 +105,17 @@ Because OpenNext serves HTTP routes, trigger these two endpoints either by:
 
 ---
 
-## 7. Pre-Launch Production Checklist
+## 7. Cloudflare R2 Storage Bucket (Logos, Cover & Dish Photos)
+
+Only uploaded binary images are stored in **Cloudflare R2** — QRs and bulk ZIP exports are generated on the fly with zero storage cost.
+
+1. In **Cloudflare Dashboard → R2 Object Storage → Create bucket**, create **`dinegrowth-media`**.
+2. `wrangler.jsonc` already binds it as `MEDIA_BUCKET`.
+3. *(Optional)* Attach custom domain `media.dinegrowth.in` to the bucket and set `NEXT_PUBLIC_MEDIA_URL=https://media.dinegrowth.in` for zero Worker invocations on image reads.
+
+---
+
+## 8. Pre-Launch Production Checklist
 
 - [ ] `DATABASE_URL` points to Neon pooled connection with SSL (`?sslmode=require`)
 - [ ] `SESSION_SECRET` & `CRON_SECRET` set to unique 64-char hex strings

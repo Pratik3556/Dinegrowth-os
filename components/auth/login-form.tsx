@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 
 type Step = 'email' | 'code'
@@ -19,14 +20,13 @@ export function LoginForm({
   const [pending, setPending] = useState(false)
   const [error, setError] = useState(initialError)
   const [devCode, setDevCode] = useState('')
-  const [devLink, setDevLink] = useState('')
   const [notice, setNotice] = useState('')
 
   async function requestCode(event?: React.FormEvent) {
     event?.preventDefault()
     setError('')
     setNotice('')
-    if (!/^\S+@\S+\.\S+$/.test(email)) {
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
       setError('Enter a valid email address.')
       return
     }
@@ -35,12 +35,11 @@ export function LoginForm({
       const response = await fetch('/api/auth/otp/request', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email }),
+        body: JSON.stringify({ email: email.trim().toLowerCase() }),
       })
       const data = (await response.json()) as {
         error?: string
         devCode?: string
-        devLink?: string
         expiresMinutes?: number
       }
       if (!response.ok) {
@@ -48,10 +47,9 @@ export function LoginForm({
         return
       }
       setDevCode(data.devCode ?? '')
-      setDevLink(data.devLink ?? '')
       setStep('code')
       setCode('')
-      setNotice(`We sent a 6-digit code to ${email}. It expires in ${data.expiresMinutes ?? 10} minutes.`)
+      setNotice(`We sent a 6-digit verification code to ${email.trim().toLowerCase()}. It expires in ${data.expiresMinutes ?? 10} minutes.`)
     } catch {
       setError('Network error. Check your connection and try again.')
     } finally {
@@ -71,7 +69,7 @@ export function LoginForm({
       const response = await fetch('/api/auth/otp/verify', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email, code }),
+        body: JSON.stringify({ email: email.trim().toLowerCase(), code }),
       })
       const data = (await response.json()) as { error?: string; next?: string }
       if (!response.ok) {
@@ -88,18 +86,18 @@ export function LoginForm({
   }
 
   return (
-    <div className="dg-card p-6 sm:p-8">
+    <div className="dg-card p-7 sm:p-8">
       <div className="mb-6 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.09em]">
         <span className={step === 'email' ? 'text-red' : 'text-muted'}>01 · Email</span>
         <span aria-hidden="true" className="h-px w-6 bg-line" />
-        <span className={step === 'code' ? 'text-red' : 'text-muted'}>02 · Code</span>
+        <span className={step === 'code' ? 'text-red' : 'text-muted'}>02 · Verify</span>
       </div>
 
       {step === 'email' ? (
         <form onSubmit={requestCode} noValidate>
-          <h1 className="font-display text-[32px] leading-[1.08] text-ink">Sign in to DineGrowth</h1>
+          <h1 className="font-display text-[32px] leading-[1.08] text-ink">Log in to DineGrowth</h1>
           <p className="mt-2 text-[14px] leading-relaxed text-muted">
-            No passwords. We&apos;ll send a 6-digit code and one-tap sign-in link to your email.
+            Enter your work email to receive a one-time 6-digit login code.
           </p>
 
           <label htmlFor="login-email" className="mt-6 block text-[13px] font-semibold">
@@ -114,7 +112,7 @@ export function LoginForm({
             required
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@restaurant.in"
+            placeholder="name@yourrestaurant.in"
             className="dg-input mt-1.5"
             aria-invalid={error ? true : undefined}
           />
@@ -126,23 +124,15 @@ export function LoginForm({
           ) : null}
 
           <button type="submit" disabled={pending} className="dg-btn dg-btn-primary mt-5 w-full">
-            {pending ? 'Sending code…' : 'Send sign-in code'}
+            {pending ? 'Sending code…' : 'Send login code'}
           </button>
-          <div className="mt-5 flex flex-col gap-2.5 rounded-xl border border-line bg-paper p-3.5 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-[12px] leading-snug text-muted">
-              Demo: <strong className="font-semibold text-ink">owner@saffroncourtyard.in</strong>
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setEmail('owner@saffroncourtyard.in')
-                setError('')
-              }}
-              className="dg-btn dg-btn-outline dg-btn-sm shrink-0 bg-white"
-            >
-              Fill demo
-            </button>
-          </div>
+
+          <p className="mt-5 text-center text-[13px] text-muted">
+            Setting up a new restaurant?{' '}
+            <Link href="/signup" className="font-semibold text-red underline-offset-4 hover:underline">
+              Create an account
+            </Link>
+          </p>
         </form>
       ) : (
         <form onSubmit={verifyCode} noValidate>
@@ -152,25 +142,19 @@ export function LoginForm({
           </p>
 
           {devCode ? (
-            <div className="mt-4 rounded-xl border border-line bg-paper p-4">
-              <p className="eyebrow">Sandbox code</p>
-              <p className="mt-2 text-[12.5px] text-muted">
-                Brevo isn&apos;t connected in local preview. Use this code:
+            <div className="mt-4 rounded-xl border border-line bg-paper p-3.5">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+                Local dev code
               </p>
-              <div className="mt-2 flex flex-wrap items-center gap-3">
-                <strong className="font-mono text-[24px] tracking-[0.18em]">{devCode}</strong>
+              <div className="mt-1.5 flex items-center justify-between gap-2">
+                <strong className="font-mono text-[20px] tracking-[0.18em]">{devCode}</strong>
                 <button
                   type="button"
                   className="dg-btn dg-btn-outline dg-btn-sm"
                   onClick={() => setCode(devCode)}
                 >
-                  Use this code
+                  Apply
                 </button>
-                {devLink ? (
-                  <a href={devLink} className="text-[13px] font-semibold text-red underline underline-offset-4">
-                    Or sign in with the magic link
-                  </a>
-                ) : null}
               </div>
             </div>
           ) : null}
@@ -203,7 +187,7 @@ export function LoginForm({
             disabled={pending || code.length !== 6}
             className="dg-btn dg-btn-primary mt-5 w-full"
           >
-            {pending ? 'Verifying…' : 'Verify and sign in'}
+            {pending ? 'Verifying…' : 'Verify & log in'}
           </button>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[13px]">
@@ -216,7 +200,7 @@ export function LoginForm({
               }}
               className="font-semibold text-muted underline underline-offset-4 hover:text-ink"
             >
-              Use a different email
+              Change email
             </button>
             <button
               type="button"

@@ -3,6 +3,7 @@ import { db } from '@/lib/db'
 import { brevoConfigured } from '@/lib/email/config'
 import { whatsappIsConfigured } from '@/lib/whatsapp'
 import { razorpayConfigured } from '@/lib/billing'
+import { r2IsConfigured } from '@/lib/storage/r2'
 
 export const dynamic = 'force-dynamic'
 
@@ -29,6 +30,7 @@ export async function GET() {
         email: brevoConfigured() ? 'live' : 'sandbox',
         whatsapp: whatsappIsConfigured() ? 'live' : 'sandbox',
         billing: razorpayConfigured() ? 'live' : 'sandbox',
+        storage: (await r2IsConfigured()) ? 'r2' : 'local',
         cron: Boolean(process.env.CRON_SECRET) ? 'configured' : 'missing',
       },
       timestamp: new Date().toISOString(),

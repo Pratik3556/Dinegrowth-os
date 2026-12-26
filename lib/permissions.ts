@@ -6,6 +6,11 @@ export type Capability =
   | 'menu:write'
   | 'bookings:read'
   | 'bookings:write'
+  | 'orders:read'
+  | 'orders:write'
+  | 'orders:verify'
+  | 'kitchen:read'
+  | 'kitchen:write'
   | 'guests:read'
   | 'guests:write'
   | 'guests:export'
@@ -20,6 +25,22 @@ export type Capability =
   | 'settings:write'
   | 'team:manage'
   | 'billing:manage'
+
+const KITCHEN: readonly Capability[] = [
+  'kitchen:read',
+  'kitchen:write',
+  'menu:read',
+  'menu:write',
+]
+
+const WAITER: readonly Capability[] = [
+  'orders:read',
+  'orders:write',
+  'orders:verify',
+  'bookings:read',
+  'vouchers:read',
+  'menu:read',
+]
 
 const HOST: readonly Capability[] = [
   'bookings:read',
@@ -36,6 +57,11 @@ const MANAGER: readonly Capability[] = [
   'menu:write',
   'bookings:read',
   'bookings:write',
+  'orders:read',
+  'orders:write',
+  'orders:verify',
+  'kitchen:read',
+  'kitchen:write',
   'guests:read',
   'guests:write',
   'guests:export',
@@ -56,6 +82,8 @@ export const ROLE_CAPABILITIES: Record<MemberRole, readonly Capability[]> = {
   owner: OWNER,
   manager: MANAGER,
   host: HOST,
+  waiter: WAITER,
+  kitchen: KITCHEN,
 }
 
 export function can(role: MemberRole, capability: Capability): boolean {
@@ -66,15 +94,19 @@ export const ROLE_LABELS: Record<MemberRole, string> = {
   owner: 'Owner',
   manager: 'Manager',
   host: 'Host',
+  waiter: 'Waiter',
+  kitchen: 'Kitchen',
 }
 
 export const ROLE_DESCRIPTIONS: Record<MemberRole, string> = {
-  owner: 'Full access including team, billing and payouts.',
-  manager: 'Runs menu, bookings, guests, automations and reports. No billing or team changes.',
-  host: 'Host stand only — tonight’s bookings, enquiries and voucher redemption.',
+  owner: 'Full access including theme, portals, team, billing and payouts.',
+  manager: 'Runs floor, orders, kitchen, menu, guests, automations and reports.',
+  host: 'Host stand — tonight’s bookings, enquiries and voucher redemption.',
+  waiter: 'Waiter portal — verify QR orders, place table orders, serve dishes.',
+  kitchen: 'Kitchen display (KDS) — view tickets, update prep status & 86 sold-out items.',
 }
 
-export const ROLE_OPTIONS: MemberRole[] = ['owner', 'manager', 'host']
+export const ROLE_OPTIONS: MemberRole[] = ['owner', 'manager', 'host', 'waiter', 'kitchen']
 
 /** Which dashboard modules a role may open (used by the sidebar + route guards). */
 export const NAV_ITEMS: Array<{
@@ -82,10 +114,13 @@ export const NAV_ITEMS: Array<{
   label: string
   capability: Capability
   group: 'Desk' | 'Grow' | 'Account'
+  featureFlag?: 'bookings' | 'ordering' | 'waiter' | 'kitchen' | 'vouchers'
 }> = [
   { href: '/dashboard', label: 'Home', capability: 'dashboard:read', group: 'Desk' },
-  { href: '/dashboard/bookings', label: 'Bookings', capability: 'bookings:read', group: 'Desk' },
-  { href: '/dashboard/vouchers', label: 'Vouchers', capability: 'vouchers:read', group: 'Desk' },
+  { href: '/dashboard/bookings', label: 'Bookings', capability: 'bookings:read', group: 'Desk', featureFlag: 'bookings' },
+  { href: '/dashboard/waiter', label: 'Waiter Portal', capability: 'orders:read', group: 'Desk', featureFlag: 'waiter' },
+  { href: '/dashboard/kitchen', label: 'Kitchen KDS', capability: 'kitchen:read', group: 'Desk', featureFlag: 'kitchen' },
+  { href: '/dashboard/vouchers', label: 'Vouchers', capability: 'vouchers:read', group: 'Desk', featureFlag: 'vouchers' },
   { href: '/dashboard/guests', label: 'Guests', capability: 'guests:read', group: 'Grow' },
   { href: '/dashboard/menu', label: 'Menu', capability: 'menu:read', group: 'Grow' },
   { href: '/dashboard/qr', label: 'QR Studio', capability: 'links:write', group: 'Grow' },

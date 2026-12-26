@@ -22,8 +22,8 @@ export default function NotFound() {
           <Link href="/" className="dg-btn dg-btn-primary">
             Back to home
           </Link>
-          <Link href="/r/saffron-courtyard" className="dg-btn dg-btn-outline">
-            See Saffron Courtyard
+          <Link href="/r/dinegrowth-example" className="dg-btn dg-btn-outline">
+            See example menu
           </Link>
         </div>
       </div>

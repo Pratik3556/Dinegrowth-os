@@ -19,6 +19,8 @@ export type AppContext = {
 }
 
 export function homePathForRole(role: MemberRole): string {
+  if (role === 'kitchen') return '/dashboard/kitchen'
+  if (role === 'waiter') return '/dashboard/waiter'
   return can(role, 'dashboard:read') ? '/dashboard' : '/dashboard/bookings'
 }
 
