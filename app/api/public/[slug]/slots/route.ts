@@ -7,6 +7,7 @@ import {
   toSlotRules,
 } from '@/lib/services/public'
 import { isValidDateString } from '@/lib/format'
+import { buildDemoSlots, isDemoSlug } from '@/lib/demo-outlet'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { getClientIp } from '@/lib/security'
 
@@ -24,6 +25,20 @@ export async function GET(
 
   if (!isValidDateString(date)) {
     return Response.json({ error: 'Please pick a valid date.' }, { status: 400 })
+  }
+
+  if (isDemoSlug(slug)) {
+    return Response.json(
+      {
+        date,
+        partySize,
+        accepting: true,
+        demo: true,
+        slots: buildDemoSlots(date),
+        rules: { minPartySize: 1, maxPartySize: 12, advanceDays: 14, blackoutDates: [] },
+      },
+      { headers: { 'Cache-Control': 'no-store' } },
+    )
   }
 
   const restaurant = await getPublicRestaurant(slug)

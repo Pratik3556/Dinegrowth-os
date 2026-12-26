@@ -1,6 +1,7 @@
 import { headers } from 'next/headers'
 import { publicBookingSchema, firstIssue } from '@/lib/validation'
 import { bookTable, getPublicRestaurant } from '@/lib/services/public'
+import { isDemoSlug } from '@/lib/demo-outlet'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { getClientIp } from '@/lib/security'
 
@@ -28,6 +29,24 @@ export async function POST(
 
   const phoneLimit = await checkRateLimit(`booking:phone:${parsed.data.phone}`, 5, 60 * 60)
   if (!phoneLimit.allowed) return rateLimitResponse(phoneLimit)
+
+  if (isDemoSlug(slug)) {
+    return Response.json(
+      {
+        ok: true,
+        demo: true,
+        booking: {
+          code: `DG-DEMO${Math.floor(10 + Math.random() * 89)}`,
+          date: parsed.data.date,
+          time: parsed.data.time,
+          partySize: parsed.data.partySize,
+          guestName: parsed.data.guestName,
+          status: 'confirmed',
+        },
+      },
+      { status: 201 },
+    )
+  }
 
   const restaurant = await getPublicRestaurant(slug)
   if (!restaurant) return Response.json({ error: 'Restaurant not found.' }, { status: 404 })

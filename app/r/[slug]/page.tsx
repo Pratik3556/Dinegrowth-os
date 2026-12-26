@@ -14,7 +14,17 @@ import {
   toRestaurantView,
   toSlotRules,
 } from '@/lib/services/public'
+import Link from 'next/link'
 import { brandingCssVars, resolveBranding, resolveOrderConfig } from '@/lib/branding'
+import {
+  DEMO_BRANDING,
+  DEMO_CATEGORIES,
+  DEMO_ORDER_CONFIG,
+  DEMO_RESTAURANT_VIEW,
+  DEMO_SOCIALS,
+  DEMO_TABLE_PIN,
+  isDemoSlug,
+} from '@/lib/demo-outlet'
 import { addDaysToDateString, istDateString } from '@/lib/format'
 import { resolveAppUrl } from '@/lib/urls'
 
@@ -40,6 +50,18 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>
 }): Promise<Metadata> {
   const { slug } = await params
+  if (isDemoSlug(slug)) {
+    return {
+      title: `${DEMO_RESTAURANT_VIEW.name} — Interactive Demo | DineGrowth`,
+      description: DEMO_RESTAURANT_VIEW.description,
+      alternates: { canonical: `/r/${DEMO_RESTAURANT_VIEW.slug}` },
+      openGraph: {
+        title: `${DEMO_RESTAURANT_VIEW.name} — Interactive Demo`,
+        description: DEMO_RESTAURANT_VIEW.description ?? undefined,
+        images: [{ url: '/images/example-cover.jpg', width: 1200, height: 630, alt: DEMO_RESTAURANT_VIEW.name }],
+      },
+    }
+  }
   const restaurant = await getPublicRestaurant(slug)
   if (!restaurant) return { title: 'Restaurant not found' }
 
@@ -74,22 +96,90 @@ export default async function RestaurantPublicPage({
 }) {
   const { slug } = await params
   const query = await searchParams
+  const today = istDateString()
+  const appUrl = resolveAppUrl(await headers())
+  const linkCode = query.lref?.slice(0, 16)
+
+  // Pure in-memory interactive demo sandbox (zero DB reads or writes)
+  if (isDemoSlug(slug)) {
+    const maxDate = addDaysToDateString(today, 14)
+    const dateOptions = buildDateOptions(today, 14)
+    const themeVars = brandingCssVars(DEMO_BRANDING)
+    const demoWa = `https://wa.me/${DEMO_RESTAURANT_VIEW.whatsappNumber}?text=${encodeURIComponent(
+      `Hi, I tried the DineGrowth demo restaurant!`,
+    )}`
+
+    return (
+      <div style={themeVars as React.CSSProperties} className="min-h-screen bg-paper text-ink">
+        <div
+          className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 py-2 text-center text-[12px] font-medium text-white"
+          style={{ background: DEMO_BRANDING.primaryColor }}
+        >
+          <span>
+            <strong>Sandbox Demo</strong> — no real orders, bookings, or charges. Demo Table PIN:{' '}
+            <code className="rounded bg-white/20 px-1.5 py-0.5 font-mono font-bold">{DEMO_TABLE_PIN}</code>
+          </span>
+          <Link href={`/r/${DEMO_RESTAURANT_VIEW.slug}/dine-DEMO1`} className="underline underline-offset-2 hover:text-white/90">
+            Try Table QR
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link href="/signup" className="font-semibold underline underline-offset-2 hover:text-white/90">
+            Create your real outlet →
+          </Link>
+        </div>
+
+        <SiteExperience
+          restaurant={DEMO_RESTAURANT_VIEW}
+          categories={DEMO_CATEGORIES}
+          dateOptions={dateOptions}
+          minDate={today}
+          maxDate={maxDate}
+          minPartySize={1}
+          maxPartySize={12}
+          linkCode={linkCode}
+          initialOpenBooking={query.book === '1'}
+          showBottomBar={false}
+        />
+        <EnquirySection
+          slug={DEMO_RESTAURANT_VIEW.slug}
+          restaurantName={DEMO_RESTAURANT_VIEW.name}
+          whatsappHref={demoWa}
+          linkCode={linkCode}
+        />
+        <SiteFooter
+          restaurant={DEMO_RESTAURANT_VIEW}
+          whatsappHref={demoWa}
+          socialLinks={DEMO_SOCIALS}
+        />
+        <DineInOrderBar
+          slug={DEMO_RESTAURANT_VIEW.slug}
+          restaurantName={DEMO_RESTAURANT_VIEW.name}
+          categories={DEMO_CATEGORIES}
+          initialTable={query.table?.slice(0, 20) || 'T1'}
+          orderFlow={DEMO_ORDER_CONFIG.orderFlow}
+          gstPercent={DEMO_ORDER_CONFIG.gstPercent}
+          serviceChargePercent={DEMO_ORDER_CONFIG.serviceChargePercent}
+          requireTableNumber={DEMO_ORDER_CONFIG.requireTableNumber}
+          requireGuestPhone={DEMO_ORDER_CONFIG.requireGuestPhone}
+          pinRequired
+          initialPinVerified={false}
+        />
+      </div>
+    )
+  }
+
   const restaurant = await getPublicRestaurant(slug)
   if (!restaurant) notFound()
 
-  const [categories, settingsRow, headerList] = await Promise.all([
+  const [categories, settingsRow] = await Promise.all([
     getPublicMenu(restaurant.id),
     getBookingSettingsRow(restaurant.id),
-    headers(),
   ])
 
   const rules = settingsRow ? toSlotRules(settingsRow) : DEFAULT_SLOT_RULES
-  const today = istDateString()
   const maxDate = addDaysToDateString(today, rules.advanceDays)
   const dateOptions = buildDateOptions(today, rules.advanceDays)
   const view = toRestaurantView(restaurant)
-  const appUrl = resolveAppUrl(headerList)
-  const linkCode = query.lref?.slice(0, 16)
   const whatsappDigits = restaurant.whatsappNumber.replace(/\D/g, '')
   const enquiryWhatsapp = `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(
     `Hi ${restaurant.name}, I'd like to enquire about a private dining event.`,

@@ -15,7 +15,19 @@ import {
   toRestaurantView,
   toSlotRules,
 } from '@/lib/services/public'
+import Link from 'next/link'
 import { brandingCssVars, resolveBranding, resolveOrderConfig } from '@/lib/branding'
+import {
+  DEMO_BRANDING,
+  DEMO_CATEGORIES,
+  DEMO_ORDER_CONFIG,
+  DEMO_RESTAURANT_ID,
+  DEMO_RESTAURANT_VIEW,
+  DEMO_SOCIALS,
+  DEMO_TABLES,
+  DEMO_TABLE_PIN,
+  isDemoSlug,
+} from '@/lib/demo-outlet'
 import { tablePinCookieName, verifyTablePinProof } from '@/lib/table-pin'
 import { addDaysToDateString, istDateString } from '@/lib/format'
 
@@ -44,6 +56,74 @@ export default async function DineInTablePage({
   if (!tableSegment.startsWith('dine-')) notFound()
   const uniqueCode = tableSegment.slice('dine-'.length).trim()
   if (!uniqueCode) notFound()
+
+  // Pure in-memory demo QR flow (/r/dinegrowth-example/dine-DEMO1)
+  if (isDemoSlug(slug)) {
+    const demoTable = DEMO_TABLES[uniqueCode.toUpperCase()] ?? {
+      label: 'T1',
+      zone: 'Main Dining',
+      qrCode: uniqueCode.toUpperCase(),
+    }
+    const jar = await cookies()
+    const proof = verifyTablePinProof(jar.get(tablePinCookieName(DEMO_RESTAURANT_ID))?.value, DEMO_RESTAURANT_ID)
+    const today = istDateString()
+    const maxDate = addDaysToDateString(today, 14)
+    const dateOptions = buildDateOptions(today, 14)
+    const themeVars = brandingCssVars(DEMO_BRANDING)
+    const demoWa = `https://wa.me/${DEMO_RESTAURANT_VIEW.whatsappNumber}?text=${encodeURIComponent(
+      `Hi, testing DineGrowth demo table ${demoTable.label}.`,
+    )}`
+
+    return (
+      <div style={themeVars as React.CSSProperties} className="min-h-screen bg-paper text-ink">
+        <div
+          className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 px-4 py-2 text-center text-[12px] font-medium text-white"
+          style={{ background: DEMO_BRANDING.primaryColor }}
+        >
+          <span>
+            <strong>Sandbox Table QR</strong> · Table <strong>{demoTable.label}</strong> ({demoTable.zone}) · Demo PIN:{' '}
+            <code className="rounded bg-white/20 px-1.5 py-0.5 font-mono font-bold">{DEMO_TABLE_PIN}</code>
+          </span>
+          <Link href="/signup" className="font-semibold underline underline-offset-2 hover:text-white/90">
+            Create your real outlet →
+          </Link>
+        </div>
+
+        <SiteExperience
+          restaurant={DEMO_RESTAURANT_VIEW}
+          categories={DEMO_CATEGORIES}
+          dateOptions={dateOptions}
+          minDate={today}
+          maxDate={maxDate}
+          minPartySize={1}
+          maxPartySize={12}
+          showBottomBar={false}
+        />
+
+        <SiteFooter
+          restaurant={DEMO_RESTAURANT_VIEW}
+          whatsappHref={demoWa}
+          socialLinks={DEMO_SOCIALS}
+        />
+
+        <DineInOrderBar
+          slug={DEMO_RESTAURANT_VIEW.slug}
+          restaurantName={DEMO_RESTAURANT_VIEW.name}
+          categories={DEMO_CATEGORIES}
+          initialTable={demoTable.label}
+          tableCode={demoTable.qrCode}
+          pinRequired
+          initialPinVerified={proof.valid}
+          orderFlow={DEMO_ORDER_CONFIG.orderFlow}
+          gstPercent={DEMO_ORDER_CONFIG.gstPercent}
+          serviceChargePercent={DEMO_ORDER_CONFIG.serviceChargePercent}
+          requireTableNumber={DEMO_ORDER_CONFIG.requireTableNumber}
+          requireGuestPhone={DEMO_ORDER_CONFIG.requireGuestPhone}
+          autoOpenOrder={!proof.valid}
+        />
+      </div>
+    )
+  }
 
   const restaurant = await getPublicRestaurant(slug)
   if (!restaurant) notFound()

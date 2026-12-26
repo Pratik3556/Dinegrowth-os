@@ -2,6 +2,7 @@ import { headers } from 'next/headers'
 import { z } from 'zod'
 import { getPublicRestaurant } from '@/lib/services/public'
 import { recordFeedback } from '@/lib/services/review'
+import { isDemoSlug } from '@/lib/demo-outlet'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { getClientIp } from '@/lib/security'
 
@@ -31,6 +32,15 @@ export async function POST(
   const parsed = feedbackSchema.safeParse(body)
   if (!parsed.success) {
     return Response.json({ error: 'Please pick a rating between 1 and 5.' }, { status: 400 })
+  }
+
+  if (isDemoSlug(slug)) {
+    return Response.json({
+      ok: true,
+      demo: true,
+      googleUrl: null,
+      escalated: parsed.data.rating <= 3,
+    })
   }
 
   const restaurant = await getPublicRestaurant(slug)

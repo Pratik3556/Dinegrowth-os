@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getPublicRestaurant } from '@/lib/services/public'
+import { isDemoSlug } from '@/lib/demo-outlet'
 import { resolveReviewRedirect } from '@/lib/services/review'
 import { resolveAppUrl } from '@/lib/urls'
 
@@ -11,6 +12,10 @@ export async function GET(
   const { slug } = await params
   const appUrl = resolveAppUrl(request.headers)
   const feedbackId = new URL(request.url).searchParams.get('f') ?? ''
+
+  if (isDemoSlug(slug)) {
+    return NextResponse.redirect(`${appUrl}/r/${slug}/review`, { status: 302 })
+  }
 
   const restaurant = await getPublicRestaurant(slug)
   if (!restaurant || !feedbackId) {

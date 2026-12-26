@@ -4,12 +4,31 @@ import { db } from '@/lib/db'
 import { orderItems, orders } from '@/lib/db/schema'
 import { getPublicRestaurant } from '@/lib/services/public'
 import { createOrder } from '@/lib/services/orders'
+import { DEMO_RESTAURANT_ID, buildDemoOrderFromInput, isDemoSlug } from '@/lib/demo-outlet'
 import { tablePinCookieName, verifyTablePinProof } from '@/lib/table-pin'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
+  if (isDemoSlug(slug)) {
+    const orderNumber = new URL(request.url).searchParams.get('order')?.trim().toUpperCase() || 'ORD-DEMO'
+    return Response.json(
+      {
+        ok: true,
+        demo: true,
+        order: {
+          orderNumber,
+          tableLabel: 'T1',
+          status: 'sent_to_kitchen',
+          totalInr: 798,
+          createdAt: new Date().toISOString(),
+          items: [{ name: 'Demo order (sandbox preview)', quantity: 1, isJain: true }],
+        },
+      },
+      { headers: { 'Cache-Control': 'no-store' } },
+    )
+  }
   const restaurant = await getPublicRestaurant(slug)
   if (!restaurant) return Response.json({ error: 'Not found' }, { status: 404 })
 
@@ -42,6 +61,36 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
 
 export async function POST(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
+  if (isDemoSlug(slug)) {
+    let body: {
+      tableLabel?: string
+      guestName?: string
+      guestPhone?: string
+      notes?: string
+      items?: Array<{ menuItemId: string; quantity: number; isJain?: boolean; notes?: string }>
+    }
+    try {
+      body = (await request.json()) as typeof body
+    } catch {
+      return Response.json({ error: 'Invalid request body.' }, { status: 400 })
+    }
+    const jar = await cookies()
+    const proof = verifyTablePinProof(jar.get(tablePinCookieName(DEMO_RESTAURANT_ID))?.value, DEMO_RESTAURANT_ID)
+    if (!proof.valid) {
+      return Response.json(
+        { error: 'Demo mode: enter PIN 1234 first to unlock table ordering.', requiresPin: true },
+        { status: 403 },
+      )
+    }
+    const order = buildDemoOrderFromInput({
+      tableLabel: body.tableLabel ?? 'T1',
+      guestName: body.guestName,
+      guestPhone: body.guestPhone,
+      notes: body.notes,
+      items: Array.isArray(body.items) ? body.items : [],
+    })
+    return Response.json({ ok: true, demo: true, order }, { status: 201 })
+  }
   const restaurant = await getPublicRestaurant(slug)
   if (!restaurant) return Response.json({ error: 'Restaurant not found.' }, { status: 404 })
 

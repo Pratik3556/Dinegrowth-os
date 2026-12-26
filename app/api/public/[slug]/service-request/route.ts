@@ -2,6 +2,7 @@ import { db } from '@/lib/db'
 import { serviceRequests } from '@/lib/db/schema'
 import { getPublicRestaurant } from '@/lib/services/public'
 import { bumpOrdersVersion } from '@/lib/services/orders'
+import { isDemoSlug } from '@/lib/demo-outlet'
 
 export const dynamic = 'force-dynamic'
 
@@ -9,6 +10,9 @@ const VALID_TYPES = new Set(['call_waiter', 'water', 'bill', 'assistance'])
 
 export async function POST(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
+  if (isDemoSlug(slug)) {
+    return Response.json({ ok: true, demo: true })
+  }
   const restaurant = await getPublicRestaurant(slug)
   if (!restaurant) return Response.json({ error: 'Not found' }, { status: 404 })
 

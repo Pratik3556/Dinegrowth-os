@@ -1,6 +1,7 @@
 import { headers } from 'next/headers'
 import { enquirySchema, firstIssue } from '@/lib/validation'
 import { getPublicRestaurant, submitEnquiry } from '@/lib/services/public'
+import { isDemoSlug } from '@/lib/demo-outlet'
 import { checkRateLimit, rateLimitResponse } from '@/lib/rate-limit'
 import { getClientIp } from '@/lib/security'
 
@@ -23,6 +24,10 @@ export async function POST(
   const parsed = enquirySchema.safeParse(body)
   if (!parsed.success) {
     return Response.json({ error: firstIssue(parsed.error) }, { status: 400 })
+  }
+
+  if (isDemoSlug(slug)) {
+    return Response.json({ ok: true, demo: true, id: `demo-enq-${Date.now()}` }, { status: 201 })
   }
 
   const restaurant = await getPublicRestaurant(slug)
