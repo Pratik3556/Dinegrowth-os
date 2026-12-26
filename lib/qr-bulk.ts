@@ -6,9 +6,11 @@ import { formatPhoneDisplay } from '@/lib/phone'
 import { getThemePreset, resolveBranding } from '@/lib/branding'
 import type { Restaurant } from '@/lib/db/schema'
 
+export type BulkQrTableEntry = { label: string; qrCode: string }
+
 export type BulkQrPayload = {
   restaurantId: string
-  labels: string[]
+  tables: BulkQrTableEntry[]
   zone: string
   template: PosterTemplate
   includePosters: boolean
@@ -33,7 +35,7 @@ export function verifyBulkQrToken(token: string): BulkQrPayload | null {
   if (!safeEqual(sig, expected)) return null
   try {
     const parsed = JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as BulkQrPayload
-    if (!parsed.restaurantId || !Array.isArray(parsed.labels) || Date.now() > parsed.exp) return null
+    if (!parsed.restaurantId || !Array.isArray(parsed.tables) || Date.now() > parsed.exp) return null
     return parsed
   } catch {
     return null
@@ -69,11 +71,11 @@ function safeFileSlug(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'table'
 }
 
-/** Builds a print-ready ZIP archive in memory (zero R2 storage used). */
+/** Builds a print-ready ZIP archive in memory (zero R2 storage used) using unique dine-<code> URLs. */
 export async function buildBulkQrZip(input: {
   restaurant: Restaurant
   appUrl: string
-  labels: string[]
+  tables: BulkQrTableEntry[]
   zone: string
   template: PosterTemplate
   includePosters: boolean
@@ -85,12 +87,14 @@ export async function buildBulkQrZip(input: {
   const menuUrl = `${input.appUrl}/r/${input.restaurant.slug}`
 
   const files: Record<string, Uint8Array> = {}
-  const manifestLines: string[] = ['Table Label,Zone,Target URL']
+  const manifestLines: string[] = ['Table Label,Zone,Unique Code,Target URL']
 
-  for (const label of input.labels) {
-    const target = `${menuUrl}?table=${encodeURIComponent(label)}`
-    const fileSlug = safeFileSlug(label)
-    manifestLines.push(`"${label.replace(/"/g, '""')}","${input.zone.replace(/"/g, '""')}","${target}"`)
+  for (const tbl of input.tables) {
+    const target = `${menuUrl}/dine-${tbl.qrCode}`
+    const fileSlug = safeFileSlug(tbl.label)
+    manifestLines.push(
+      `"${tbl.label.replace(/"/g, '""')}","${input.zone.replace(/"/g, '""')}","${tbl.qrCode}","${target}"`,
+    )
 
     const qrSvg = await generateQrSvg(target, theme.ink)
     files[`qr-svg/${fileSlug}.svg`] = strToU8(qrSvg)
@@ -103,7 +107,7 @@ export async function buildBulkQrZip(input: {
         place,
         phone,
         menuUrl,
-        tableLabel: input.template === 'takeaway_flyer' ? undefined : label,
+        tableLabel: input.template === 'takeaway_flyer' ? undefined : tbl.label,
         primaryColor: branding.primaryColor,
         paperColor: theme.paper,
         inkColor: theme.ink,

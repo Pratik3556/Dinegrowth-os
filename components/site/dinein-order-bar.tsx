@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Bell, CheckCircle2, Receipt, ShoppingBag, UtensilsCrossed, X } from 'lucide-react'
+import { Bell, CheckCircle2, KeyRound, Receipt, ShoppingBag, UtensilsCrossed, X } from 'lucide-react'
 import { formatInr } from '@/lib/format'
 import type { PublicMenuCategory } from '@/lib/services/public'
 import type { OrderFlowMode } from '@/lib/branding'
@@ -23,6 +23,10 @@ export function DineInOrderBar({
   restaurantName,
   categories,
   initialTable,
+  tableCode,
+  pinRequired = true,
+  initialPinVerified = false,
+  autoOpenOrder = false,
   orderFlow,
   gstPercent,
   serviceChargePercent,
@@ -33,13 +37,22 @@ export function DineInOrderBar({
   restaurantName: string
   categories: PublicMenuCategory[]
   initialTable?: string
+  tableCode?: string
+  pinRequired?: boolean
+  initialPinVerified?: boolean
+  autoOpenOrder?: boolean
   orderFlow: OrderFlowMode
   gstPercent: number
   serviceChargePercent: number
   requireTableNumber: boolean
   requireGuestPhone: boolean
 }) {
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(Boolean(autoOpenOrder))
+  const [pinVerified, setPinVerified] = useState(!pinRequired || initialPinVerified)
+  const [pinInput, setPinInput] = useState('')
+  const [pinError, setPinError] = useState('')
+  const [pinChecking, setPinChecking] = useState(false)
+
   const [tableLabel, setTableLabel] = useState(initialTable ?? '')
   const [guestName, setGuestName] = useState('')
   const [guestPhone, setGuestPhone] = useState('')
@@ -60,7 +73,6 @@ export function DineInOrderBar({
   const sc = Math.round((subtotal * serviceChargePercent) / 100)
   const total = subtotal + tax + sc
 
-  // Lightweight live tracker polling while an active order exists
   useEffect(() => {
     if (!activeOrder || ['completed', 'cancelled', 'served'].includes(activeOrder.status)) return
     const timer = setInterval(async () => {
@@ -79,8 +91,41 @@ export function DineInOrderBar({
     return () => clearInterval(timer)
   }, [activeOrder, slug])
 
+  async function submitPin(e: React.FormEvent) {
+    e.preventDefault()
+    setPinError('')
+    const clean = pinInput.replace(/\D/g, '')
+    if (clean.length !== 4) {
+      setPinError('Enter the 4-digit PIN shared by your waiter, host, or manager.')
+      return
+    }
+    setPinChecking(true)
+    try {
+      const res = await fetch(`/api/public/${slug}/verify-table-pin`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ pin: clean, tableCode: tableCode ?? tableLabel }),
+      })
+      const data = (await res.json()) as { ok?: boolean; error?: string }
+      if (!res.ok || !data.ok) {
+        setPinError(data.error ?? 'Incorrect PIN. Please ask your waiter, host, or manager.')
+        return
+      }
+      setPinVerified(true)
+      setPinInput('')
+    } catch {
+      setPinError('Network error. Please try again.')
+    } finally {
+      setPinChecking(false)
+    }
+  }
+
   async function placeOrder() {
     setError('')
+    if (!pinVerified) {
+      setOpen(true)
+      return
+    }
     const lines = Object.entries(cart)
       .filter(([, l]) => l.qty > 0)
       .map(([menuItemId, l]) => ({ menuItemId, quantity: l.qty, isJain: l.jain }))
@@ -104,7 +149,13 @@ export function DineInOrderBar({
       const data = (await res.json()) as {
         ok?: boolean
         error?: string
+        requiresPin?: boolean
         order?: { orderNumber: string; status: string; totalInr: number; tableLabel: string }
+      }
+      if (data.requiresPin) {
+        setPinVerified(false)
+        setPinError(data.error ?? 'Please enter today’s dining PIN.')
+        return
       }
       if (!res.ok || !data.ok || !data.order) {
         setError(data.error ?? 'Could not place order.')
@@ -139,7 +190,7 @@ export function DineInOrderBar({
 
   return (
     <>
-      {/* Floating dine-in pill bar */}
+      {/* Single clean floating pill bar */}
       <div className="fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 rounded-full border border-line bg-white/95 p-1.5 shadow-[0_14px_38px_rgba(36,21,20,0.18)] backdrop-blur-md">
         {tableLabel ? (
           <span className="hidden rounded-full bg-paper px-3 py-1.5 font-mono text-[11.5px] font-semibold text-ink sm:inline">
@@ -164,17 +215,15 @@ export function DineInOrderBar({
           <Receipt className="size-3.5 text-muted" />
           <span className="hidden sm:inline">Bill</span>
         </button>
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="dg-btn dg-btn-primary dg-btn-sm"
-        >
-          <ShoppingBag className="size-3.5" />
-          {activeOrder && itemCount === 0
-            ? 'Track order'
-            : itemCount > 0
-              ? `Order (${itemCount}) · ${formatInr(total)}`
-              : 'Order dine-in'}
+        <button type="button" onClick={() => setOpen(true)} className="dg-btn dg-btn-primary dg-btn-sm">
+          {!pinVerified ? <KeyRound className="size-3.5" /> : <ShoppingBag className="size-3.5" />}
+          {!pinVerified
+            ? 'Enter PIN to order'
+            : activeOrder && itemCount === 0
+              ? 'Track order'
+              : itemCount > 0
+                ? `Order (${itemCount}) · ${formatInr(total)}`
+                : 'Order dine-in'}
         </button>
       </div>
 
@@ -184,15 +233,21 @@ export function DineInOrderBar({
         </div>
       ) : null}
 
-      {/* Order Drawer / Modal */}
       {open ? (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#1e100f]/45 sm:items-center sm:p-4">
           <div className="dg-card flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-t-[22px] sm:rounded-[22px]">
             <div className="flex items-center justify-between border-b border-line px-5 py-4">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">{restaurantName}</p>
+                <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">
+                  {restaurantName}
+                  {tableLabel ? ` · Table ${tableLabel}` : ''}
+                </p>
                 <h2 className="font-display text-[24px] leading-tight">
-                  {activeOrder && itemCount === 0 ? `Order ${activeOrder.orderNumber}` : 'Dine-in order'}
+                  {!pinVerified
+                    ? 'Verify your table'
+                    : activeOrder && itemCount === 0
+                      ? `Order ${activeOrder.orderNumber}`
+                      : 'Dine-in order'}
                 </h2>
               </div>
               <button type="button" onClick={() => setOpen(false)} className="text-muted hover:text-ink">
@@ -200,181 +255,192 @@ export function DineInOrderBar({
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-5 grid gap-4">
-              {/* Live order tracker */}
-              {activeOrder ? (
-                <div className="rounded-2xl border border-[#cde0cc] bg-[#f3f8f2] p-4">
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#224d28]">
-                      <CheckCircle2 className="size-4" />
-                      {STATUS_COPY[activeOrder.status]?.label ?? activeOrder.status}
-                    </span>
-                    <span className="font-mono text-[12px] text-muted">Table {activeOrder.tableLabel}</span>
-                  </div>
-                  <div className="mt-3 flex gap-1">
-                    {[1, 2, 3, 4].map((step) => (
-                      <span
-                        key={step}
-                        className={cn(
-                          'h-1.5 flex-1 rounded-full',
-                          (STATUS_COPY[activeOrder.status]?.step ?? 0) >= step ? 'bg-[#224d28]' : 'bg-white',
-                        )}
-                      />
-                    ))}
-                  </div>
-                  <p className="mt-2.5 text-[12px] text-muted">
-                    Ref <span className="font-mono font-semibold text-ink">{activeOrder.orderNumber}</span> · Total{' '}
-                    <span className="font-mono font-semibold text-ink">{formatInr(activeOrder.totalInr)}</span>
+            {!pinVerified ? (
+              <form onSubmit={submitPin} className="grid gap-4 p-6">
+                <div className="rounded-2xl border border-line bg-paper p-4">
+                  <p className="flex items-center gap-2 text-[13.5px] font-semibold text-ink">
+                    <KeyRound className="size-4 text-red" />
+                    Ask your waiter, host, or manager for the dining PIN
+                  </p>
+                  <p className="mt-1.5 text-[13px] leading-relaxed text-muted">
+                    To protect tables from accidental or outside orders, please enter today&apos;s
+                    4-digit PIN displayed with our staff before placing your dine-in order. You can
+                    still browse the full menu anytime.
                   </p>
                 </div>
-              ) : null}
 
-              {/* Table + Guest info */}
-              <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block">
-                  <span className="mb-1 block text-[12px] font-semibold">Table number {requireTableNumber ? '*' : ''}</span>
+                  <span className="mb-1.5 block text-[13px] font-semibold">4-digit dining PIN</span>
                   <input
-                    className="dg-input font-mono"
-                    value={tableLabel}
-                    onChange={(e) => setTableLabel(e.target.value)}
-                    placeholder="e.g. T4"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={4}
+                    value={pinInput}
+                    onChange={(e) => setPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                    placeholder="••••"
+                    className="dg-input text-center font-mono text-[28px] tracking-[0.45em]"
+                    autoFocus
                   />
                 </label>
-                <label className="block">
-                  <span className="mb-1 block text-[12px] font-semibold">Your name (optional)</span>
-                  <input
-                    className="dg-input"
-                    value={guestName}
-                    onChange={(e) => setGuestName(e.target.value)}
-                    placeholder="Name"
-                  />
-                </label>
-                {requireGuestPhone ? (
-                  <label className="block sm:col-span-2">
-                    <span className="mb-1 block text-[12px] font-semibold">Mobile (+91) *</span>
-                    <input
-                      className="dg-input"
-                      inputMode="tel"
-                      value={guestPhone}
-                      onChange={(e) => setGuestPhone(e.target.value)}
-                      placeholder="98450 12345"
-                    />
-                  </label>
+
+                {pinError ? (
+                  <p role="alert" className="rounded-xl border border-pink-line bg-pink px-3.5 py-2.5 text-[13px] font-medium text-ink">
+                    {pinError}
+                  </p>
                 ) : null}
-              </div>
 
-              {/* Menu selector */}
-              <div className="grid gap-2">
-                <p className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-muted">
-                  <UtensilsCrossed className="size-3.5" />
-                  Select dishes
-                </p>
-                {allItems.map((item) => {
-                  const line = cart[item.id] ?? { qty: 0, jain: false }
-                  return (
-                    <div key={item.id} className="rounded-xl border border-line bg-paper/40 p-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="truncate text-[13.5px] font-semibold">{item.name}</p>
-                          <p className="font-mono text-[12px] text-muted">{formatInr(item.priceInr)}</p>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setCart((c) => ({
-                                ...c,
-                                [item.id]: { ...line, qty: Math.max(0, line.qty - 1) },
-                              }))
-                            }
-                            className="size-7 rounded-full border border-line bg-white font-bold"
-                          >
-                            −
-                          </button>
-                          <span className="w-4 text-center font-mono text-[13px]">{line.qty}</span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setCart((c) => ({
-                                ...c,
-                                [item.id]: { ...line, qty: line.qty + 1 },
-                              }))
-                            }
-                            className="size-7 rounded-full border border-line bg-white font-bold"
-                          >
-                            +
-                          </button>
-                        </div>
+                <button
+                  type="submit"
+                  disabled={pinChecking || pinInput.length !== 4}
+                  className="dg-btn dg-btn-primary w-full"
+                >
+                  {pinChecking ? 'Verifying…' : 'Verify & unlock ordering'}
+                </button>
+              </form>
+            ) : (
+              <>
+                <div className="grid flex-1 gap-4 overflow-y-auto p-5">
+                  {activeOrder ? (
+                    <div className="rounded-2xl border border-[#cde0cc] bg-[#f3f8f2] p-4">
+                      <div className="flex items-center justify-between">
+                        <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#224d28]">
+                          <CheckCircle2 className="size-4" />
+                          {STATUS_COPY[activeOrder.status]?.label ?? activeOrder.status}
+                        </span>
+                        <span className="font-mono text-[12px] text-muted">Table {activeOrder.tableLabel}</span>
                       </div>
-                      {line.qty > 0 && item.isJain ? (
-                        <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 text-[12px] text-muted">
-                          <input
-                            type="checkbox"
-                            checked={line.jain}
-                            onChange={(e) =>
-                              setCart((c) => ({ ...c, [item.id]: { ...line, jain: e.target.checked } }))
-                            }
-                            className="size-3.5 accent-[#224d28]"
+                      <div className="mt-3 flex gap-1">
+                        {[1, 2, 3, 4].map((step) => (
+                          <span
+                            key={step}
+                            className={cn(
+                              'h-1.5 flex-1 rounded-full',
+                              (STATUS_COPY[activeOrder.status]?.step ?? 0) >= step ? 'bg-[#224d28]' : 'bg-white',
+                            )}
                           />
-                          Prepare as Jain (no onion/garlic)
-                        </label>
-                      ) : null}
-                    </div>
-                  )
-                })}
-              </div>
-
-              <label className="block">
-                <span className="mb-1 block text-[12px] font-semibold">Cooking notes (optional)</span>
-                <input
-                  className="dg-input"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Less spicy, allergies, serve together…"
-                />
-              </label>
-
-              {error ? <p className="text-[13px] font-medium text-red">{error}</p> : null}
-            </div>
-
-            <div className="border-t border-line bg-paper/60 px-5 py-4">
-              {itemCount > 0 ? (
-                <div className="mb-3 space-y-1 text-[12.5px]">
-                  <div className="flex justify-between text-muted">
-                    <span>Subtotal</span>
-                    <span className="font-mono">{formatInr(subtotal)}</span>
-                  </div>
-                  {tax > 0 ? (
-                    <div className="flex justify-between text-muted">
-                      <span>GST ({gstPercent}%)</span>
-                      <span className="font-mono">{formatInr(tax)}</span>
+                        ))}
+                      </div>
+                      <p className="mt-2.5 text-[12px] text-muted">
+                        Ref <span className="font-mono font-semibold text-ink">{activeOrder.orderNumber}</span> · Total{' '}
+                        <span className="font-mono font-semibold text-ink">{formatInr(activeOrder.totalInr)}</span>
+                      </p>
                     </div>
                   ) : null}
-                  {sc > 0 ? (
-                    <div className="flex justify-between text-muted">
-                      <span>Service charge ({serviceChargePercent}%)</span>
-                      <span className="font-mono">{formatInr(sc)}</span>
-                    </div>
-                  ) : null}
-                  <div className="flex justify-between pt-1 text-[14.5px] font-bold">
-                    <span>Total</span>
-                    <span className="font-mono">{formatInr(total)}</span>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <label className="block">
+                      <span className="mb-1 block text-[12px] font-semibold">Table {requireTableNumber ? '*' : ''}</span>
+                      <input
+                        className="dg-input font-mono"
+                        value={tableLabel}
+                        onChange={(e) => setTableLabel(e.target.value)}
+                        readOnly={Boolean(tableCode)}
+                        placeholder="e.g. T4"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1 block text-[12px] font-semibold">Your name (optional)</span>
+                      <input className="dg-input" value={guestName} onChange={(e) => setGuestName(e.target.value)} placeholder="Name" />
+                    </label>
+                    {requireGuestPhone ? (
+                      <label className="block sm:col-span-2">
+                        <span className="mb-1 block text-[12px] font-semibold">Mobile (+91) *</span>
+                        <input className="dg-input" inputMode="tel" value={guestPhone} onChange={(e) => setGuestPhone(e.target.value)} placeholder="98450 12345" />
+                      </label>
+                    ) : null}
                   </div>
+
+                  <div className="grid gap-2">
+                    <p className="flex items-center gap-1.5 text-[12px] font-semibold uppercase tracking-[0.06em] text-muted">
+                      <UtensilsCrossed className="size-3.5" />
+                      Select dishes
+                    </p>
+                    {allItems.map((item) => {
+                      const line = cart[item.id] ?? { qty: 0, jain: false }
+                      return (
+                        <div key={item.id} className="rounded-xl border border-line bg-paper/40 p-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="truncate text-[13.5px] font-semibold">{item.name}</p>
+                              <p className="font-mono text-[12px] text-muted">{formatInr(item.priceInr)}</p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setCart((c) => ({ ...c, [item.id]: { ...line, qty: Math.max(0, line.qty - 1) } }))}
+                                className="size-7 rounded-full border border-line bg-white font-bold"
+                              >
+                                −
+                              </button>
+                              <span className="w-4 text-center font-mono text-[13px]">{line.qty}</span>
+                              <button
+                                type="button"
+                                onClick={() => setCart((c) => ({ ...c, [item.id]: { ...line, qty: line.qty + 1 } }))}
+                                className="size-7 rounded-full border border-line bg-white font-bold"
+                              >
+                                +
+                              </button>
+                            </div>
+                          </div>
+                          {line.qty > 0 && item.isJain ? (
+                            <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 text-[12px] text-muted">
+                              <input
+                                type="checkbox"
+                                checked={line.jain}
+                                onChange={(e) => setCart((c) => ({ ...c, [item.id]: { ...line, jain: e.target.checked } }))}
+                                className="size-3.5 accent-[#224d28]"
+                              />
+                              Prepare as Jain (no onion/garlic)
+                            </label>
+                          ) : null}
+                        </div>
+                      )
+                    })}
+                  </div>
+
+                  <label className="block">
+                    <span className="mb-1 block text-[12px] font-semibold">Cooking notes (optional)</span>
+                    <input className="dg-input" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Less spicy, allergies, serve together…" />
+                  </label>
+
+                  {error ? <p className="text-[13px] font-medium text-red">{error}</p> : null}
                 </div>
-              ) : null}
-              <button
-                type="button"
-                disabled={submitting || itemCount === 0}
-                onClick={placeOrder}
-                className="dg-btn dg-btn-primary w-full"
-              >
-                {submitting
-                  ? 'Placing order…'
-                  : orderFlow === 'waiter_verified'
-                    ? 'Place order (waiter will confirm)'
-                    : 'Send order to kitchen'}
-              </button>
-            </div>
+
+                <div className="border-t border-line bg-paper/60 px-5 py-4">
+                  {itemCount > 0 ? (
+                    <div className="mb-3 space-y-1 text-[12.5px]">
+                      <div className="flex justify-between text-muted">
+                        <span>Subtotal</span>
+                        <span className="font-mono">{formatInr(subtotal)}</span>
+                      </div>
+                      {tax > 0 ? (
+                        <div className="flex justify-between text-muted">
+                          <span>GST ({gstPercent}%)</span>
+                          <span className="font-mono">{formatInr(tax)}</span>
+                        </div>
+                      ) : null}
+                      {sc > 0 ? (
+                        <div className="flex justify-between text-muted">
+                          <span>Service charge ({serviceChargePercent}%)</span>
+                          <span className="font-mono">{formatInr(sc)}</span>
+                        </div>
+                      ) : null}
+                      <div className="flex justify-between pt-1 text-[14.5px] font-bold">
+                        <span>Total</span>
+                        <span className="font-mono">{formatInr(total)}</span>
+                      </div>
+                    </div>
+                  ) : null}
+                  <button type="button" disabled={submitting || itemCount === 0} onClick={placeOrder} className="dg-btn dg-btn-primary w-full">
+                    {submitting
+                      ? 'Placing order…'
+                      : orderFlow === 'waiter_verified'
+                        ? 'Place order (waiter will confirm)'
+                        : 'Send order to kitchen'}
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       ) : null}

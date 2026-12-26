@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ChefHat, Maximize2, PackageX, Volume2, VolumeX, X } from 'lucide-react'
+import { Bell, ChefHat, Maximize2, PackageX, Volume2, VolumeX, X } from 'lucide-react'
 import type { KitchenStation } from '@/lib/db/schema'
 import type { OrderWithItems } from '@/lib/services/orders'
 import { cn } from '@/lib/utils'
@@ -21,17 +21,33 @@ function elapsedMinutes(iso: string): number {
   return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000))
 }
 
-function playTicketDing() {
+let kitchenAudioCtx: AudioContext | null = null
+function getKitchenAudioCtx(): AudioContext | null {
   try {
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
-    if (!AudioCtx) return
-    const ctx = new AudioCtx()
+    if (!AudioCtx) return null
+    if (!kitchenAudioCtx || kitchenAudioCtx.state === 'closed') {
+      kitchenAudioCtx = new AudioCtx()
+    }
+    if (kitchenAudioCtx.state === 'suspended') {
+      kitchenAudioCtx.resume().catch(() => {})
+    }
+    return kitchenAudioCtx
+  } catch {
+    return null
+  }
+}
+
+function playTicketDing() {
+  try {
+    const ctx = getKitchenAudioCtx()
+    if (!ctx) return
     const osc = ctx.createOscillator()
     const gain = ctx.createGain()
     osc.type = 'triangle'
     osc.frequency.setValueAtTime(523.25, ctx.currentTime)
     osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.12)
-    gain.gain.setValueAtTime(0.09, ctx.currentTime)
+    gain.gain.setValueAtTime(0.12, ctx.currentTime)
     gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.4)
     osc.connect(gain)
     gain.connect(ctx.destination)
@@ -70,6 +86,17 @@ export function KitchenPortal({
     setOrders(data.orders)
     if (chime && sound) playTicketDing()
   }, [sound])
+
+  // Continuous repeating kitchen ticket bell — rings every 4s while ANY approved ticket sits in Queued!
+  useEffect(() => {
+    const hasQueued = orders.some((o) => o.status === 'sent_to_kitchen')
+    if (!hasQueued || !sound) return
+    playTicketDing()
+    const bellLoop = setInterval(() => {
+      playTicketDing()
+    }, 4000)
+    return () => clearInterval(bellLoop)
+  }, [orders, sound])
 
   useEffect(() => {
     const poll = setInterval(async () => {
@@ -217,6 +244,28 @@ export function KitchenPortal({
 
   return (
     <div className="grid gap-5">
+      {queued.length > 0 ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e0b8bc] bg-[#fbf0f1] px-4 py-3 text-[13px] text-[#7a1620]"
+        >
+          <span className="flex items-center gap-2 font-semibold">
+            <Bell className="size-4 animate-bounce text-red" />
+            Kitchen bell ringing — {queued.length} new ticket{queued.length > 1 ? 's' : ''} waiting to start
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              if (!sound) setSound(true)
+              playTicketDing()
+            }}
+            className="rounded-full border border-[#d8a5aa] bg-white px-3 py-1 text-[11.5px] font-semibold text-red hover:bg-[#fff7f8]"
+          >
+            {sound ? 'Ring again' : 'Unmute bell'}
+          </button>
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1.5">
           {STATIONS.map((s) => (
@@ -238,7 +287,16 @@ export function KitchenPortal({
             <PackageX className="size-4" />
             86 Stock
           </button>
-          <button type="button" onClick={() => setSound((v) => !v)} className="dg-btn dg-btn-outline dg-btn-sm">
+          <button
+            type="button"
+            onClick={() => {
+              const next = !sound
+              setSound(next)
+              if (next) playTicketDing()
+            }}
+            className="dg-btn dg-btn-outline dg-btn-sm"
+            title="Toggle kitchen bell"
+          >
             {sound ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
           </button>
           <button

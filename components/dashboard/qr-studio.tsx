@@ -301,8 +301,9 @@ export function QrStudio({ links, appUrl }: { links: StudioLink[]; appUrl: strin
             <div>
               <h2 className="font-display text-[24px] leading-tight">Bulk table QR kit</h2>
               <p className="mt-1 text-[13px] text-muted">
-                Generated on the fly in memory — zero storage used. Each QR opens your menu with the
-                table number pre-filled for dine-in ordering.
+                Generated on the fly in memory — zero storage used. Each QR uses a unique table URL
+                (<code className="rounded bg-paper px-1 text-[11.5px]">/r/&lt;slug&gt;/dine-&lt;code&gt;</code>)
+                protected by the rotating Table PIN.
               </p>
             </div>
 

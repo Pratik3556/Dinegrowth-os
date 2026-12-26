@@ -1,11 +1,17 @@
-import { asc, eq } from 'drizzle-orm'
+import { headers } from 'next/headers'
+import { and, asc, eq, inArray } from 'drizzle-orm'
 import { PageHeader } from '@/components/ui/brand'
+import { TablePinBadge } from '@/components/dashboard/table-pin-badge'
+import { PortalAccessButton } from '@/components/dashboard/portal-access-drawer'
 import { WaiterPortal } from '@/components/dashboard/waiter-portal'
 import { db } from '@/lib/db'
-import { menuCategories, menuItems } from '@/lib/db/schema'
+import { menuCategories, menuItems, restaurantMembers, users } from '@/lib/db/schema'
 import { requireContext } from '@/lib/auth/context'
+import { can } from '@/lib/permissions'
 import { listLivePortalData } from '@/lib/services/orders'
+import { getCurrentTablePin } from '@/lib/table-pin'
 import { resolveOrderConfig } from '@/lib/branding'
+import { resolveAppUrl } from '@/lib/urls'
 
 export const metadata = { title: 'Waiter Portal' }
 export const dynamic = 'force-dynamic'
@@ -13,8 +19,11 @@ export const dynamic = 'force-dynamic'
 export default async function WaiterPage() {
   const context = await requireContext('orders:read')
   const config = resolveOrderConfig(context.restaurant.orderConfig)
+  const tablePin = getCurrentTablePin(context.restaurant.id)
+  const appUrl = resolveAppUrl(await headers())
+  const canConfigure = can(context.role, 'team:manage') || can(context.role, 'settings:write')
 
-  const [portalData, menuRows] = await Promise.all([
+  const [portalData, menuRows, staffRows] = await Promise.all([
     listLivePortalData(context.restaurant.id),
     db
       .select({
@@ -29,6 +38,21 @@ export default async function WaiterPage() {
       .innerJoin(menuCategories, eq(menuCategories.id, menuItems.categoryId))
       .where(eq(menuItems.restaurantId, context.restaurant.id))
       .orderBy(asc(menuCategories.sortOrder), asc(menuItems.sortOrder)),
+    db
+      .select({
+        id: restaurantMembers.id,
+        name: users.name,
+        email: users.email,
+        role: restaurantMembers.role,
+      })
+      .from(restaurantMembers)
+      .innerJoin(users, eq(users.id, restaurantMembers.userId))
+      .where(
+        and(
+          eq(restaurantMembers.restaurantId, context.restaurant.id),
+          inArray(restaurantMembers.role, ['owner', 'manager', 'waiter']),
+        ),
+      ),
   ])
 
   return (
@@ -36,7 +60,20 @@ export default async function WaiterPage() {
       <PageHeader
         eyebrow="Waiter Portal"
         title="Verify orders & run the floor"
-        description="Approve incoming QR orders before they fire to the kitchen, resolve table pings, punch walk-in orders, and serve ready tickets."
+        description="The bell rings continuously for new QR orders and table pings until you approve, cancel, or resolve them."
+        actions={
+          <>
+            <TablePinBadge pin={tablePin.pin} minutesRemaining={tablePin.minutesRemaining} />
+            {canConfigure ? (
+              <PortalAccessButton
+                portalName="Waiter Portal"
+                portalUrl={`${appUrl}/dashboard/waiter`}
+                roleLabel="Waiter"
+                members={staffRows}
+              />
+            ) : null}
+          </>
+        }
       />
       <WaiterPortal
         initialVersion={portalData.version}

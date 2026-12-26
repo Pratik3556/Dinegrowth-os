@@ -3,6 +3,8 @@ import { headers } from 'next/headers'
 import { and, asc, desc, eq } from 'drizzle-orm'
 import { MessageCircle, Phone } from 'lucide-react'
 import { PageHeader } from '@/components/ui/brand'
+import { TablePinBadge } from '@/components/dashboard/table-pin-badge'
+import { getCurrentTablePin } from '@/lib/table-pin'
 import { ActionButton } from '@/components/dashboard/action-button'
 import { CopyButton } from '@/components/dashboard/copy-button'
 import { BookingRulesForm } from '@/components/dashboard/booking-rules-form'
@@ -110,6 +112,7 @@ export default async function BookingsPage({
   const prevDate = addDaysToDateString(date, -1)
   const nextDate = addDaysToDateString(date, 1)
   const bookingLink = `${publicSiteUrl(appUrl, restaurant.slug)}?book=1`
+  const tablePin = getCurrentTablePin(restaurant.id)
   const waDigits = restaurant.whatsappNumber.replace(/\D/g, '')
 
   return (
@@ -119,9 +122,12 @@ export default async function BookingsPage({
         title={date === today ? 'Tonight’s book' : `Service on ${formatDateLabel(date)}`}
         description="One tap per table. Seat guests, close visits and log no-shows as the evening unfolds — the guest book updates with every completed visit."
         actions={
-          <Link href={`/dashboard/bookings?tab=enquiries`} className="dg-btn dg-btn-outline dg-btn-sm">
-            Enquiries {newEnquiries > 0 ? `· ${newEnquiries} new` : ''}
-          </Link>
+          <>
+            <TablePinBadge pin={tablePin.pin} minutesRemaining={tablePin.minutesRemaining} />
+            <Link href={`/dashboard/bookings?tab=enquiries`} className="dg-btn dg-btn-outline dg-btn-sm">
+              Enquiries {newEnquiries > 0 ? `· ${newEnquiries} new` : ''}
+            </Link>
+          </>
         }
       />
 

@@ -18,17 +18,33 @@ type ServiceReq = {
 type TableRow = { id: string; label: string; zone: string; seats: number }
 type QuickMenuItem = { id: string; name: string; priceInr: number; diet: string; isAvailable: boolean; categoryName: string }
 
-function playChime() {
+let waiterAudioCtx: AudioContext | null = null
+function getWaiterAudioCtx(): AudioContext | null {
   try {
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
-    if (!AudioCtx) return
-    const ctx = new AudioCtx()
+    if (!AudioCtx) return null
+    if (!waiterAudioCtx || waiterAudioCtx.state === 'closed') {
+      waiterAudioCtx = new AudioCtx()
+    }
+    if (waiterAudioCtx.state === 'suspended') {
+      waiterAudioCtx.resume().catch(() => {})
+    }
+    return waiterAudioCtx
+  } catch {
+    return null
+  }
+}
+
+function playChime() {
+  try {
+    const ctx = getWaiterAudioCtx()
+    if (!ctx) return
     const osc = ctx.createOscillator()
     const gain = ctx.createGain()
     osc.type = 'sine'
     osc.frequency.setValueAtTime(660, ctx.currentTime)
     osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.14)
-    gain.gain.setValueAtTime(0.08, ctx.currentTime)
+    gain.gain.setValueAtTime(0.11, ctx.currentTime)
     gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35)
     osc.connect(gain)
     gain.connect(ctx.destination)
@@ -96,6 +112,18 @@ export function WaiterPortal({
     setTables(data.tables)
     if (chime && sound) playChime()
   }, [sound])
+
+  // Continuous repeating bell — rings every 4s while ANY order awaits verification OR table ping is unresolved!
+  useEffect(() => {
+    const hasUrgent =
+      orders.some((o) => o.status === 'pending_verification') || requests.length > 0
+    if (!hasUrgent || !sound) return
+    playChime()
+    const bellLoop = setInterval(() => {
+      playChime()
+    }, 4000)
+    return () => clearInterval(bellLoop)
+  }, [orders, requests, sound])
 
   // Lightweight conditional polling (pauses automatically when tab is hidden)
   useEffect(() => {
@@ -184,9 +212,34 @@ export function WaiterPortal({
   const readyToServe = orders.filter((o) => o.status === 'ready')
   const activeInKitchen = orders.filter((o) => o.status === 'sent_to_kitchen' || o.status === 'preparing')
   const served = orders.filter((o) => o.status === 'served')
+  const hasUrgentAlert = pendingVerification.length > 0 || requests.length > 0
 
   return (
     <div className="grid gap-6">
+      {hasUrgentAlert ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e0b8bc] bg-[#fbf0f1] px-4 py-3 text-[13px] text-[#7a1620]"
+        >
+          <span className="flex items-center gap-2 font-semibold">
+            <Bell className="size-4 animate-bounce text-red" />
+            Bell ringing — {pendingVerification.length > 0 ? `${pendingVerification.length} order${pendingVerification.length > 1 ? 's' : ''} awaiting verification` : ''}
+            {pendingVerification.length > 0 && requests.length > 0 ? ' · ' : ''}
+            {requests.length > 0 ? `${requests.length} table ping${requests.length > 1 ? 's' : ''}` : ''}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              if (!sound) setSound(true)
+              playChime()
+            }}
+            className="rounded-full border border-[#d8a5aa] bg-white px-3 py-1 text-[11.5px] font-semibold text-red hover:bg-[#fff7f8]"
+          >
+            {sound ? 'Ring again' : 'Unmute bell'}
+          </button>
+        </div>
+      ) : null}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
           <span className="dg-chip bg-white">
@@ -206,12 +259,16 @@ export function WaiterPortal({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setSound((s) => !s)}
+            onClick={() => {
+              const next = !sound
+              setSound(next)
+              if (next) playChime()
+            }}
             className="dg-btn dg-btn-outline dg-btn-sm"
             title="Toggle sound alert chime"
           >
             {sound ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
-            {sound ? 'Chime on' : 'Muted'}
+            {sound ? 'Bell on' : 'Muted'}
           </button>
           <button
             type="button"

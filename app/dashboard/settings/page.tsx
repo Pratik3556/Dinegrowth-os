@@ -96,7 +96,7 @@ export default async function SettingsPage() {
         </div>
       </section>
 
-      <section className="dg-card p-5 sm:p-6">
+      <section id="team" className="dg-card scroll-mt-6 p-5 sm:p-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-[24px]">Team &amp; roles</h2>

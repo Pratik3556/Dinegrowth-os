@@ -64,6 +64,7 @@ export type PublicRestaurantView = {
   whatsappNumber: string
   googleReviewUrl: string | null
   googleMapsUrl: string | null
+  logoUrl: string | null
   coverImageUrl: string | null
   operatingHours: string | null
   isAcceptingBookings: boolean
@@ -83,6 +84,7 @@ export function toRestaurantView(r: Restaurant): PublicRestaurantView {
     whatsappNumber: r.whatsappNumber,
     googleReviewUrl: r.googleReviewUrl,
     googleMapsUrl: r.googleMapsUrl,
+    logoUrl: r.logoUrl,
     coverImageUrl: r.coverImageUrl,
     operatingHours: r.operatingHours,
     isAcceptingBookings: r.isAcceptingBookings,

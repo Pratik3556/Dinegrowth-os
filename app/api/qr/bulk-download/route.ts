@@ -26,7 +26,7 @@ export async function GET(request: Request) {
   const zipBytes = await buildBulkQrZip({
     restaurant,
     appUrl,
-    labels: payload.labels,
+    tables: payload.tables,
     zone: payload.zone,
     template: payload.template,
     includePosters: payload.includePosters,
@@ -36,7 +36,7 @@ export async function GET(request: Request) {
     status: 200,
     headers: {
       'Content-Type': 'application/zip',
-      'Content-Disposition': `attachment; filename="${restaurant.slug}-qr-pack-${payload.labels.length}.zip"`,
+      'Content-Disposition': `attachment; filename="${restaurant.slug}-qr-pack-${payload.tables.length}.zip"`,
       'Cache-Control': 'no-store',
     },
   })

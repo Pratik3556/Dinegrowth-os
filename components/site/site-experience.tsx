@@ -96,9 +96,18 @@ export function SiteExperience({
       <header className="sticky top-0 z-20 border-b border-line/80 bg-paper/92 backdrop-blur-md">
         <div className="flex h-16 w-full items-center justify-between gap-3 px-5 sm:px-8 lg:px-12 xl:px-16">
           <a href="#top" className="flex min-w-0 items-center gap-2.5">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-[9px] bg-red text-[14px] font-bold text-white">
-              {restaurant.name.slice(0, 1)}
-            </span>
+            {restaurant.logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={restaurant.logoUrl}
+                alt={`${restaurant.name} logo`}
+                className="size-9 shrink-0 rounded-[9px] border border-line object-cover bg-white"
+              />
+            ) : (
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-[9px] bg-red text-[14px] font-bold text-white">
+                {restaurant.name.slice(0, 1)}
+              </span>
+            )}
             <span className="min-w-0">
               <span className="block truncate text-[15px] font-bold leading-tight tracking-[-0.02em]">
                 {restaurant.name}

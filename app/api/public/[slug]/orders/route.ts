@@ -1,8 +1,10 @@
 import { and, eq } from 'drizzle-orm'
+import { cookies } from 'next/headers'
 import { db } from '@/lib/db'
 import { orderItems, orders } from '@/lib/db/schema'
 import { getPublicRestaurant } from '@/lib/services/public'
 import { createOrder } from '@/lib/services/orders'
+import { tablePinCookieName, verifyTablePinProof } from '@/lib/table-pin'
 
 export const dynamic = 'force-dynamic'
 
@@ -54,6 +56,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     body = (await request.json()) as typeof body
   } catch {
     return Response.json({ error: 'Invalid request body.' }, { status: 400 })
+  }
+
+  // Require server-verified 4-digit table PIN proof before allowing guest QR orders
+  const jar = await cookies()
+  const pinProof = verifyTablePinProof(jar.get(tablePinCookieName(restaurant.id))?.value, restaurant.id)
+  if (!pinProof.valid) {
+    return Response.json(
+      {
+        error:
+          'Please verify with today’s 4-digit dining PIN first. Ask your waiter, host, or manager at the table.',
+        requiresPin: true,
+      },
+      { status: 403 },
+    )
   }
 
   const result = await createOrder({

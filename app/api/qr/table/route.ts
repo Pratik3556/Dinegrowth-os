@@ -1,9 +1,13 @@
+import { and, eq } from 'drizzle-orm'
 import { headers } from 'next/headers'
+import { db } from '@/lib/db'
+import { restaurantTables } from '@/lib/db/schema'
 import { getContext } from '@/lib/auth/context'
 import { can } from '@/lib/permissions'
 import { buildPosterSvg, generateQrSvg, POSTER_TEMPLATES, type PosterTemplate } from '@/lib/qr'
 import { getThemePreset, resolveBranding } from '@/lib/branding'
 import { formatPhoneDisplay } from '@/lib/phone'
+import { randomToken } from '@/lib/security'
 import { resolveAppUrl } from '@/lib/urls'
 
 export const dynamic = 'force-dynamic'
@@ -22,12 +26,31 @@ export async function GET(request: Request) {
     : 'table_tent'
   const download = url.searchParams.get('download') === '1'
 
-  const appUrl = resolveAppUrl(await headers())
   const restaurant = context.restaurant
+
+  // Ensure table has a persisted unique qrCode for /r/[slug]/dine-[code]
+  await db
+    .insert(restaurantTables)
+    .values({
+      restaurantId: restaurant.id,
+      label,
+      zone: 'Main Dining',
+      seats: 4,
+      qrCode: randomToken(6).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8) || 'tbl1a2b',
+    })
+    .onConflictDoNothing()
+
+  const [tableRow] = await db
+    .select({ qrCode: restaurantTables.qrCode })
+    .from(restaurantTables)
+    .where(and(eq(restaurantTables.restaurantId, restaurant.id), eq(restaurantTables.label, label)))
+    .limit(1)
+
+  const appUrl = resolveAppUrl(await headers())
   const branding = resolveBranding(restaurant.branding)
   const theme = getThemePreset(branding.themeId)
   const menuUrl = `${appUrl}/r/${restaurant.slug}`
-  const target = `${menuUrl}?table=${encodeURIComponent(label)}`
+  const target = `${menuUrl}/dine-${tableRow!.qrCode}`
   const safeName = label.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'table'
 
   if (kind === 'qr') {

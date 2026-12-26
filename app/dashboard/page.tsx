@@ -8,7 +8,9 @@ import {
   Users,
 } from 'lucide-react'
 import { PageHeader } from '@/components/ui/brand'
+import { TablePinBadge } from '@/components/dashboard/table-pin-badge'
 import { BookingStatusPill } from '@/components/dashboard/booking-status'
+import { getCurrentTablePin } from '@/lib/table-pin'
 import { requireContext } from '@/lib/auth/context'
 import { getDashboardMetrics } from '@/lib/services/dashboard'
 import {
@@ -39,6 +41,7 @@ export default async function DashboardHome({
   const [{ denied }, context] = await Promise.all([searchParams, requireContext('dashboard:read')])
   const { restaurant, user, role } = context
   const metrics = await getDashboardMetrics(restaurant.id)
+  const tablePin = getCurrentTablePin(restaurant.id)
 
   const firstName = user.name?.split(' ')[0] ?? 'there'
   const maxGuestDay = Math.max(1, ...metrics.newGuestsByDay.map((d) => d.value))
@@ -80,6 +83,7 @@ export default async function DashboardHome({
         }
         actions={
           <>
+            <TablePinBadge pin={tablePin.pin} minutesRemaining={tablePin.minutesRemaining} />
             <Link href="/dashboard/bookings" className="dg-btn dg-btn-primary dg-btn-sm">
               Open host stand
             </Link>
