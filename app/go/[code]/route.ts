@@ -41,7 +41,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
     console.log('[v0] click tracking failed:', (error as Error).message)
   }
 
-  const destination = link.destinationPath.startsWith('/') ? link.destinationPath : `/r/${link.slug}`
+  const defaultDest =
+    link.channel === 'table_tent' ? `/r/${link.slug}/dine` : `/r/${link.slug}`
+  const destination =
+    link.channel === 'table_tent'
+      ? `/r/${link.slug}/dine`
+      : link.destinationPath.startsWith('/')
+        ? link.destinationPath
+        : defaultDest
   const target = new URL(destination, appUrl)
   target.searchParams.set('lref', code)
   if (!target.searchParams.has('src')) target.searchParams.set('src', link.channel)

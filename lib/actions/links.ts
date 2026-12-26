@@ -25,7 +25,12 @@ export async function createTrackingLink(input: unknown): Promise<CreateLinkResu
   }
 
   const { label, channel } = parsed.data
-  const destinationPath = `/r/${context.restaurant.slug}?src=${channel}`
+  const destinationPath =
+    channel === 'table_tent'
+      ? `/r/${context.restaurant.slug}/dine`
+      : channel === 'review_stand'
+        ? `/r/${context.restaurant.slug}/review`
+        : `/r/${context.restaurant.slug}?src=${channel}`
 
   for (let attempt = 0; attempt < 6; attempt++) {
     const code = shortTrackingCode()

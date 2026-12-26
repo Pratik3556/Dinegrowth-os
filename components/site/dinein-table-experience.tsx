@@ -59,9 +59,11 @@ const DIET_COLOR: Record<string, string> = {
 export function DineInTableExperience({
   restaurant,
   categories,
-  tableLabel,
+  tableLabel: initialTableLabel,
   tableZone,
   tableCode,
+  tableSelectable = false,
+  availableTables = [],
   initialPinVerified = false,
   orderFlow,
   gstPercent,
@@ -75,6 +77,8 @@ export function DineInTableExperience({
   tableLabel: string
   tableZone: string
   tableCode: string
+  tableSelectable?: boolean
+  availableTables?: Array<{ label: string; zone: string }>
   initialPinVerified?: boolean
   orderFlow: OrderFlowMode
   gstPercent: number
@@ -83,7 +87,11 @@ export function DineInTableExperience({
   isDemo?: boolean
   demoPin?: string
 }) {
-  const storageKey = `dg_dine_${restaurant.slug}_${tableCode}`
+  const [selectedTable, setSelectedTable] = useState(
+    initialTableLabel || (tableSelectable && availableTables.length === 1 ? availableTables[0]!.label : ''),
+  )
+  const tableLabel = selectedTable.trim()
+  const storageKey = `dg_dine_${restaurant.slug}_${tableSelectable ? 'general' : tableCode}`
 
   const [pinVerified, setPinVerified] = useState(initialPinVerified)
   const [heroExpanded, setHeroExpanded] = useState(!initialPinVerified)
@@ -128,6 +136,7 @@ export function DineInTableExperience({
                 window.localStorage.removeItem(storageKey)
               } else {
                 setTracked(data.order)
+                if (tableSelectable && data.order.tableLabel) setSelectedTable(data.order.tableLabel)
                 if (data.order.sessionStatus === 'bill_requested') setBillRequested(true)
               }
             }
@@ -262,6 +271,10 @@ export function DineInTableExperience({
   async function placeOrder(e: React.FormEvent) {
     e.preventDefault()
     setOrderError('')
+    if (tableSelectable && !tableLabel) {
+      setOrderError('Please select or enter your table number.')
+      return
+    }
     if (guestName.trim().length < 2) {
       setOrderError('Please enter your name.')
       return
@@ -348,11 +361,17 @@ export function DineInTableExperience({
 
   async function sendServicePing(type: 'call_waiter' | 'water' | 'bill') {
     setPingMsg('')
+    const effectiveTable = tableLabel || tracked?.tableLabel || ''
+    if (!effectiveTable) {
+      setPingMsg('Place an order or select your table number first so staff know where to come.')
+      setTimeout(() => setPingMsg(''), 4000)
+      return
+    }
     try {
       const res = await fetch(`/api/public/${restaurant.slug}/service-request`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ tableLabel, type }),
+        body: JSON.stringify({ tableLabel: effectiveTable, type }),
       })
       if (res.ok) {
         if (type === 'bill') {
@@ -435,7 +454,7 @@ export function DineInTableExperience({
               {restaurant.name}
             </h1>
             <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-paper px-3 py-1 font-mono text-[11.5px] font-semibold text-muted">
-              Table {tableLabel} · {tableZone}
+              {tableLabel ? `Table ${tableLabel}${tableZone ? ` · ${tableZone}` : ''}` : 'Dine-in Menu'}
             </p>
 
             <form onSubmit={submitPin} className="mt-6 grid gap-3.5 text-left">
@@ -508,7 +527,7 @@ export function DineInTableExperience({
                 <div className="text-white">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-2.5 py-0.5 font-mono text-[11px] font-semibold backdrop-blur-sm">
                     <CheckCircle2 className="size-3" />
-                    Table {tableLabel} · {tableZone}
+                    {tableLabel ? `Table ${tableLabel}${tableZone ? ` · ${tableZone}` : ''}` : 'Dine-in · Verified'}
                   </span>
                   <h1 className="mt-1.5 font-display text-[28px] leading-tight text-white drop-shadow sm:text-[38px]">
                     {restaurant.name}
@@ -841,7 +860,7 @@ export function DineInTableExperience({
               <div>
                 <h2 className="font-display text-[24px] leading-tight">Confirm your order</h2>
                 <p className="text-[12px] text-muted">
-                  Table {tableLabel} ({tableZone}) · Pay after dining — no online payment required.
+                  {tableLabel ? `Table ${tableLabel}${tableZone ? ` (${tableZone})` : ''}` : 'Enter your table number'} · Pay after dining — no online payment required.
                 </p>
               </div>
               <button type="button" onClick={() => setCheckoutOpen(false)} className="text-muted hover:text-ink">
@@ -888,6 +907,35 @@ export function DineInTableExperience({
                   <span className="font-mono tabular-nums">{formatInr(totalInr)}</span>
                 </div>
               </div>
+
+              {tableSelectable ? (
+                <label className="block">
+                  <span className="mb-1 block text-[12px] font-semibold">Table number *</span>
+                  {availableTables.length > 0 ? (
+                    <select
+                      className="dg-input font-mono"
+                      required
+                      value={selectedTable}
+                      onChange={(e) => setSelectedTable(e.target.value)}
+                    >
+                      <option value="">Choose your table…</option>
+                      {availableTables.map((t) => (
+                        <option key={t.label} value={t.label}>
+                          {t.label} {t.zone ? `— ${t.zone}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      className="dg-input font-mono"
+                      required
+                      value={selectedTable}
+                      onChange={(e) => setSelectedTable(e.target.value)}
+                      placeholder="e.g. T1, A4"
+                    />
+                  )}
+                </label>
+              ) : null}
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block">

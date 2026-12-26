@@ -1,5 +1,5 @@
 import { cookies } from 'next/headers'
-import { and, eq } from 'drizzle-orm'
+import { and, asc, eq } from 'drizzle-orm'
 import { notFound } from 'next/navigation'
 import { DineInTableExperience } from '@/components/site/dinein-table-experience'
 import { db } from '@/lib/db'
@@ -30,17 +30,21 @@ export default async function DineInTablePage({
   params: Promise<{ slug: string; tableSegment: string }>
 }) {
   const { slug, tableSegment } = await params
-  if (!tableSegment.startsWith('dine-')) notFound()
-  const uniqueCode = tableSegment.slice('dine-'.length).trim()
-  if (!uniqueCode) notFound()
+  const isGeneralDine = tableSegment === 'dine'
+  if (!isGeneralDine && !tableSegment.startsWith('dine-')) notFound()
+  const uniqueCode = isGeneralDine ? '' : tableSegment.slice('dine-'.length).trim()
+  if (!isGeneralDine && !uniqueCode) notFound()
 
-  // Pure in-memory demo QR flow (/r/dinegrowth-example/dine-DEMO1)
+  // Pure in-memory demo QR flow (/r/dinegrowth-example/dine or /r/dinegrowth-example/dine-DEMO1)
   if (isDemoSlug(slug)) {
-    const demoTable = DEMO_TABLES[uniqueCode.toUpperCase()] ?? {
-      label: 'T1',
-      zone: 'Main Dining',
-      qrCode: uniqueCode.toUpperCase(),
-    }
+    const demoTableList = Object.values(DEMO_TABLES).map((t) => ({ label: t.label, zone: t.zone }))
+    const demoTable = isGeneralDine
+      ? null
+      : (DEMO_TABLES[uniqueCode.toUpperCase()] ?? {
+          label: 'T1',
+          zone: 'Main Dining',
+          qrCode: uniqueCode.toUpperCase(),
+        })
     const jar = await cookies()
     const proof = verifyTablePinProof(jar.get(tablePinCookieName(DEMO_RESTAURANT_ID))?.value, DEMO_RESTAURANT_ID)
     const themeVars = brandingCssVars(DEMO_BRANDING)
@@ -50,9 +54,11 @@ export default async function DineInTablePage({
         <DineInTableExperience
           restaurant={DEMO_RESTAURANT_VIEW}
           categories={DEMO_CATEGORIES}
-          tableLabel={demoTable.label}
-          tableZone={demoTable.zone}
-          tableCode={demoTable.qrCode}
+          tableLabel={demoTable?.label ?? ''}
+          tableZone={demoTable?.zone ?? ''}
+          tableCode={demoTable?.qrCode ?? 'DEMO1'}
+          tableSelectable={isGeneralDine}
+          availableTables={isGeneralDine ? demoTableList : []}
           initialPinVerified={proof.valid}
           orderFlow={DEMO_ORDER_CONFIG.orderFlow}
           gstPercent={DEMO_ORDER_CONFIG.gstPercent}
@@ -68,23 +74,18 @@ export default async function DineInTablePage({
   const restaurant = await getPublicRestaurant(slug)
   if (!restaurant) notFound()
 
-  const [table] = await db
-    .select()
-    .from(restaurantTables)
-    .where(
-      and(
-        eq(restaurantTables.restaurantId, restaurant.id),
-        eq(restaurantTables.qrCode, uniqueCode),
-        eq(restaurantTables.isActive, true),
-      ),
-    )
-    .limit(1)
-  if (!table) notFound()
-
-  const [categories, jar] = await Promise.all([
+  const [categories, jar, activeTables] = await Promise.all([
     getPublicMenu(restaurant.id),
     cookies(),
+    db
+      .select({ label: restaurantTables.label, zone: restaurantTables.zone, qrCode: restaurantTables.qrCode })
+      .from(restaurantTables)
+      .where(and(eq(restaurantTables.restaurantId, restaurant.id), eq(restaurantTables.isActive, true)))
+      .orderBy(asc(restaurantTables.zone), asc(restaurantTables.label)),
   ])
+
+  const lockedTable = isGeneralDine ? null : activeTables.find((t) => t.qrCode === uniqueCode) ?? null
+  if (!isGeneralDine && !lockedTable) notFound()
 
   const view = toRestaurantView(restaurant)
   const branding = resolveBranding(restaurant.branding)
@@ -97,9 +98,11 @@ export default async function DineInTablePage({
       <DineInTableExperience
         restaurant={view}
         categories={categories}
-        tableLabel={table.label}
-        tableZone={table.zone}
-        tableCode={table.qrCode}
+        tableLabel={lockedTable?.label ?? ''}
+        tableZone={lockedTable?.zone ?? ''}
+        tableCode={lockedTable?.qrCode ?? 'dine'}
+        tableSelectable={isGeneralDine}
+        availableTables={isGeneralDine ? activeTables.map((t) => ({ label: t.label, zone: t.zone })) : []}
         initialPinVerified={proof.valid}
         orderFlow={orderConfig.orderFlow}
         gstPercent={orderConfig.gstPercent}

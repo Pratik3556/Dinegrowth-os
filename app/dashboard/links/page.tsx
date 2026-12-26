@@ -47,6 +47,11 @@ export default async function LinksPage() {
 
   const publicLinks = [
     {
+      label: 'Dine-in QR ordering page',
+      description: 'PIN-gated dining menu with cover/logo hero, cart, order tracking & bill request.',
+      url: `${appUrl}/r/${restaurant.slug}/dine`,
+    },
+    {
       label: 'Public menu & website',
       description: 'Share on Instagram bio, Google Business Profile, and WhatsApp.',
       url: `${appUrl}/r/${restaurant.slug}`,
