@@ -154,71 +154,22 @@ function RuleDialog({ rule, onClose }: { rule?: RuleRow; onClose: () => void }) 
   )
 }
 
-export function RulesManager({
-  rules,
-  canWrite,
-  canTest = false,
-  defaultTestPhone = '',
-}: {
-  rules: RuleRow[]
-  canWrite: boolean
-  canTest?: boolean
-  defaultTestPhone?: string
-}) {
+export function RulesManager({ rules, canWrite }: { rules: RuleRow[]; canWrite: boolean }) {
   const [dialog, setDialog] = useState<{ rule?: RuleRow } | null>(null)
-  const [testPhone, setTestPhone] = useState(defaultTestPhone.replace(/^\+?91/, ''))
-  const [testState, setTestState] = useState<{ ok: boolean; message: string } | null>(null)
-  const [testing, startTest] = useTransition()
-
-  function sendTest() {
-    setTestState(null)
-    startTest(async () => {
-      const result = await sendTestWhatsapp(testPhone)
-      if (!result.ok) {
-        setTestState({ ok: false, message: result.error })
-        return
-      }
-      setTestState({
-        ok: true,
-        message:
-          result.status === 'dry_run'
-            ? 'ZACX_API_KEY / ZACX_WABA_NUMBER not configured yet — message was logged only.'
-            : `Sent via Zacx WhatsApp!${result.messageId ? ` ID: ${result.messageId}` : ''}${result.chatWindow === 'active' ? ' · 24h window active' : ''}`,
-      })
-    })
-  }
 
   return (
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-[22px] leading-tight">Test Zacx &amp; FAQ auto-responders</h2>
+          <h2 className="text-[22px] leading-tight">FAQ auto-responders</h2>
           <p className="mt-1 text-[13px] text-muted">
-            Send a live free-form test message to any number with an active 24h chat window on Zacx.
+            Pre-configure your common guest answers for when automated WhatsApp launches.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          {canTest ? (
-            <>
-              <input
-                type="tel"
-                inputMode="tel"
-                value={testPhone}
-                onChange={(e) => setTestPhone(e.target.value)}
-                placeholder="10-digit WhatsApp no."
-                className="dg-input w-44 py-1.5 font-mono text-[13px]"
-                aria-label="Test WhatsApp phone number"
-              />
-              <button
-                type="button"
-                onClick={sendTest}
-                disabled={testing}
-                className="dg-btn dg-btn-outline dg-btn-sm"
-              >
-                {testing ? 'Sending…' : 'Send test WhatsApp'}
-              </button>
-            </>
-          ) : null}
+          <span className="dg-chip border-line bg-stone text-muted">
+            Auto-send · Coming soon
+          </span>
           {canWrite ? (
             <button type="button" onClick={() => setDialog({})} className="dg-btn dg-btn-primary dg-btn-sm">
               <Plus className="size-4" aria-hidden="true" /> Add auto-reply
@@ -226,19 +177,6 @@ export function RulesManager({
           ) : null}
         </div>
       </div>
-
-      {testState ? (
-        <p
-          role="status"
-          className={
-            testState.ok
-              ? 'rounded-xl border border-green-line bg-green px-3.5 py-2.5 text-[13px] font-semibold'
-              : 'rounded-xl border border-pink-line bg-pink px-3.5 py-2.5 text-[13px] font-semibold'
-          }
-        >
-          {testState.message}
-        </p>
-      ) : null}
 
       {rules.length === 0 ? (
         <div className="dg-card p-6 text-center">

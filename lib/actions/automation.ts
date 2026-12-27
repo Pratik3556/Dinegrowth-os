@@ -11,7 +11,7 @@ import { sendWhatsApp } from '@/lib/whatsapp'
 import { checkRateLimit } from '@/lib/rate-limit'
 
 export type AutomationResult =
-  | { ok: true; status?: string; messageId?: string; chatWindow?: string }
+  | { ok: true; status?: string }
   | { ok: false; error: string }
 
 export async function saveWhatsappRule(input: unknown): Promise<AutomationResult> {
@@ -89,44 +89,6 @@ export async function toggleWhatsappRule(id: string): Promise<AutomationResult> 
   return { ok: true }
 }
 
-export async function sendTestWhatsapp(targetPhone?: string): Promise<AutomationResult> {
-  let context
-  try {
-    context = await authorize('automation:write')
-  } catch (error) {
-    return { ok: false, error: (error as Error).message }
-  }
-  const { restaurant } = context
-  const limit = await checkRateLimit(`wa-test:${restaurant.id}`, 12, 60 * 60)
-  if (!limit.allowed) {
-    return { ok: false, error: 'You have sent several test messages recently. Try again in a bit.' }
-  }
-  const to = (targetPhone?.trim() || restaurant.whatsappNumber).replace(/\D/g, '')
-  if (to.length < 10) {
-    return { ok: false, error: 'Enter a valid 10-digit WhatsApp mobile number.' }
-  }
-
-  const { checkZacxChatWindow } = await import('@/lib/whatsapp')
-  const chatWindow = await checkZacxChatWindow(to)
-
-  const result = await sendWhatsApp({
-    to,
-    restaurantId: restaurant.id,
-    kind: 'test_message',
-    body: `DineGrowth OS test message for ${restaurant.name} — Zacx WhatsApp automation is connected and working!`,
-  })
-  if (result.status === 'failed') {
-    const hint =
-      chatWindow === 'inactive'
-        ? ' (24h chat window is inactive for this number — send a WhatsApp message to your Zacx number first to open the window.)'
-        : ''
-    return { ok: false, error: `${result.error ?? 'Zacx send failed.'}${hint}` }
-  }
-  revalidatePath('/dashboard/automation')
-  return {
-    ok: true,
-    status: result.status === 'dry_run' ? 'dry_run' : 'sent',
-    messageId: result.messageId,
-    chatWindow,
-  }
+export async function sendTestWhatsapp(): Promise<AutomationResult> {
+  return { ok: false, error: 'Automated WhatsApp messaging is coming soon.' }
 }
