@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Modal } from '@/components/ui/modal'
+import { SelectMenu } from '@/components/ui/select-menu'
 import { ActionButton } from '@/components/dashboard/action-button'
 import { GUEST_TAGS, daysUntilAnnual, matchesSegment, type GuestSegmentKey } from '@/lib/guests'
 import { deleteGuest, importGuestsCsv, saveGuest, type ImportResult } from '@/lib/actions/guests'
@@ -28,14 +29,33 @@ export type GuestRow = {
   dineInSpendInr?: number
 }
 
-const SEGMENTS: Array<{ key: GuestSegmentKey; label: string }> = [
-  { key: 'all', label: 'Everyone' },
-  { key: 'regulars', label: 'Visited 2+ times' },
-  { key: 'lapsed', label: 'Not seen in 30+ days' },
-  { key: 'birthdays', label: 'Birthdays this week' },
-  { key: 'high_party', label: 'High-party bookers' },
-  { key: 'opted_in', label: 'Opted in to offers' },
+type FilterKey = GuestSegmentKey | 'dining_now' | 'dine_in'
+type SortKey = 'recent' | 'visits' | 'spend' | 'name'
+
+const FILTER_PILLS: Array<{ key: FilterKey; label: string }> = [
+  { key: 'all', label: 'All' },
+  { key: 'dining_now', label: 'Dining now' },
+  { key: 'dine_in', label: 'Dine-in' },
+  { key: 'regulars', label: 'Regulars (2+)' },
+  { key: 'birthdays', label: 'Birthdays' },
+  { key: 'high_party', label: 'High-party' },
+  { key: 'opted_in', label: 'Opted in' },
+  { key: 'lapsed', label: 'Lapsed (30d+)' },
 ]
+
+const SORT_OPTIONS = [
+  { value: 'recent', label: 'Recently active' },
+  { value: 'visits', label: 'Most visits' },
+  { value: 'spend', label: 'Highest spend' },
+  { value: 'name', label: 'Name (A–Z)' },
+]
+
+function matchesFilterKey(guest: GuestRow, key: FilterKey): boolean {
+  if (key === 'all') return true
+  if (key === 'dining_now') return Boolean(guest.isTableActive)
+  if (key === 'dine_in') return (guest.dineInOrdersCount ?? 0) > 0
+  return matchesSegment({ ...guest, lastVisitAt: guest.lastVisitAt ? new Date(guest.lastVisitAt) : null }, key)
+}
 
 function tenDigit(phone: string): string {
   const digits = phone.replace(/\D/g, '')
@@ -330,16 +350,19 @@ export function GuestsManager({
   exportUrl: string
   todayIso: string
 }) {
-  const [segment, setSegment] = useState<GuestSegmentKey>('all')
+  const [segment, setSegment] = useState<FilterKey>('all')
+  const [sortBy, setSortBy] = useState<SortKey>('recent')
   const [query, setQuery] = useState('')
-  const [visible, setVisible] = useState(40)
+  const [visible, setVisible] = useState(50)
   const [guestDialog, setGuestDialog] = useState<{ guest?: GuestRow } | null>(null)
   const [selectedGuest, setSelectedGuest] = useState<GuestRow | null>(null)
   const [importOpen, setImportOpen] = useState(false)
 
   const segCounts = useMemo(() => {
-    const counts: Record<GuestSegmentKey, number> = {
+    const counts: Record<FilterKey, number> = {
       all: guests.length,
+      dining_now: 0,
+      dine_in: 0,
       regulars: 0,
       lapsed: 0,
       birthdays: 0,
@@ -347,11 +370,9 @@ export function GuestsManager({
       opted_in: 0,
     }
     for (const guest of guests) {
-      for (const key of Object.keys(counts) as GuestSegmentKey[]) {
-        if (key === 'all') continue
-        if (matchesSegment({ ...guest, lastVisitAt: guest.lastVisitAt ? new Date(guest.lastVisitAt) : null }, key)) {
-          counts[key]++
-        }
+      for (const pill of FILTER_PILLS) {
+        if (pill.key === 'all') continue
+        if (matchesFilterKey(guest, pill.key)) counts[pill.key]++
       }
     }
     return counts
@@ -361,77 +382,112 @@ export function GuestsManager({
     const needle = query.trim().toLowerCase()
     const digits = needle.replace(/\D/g, '')
     return guests
-      .filter((guest) =>
-        matchesSegment({ ...guest, lastVisitAt: guest.lastVisitAt ? new Date(guest.lastVisitAt) : null }, segment),
-      )
+      .filter((guest) => matchesFilterKey(guest, segment))
       .filter((guest) => {
         if (!needle) return true
-        const haystack = `${guest.name ?? ''} ${guest.email ?? ''} ${guest.tags.join(' ')}`.toLowerCase()
+        const haystack = `${guest.name ?? ''} ${guest.email ?? ''} ${guest.tags.join(' ')} ${guest.liveTableStatus ?? ''}`.toLowerCase()
         return haystack.includes(needle) || (digits.length >= 3 && guest.phone.includes(digits))
       })
       .sort((a, b) => {
+        if (sortBy === 'visits') return b.visitCount - a.visitCount || (b.dineInSpendInr ?? 0) - (a.dineInSpendInr ?? 0)
+        if (sortBy === 'spend') return (b.dineInSpendInr ?? 0) - (a.dineInSpendInr ?? 0) || b.visitCount - a.visitCount
+        if (sortBy === 'name') return (a.name || a.phone).localeCompare(b.name || b.phone)
         const aTime = a.lastVisitAt ? new Date(a.lastVisitAt).getTime() : 0
         const bTime = b.lastVisitAt ? new Date(b.lastVisitAt).getTime() : 0
         return bTime - aTime || b.visitCount - a.visitCount
       })
-  }, [guests, segment, query])
+  }, [guests, segment, sortBy, query])
+
+  const hasActiveFilter = segment !== 'all' || query.trim() !== '' || sortBy !== 'recent'
 
   return (
-    <div className="grid gap-4">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Guest segments">
-          {SEGMENTS.map((item) => (
+    <div className="grid gap-3.5">
+      {/* Compact filter pills */}
+      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto pb-0.5" role="tablist" aria-label="Guest filters">
+        {FILTER_PILLS.map((item) => {
+          const active = segment === item.key
+          const count = segCounts[item.key]
+          return (
             <button
               key={item.key}
               type="button"
               role="tab"
-              aria-selected={segment === item.key}
+              aria-selected={active}
               onClick={() => {
                 setSegment(item.key)
-                setVisible(40)
+                setVisible(50)
               }}
               className={
-                segment === item.key
-                  ? 'rounded-full border border-ink bg-ink px-3.5 py-1.5 text-[13px] font-semibold text-paper'
-                  : 'rounded-full border border-line bg-white px-3.5 py-1.5 text-[13px] font-semibold hover:border-rose'
+                active
+                  ? 'shrink-0 rounded-full border border-ink bg-ink px-3 py-1 text-[12px] font-semibold text-white transition-colors'
+                  : 'shrink-0 rounded-full border border-line bg-white px-3 py-1 text-[12px] font-medium text-muted transition-colors hover:border-ink/40 hover:text-ink'
               }
             >
-              {item.label} · {segCounts[item.key]}
+              {item.key === 'dining_now' && count > 0 ? <span className="mr-1 text-[#2a7a3b]">●</span> : null}
+              {item.label}
+              <span className={active ? 'ml-1.5 font-mono text-[11px] text-white/75' : 'ml-1.5 font-mono text-[11px] text-muted/80'}>
+                {count}
+              </span>
             </button>
-          ))}
-        </div>
+          )
+        })}
       </div>
 
-      <div className="dg-card flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between">
-        <label className="relative block md:max-w-sm md:flex-1">
-          <span className="sr-only">Search guests by name, phone or tag</span>
-          <input
-            className="dg-input pl-9"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search name, +91 number or tag"
-          />
-          <svg viewBox="0 0 16 16" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden="true">
-            <circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" strokeWidth="1.6" />
-            <path d="M10.6 10.6L14 14" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-          </svg>
-        </label>
+      {/* Slim single-row toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="flex flex-1 flex-wrap items-center gap-2 min-w-[240px]">
+          <label className="relative block flex-1 min-w-[190px] max-w-xs">
+            <span className="sr-only">Search guests by name, phone, email or tag</span>
+            <input
+              className="dg-input py-1.5 pl-8 text-[13px]"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search name, phone, email…"
+            />
+            <svg viewBox="0 0 16 16" className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted" aria-hidden="true">
+              <circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" strokeWidth="1.6" />
+              <path d="M10.6 10.6L14 14" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            </svg>
+          </label>
+          <div className="w-40 shrink-0">
+            <SelectMenu
+              options={SORT_OPTIONS}
+              defaultValue={sortBy}
+              onChange={(v) => setSortBy(v as SortKey)}
+              className="text-[13px]"
+            />
+          </div>
+          {hasActiveFilter ? (
+            <button
+              type="button"
+              onClick={() => {
+                setSegment('all')
+                setSortBy('recent')
+                setQuery('')
+              }}
+              className="text-[12px] font-semibold text-red hover:underline underline-offset-4"
+            >
+              Reset
+            </button>
+          ) : null}
+        </div>
+
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[12px] text-muted">
-            {filtered.length} {filtered.length === 1 ? 'guest' : 'guests'}
+          <span className="font-mono text-[11.5px] text-muted">
+            {filtered.length}/{guests.length}
           </span>
           {canExport ? (
             <a href={exportUrl} className="dg-btn dg-btn-outline dg-btn-sm">
-              Export CSV
+              Export
             </a>
           ) : null}
           {canWrite ? (
             <>
               <button type="button" onClick={() => setImportOpen(true)} className="dg-btn dg-btn-outline dg-btn-sm">
-                Import CSV
+                Import
               </button>
               <button type="button" onClick={() => setGuestDialog({})} className="dg-btn dg-btn-primary dg-btn-sm">
-                Add guest
+                + Add guest
               </button>
             </>
           ) : null}
@@ -470,20 +526,22 @@ export function GuestsManager({
           ) : null}
         </div>
       ) : (
-        <div className="dg-card overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="dg-table">
+        <div className="overflow-hidden rounded-xl border border-line bg-white">
+          <div className="no-scrollbar overflow-x-auto">
+            <table className="w-full border-collapse text-[13px]">
               <thead>
-                <tr>
-                  <th>Guest</th>
-                  <th>Phone</th>
-                  <th>Live status</th>
-                  <th className="text-right">Visits</th>
-                  <th className="text-right">Dine-in</th>
-                  <th className="text-right">Last seen</th>
+                <tr className="border-b border-line bg-paper/70 text-[10px] font-semibold uppercase tracking-[0.09em] text-muted">
+                  <th className="py-2 pl-4 pr-3 text-left font-semibold">Guest</th>
+                  <th className="px-3 py-2 text-left font-semibold">Phone</th>
+                  <th className="hidden px-3 py-2 text-left font-semibold lg:table-cell">Email</th>
+                  <th className="px-3 py-2 text-left font-semibold">Status</th>
+                  <th className="px-3 py-2 text-right font-semibold">Visits</th>
+                  <th className="hidden px-3 py-2 text-right font-semibold sm:table-cell">Orders</th>
+                  <th className="px-3 py-2 text-right font-semibold">Spend</th>
+                  <th className="py-2 pl-3 pr-4 text-right font-semibold">Last seen</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="divide-y divide-[#efeae3]">
                 {filtered.slice(0, visible).map((guest) => {
                   const birthdayDays = daysUntilAnnual(guest.birthday, todayIso)
                   const birthdaySoon = birthdayDays !== null && birthdayDays <= 7
@@ -491,56 +549,55 @@ export function GuestsManager({
                     <tr
                       key={guest.id}
                       onClick={() => setSelectedGuest(guest)}
-                      className="cursor-pointer transition-colors hover:bg-paper"
+                      className="h-11 cursor-pointer transition-colors hover:bg-[#faf8f5]"
                     >
-                      <td>
+                      <td className="whitespace-nowrap py-2 pl-4 pr-3">
                         <div className="flex items-center gap-2.5">
-                          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-peach text-[11px] font-bold uppercase text-ink">
+                          <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-stone text-[10px] font-bold uppercase text-ink">
                             {initials(guest.name, guest.phone)}
                           </span>
-                          <div className="min-w-0">
-                            <p className="truncate text-[13.5px] font-semibold text-ink">
-                              {guest.name || 'Unnamed guest'}
-                              {birthdaySoon ? (
-                                <span className="ml-1.5 rounded-full bg-pink px-1.5 py-0.5 text-[10px] font-bold">
-                                  {birthdayDays === 0 ? 'Bday' : `${birthdayDays}d`}
-                                </span>
-                              ) : null}
-                            </p>
-                            {guest.email ? (
-                              <p className="truncate text-[11.5px] text-muted">{guest.email}</p>
-                            ) : null}
-                          </div>
+                          <span className="max-w-[180px] truncate font-medium text-ink">
+                            {guest.name || 'Unnamed guest'}
+                          </span>
+                          {birthdaySoon ? (
+                            <span className="rounded bg-pink px-1.5 py-0.5 text-[9.5px] font-bold">
+                              {birthdayDays === 0 ? 'Bday' : `${birthdayDays}d`}
+                            </span>
+                          ) : null}
                         </div>
                       </td>
-                      <td className="whitespace-nowrap font-mono text-[12.5px] text-ink">
+                      <td className="whitespace-nowrap px-3 py-2 font-mono text-[12px] text-ink/85 tabular-nums">
                         {formatPhoneDisplay(guest.phone)}
                       </td>
-                      <td>
+                      <td className="hidden max-w-[200px] truncate whitespace-nowrap px-3 py-2 text-[12px] text-muted lg:table-cell">
+                        {guest.email || '—'}
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2">
                         {guest.liveTableStatus ? (
                           <span
                             className={
                               guest.isTableActive
-                                ? 'dg-chip border-[#2a7a3b] bg-[#f3f8f2] text-[11px] font-semibold text-[#224d28]'
-                                : 'dg-chip border-line bg-paper text-[11px] text-muted'
+                                ? 'inline-flex items-center gap-1 rounded-full border border-[#b9d4b7] bg-[#f2f8f1] px-2 py-0.5 text-[11px] font-semibold text-[#224d28]'
+                                : 'inline-flex items-center rounded-full border border-line bg-paper px-2 py-0.5 text-[11px] font-medium text-muted'
                             }
                           >
-                            {guest.isTableActive ? '● ' : ''}
-                            {guest.liveTableStatus}
+                            {guest.isTableActive ? <span className="size-1.5 rounded-full bg-[#2a7a3b]" /> : null}
+                            {guest.liveTableStatus.replace(/^Last:\s*/i, '')}
                           </span>
                         ) : (
-                          <span className="text-[12px] text-muted">—</span>
+                          <span className="text-[12px] text-muted/60">—</span>
                         )}
                       </td>
-                      <td className="text-right font-mono text-[13px] font-semibold tabular-nums">
+                      <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-[12.5px] font-semibold text-ink tabular-nums">
                         {guest.visitCount}
                       </td>
-                      <td className="whitespace-nowrap text-right font-mono text-[12.5px] tabular-nums">
-                        {(guest.dineInOrdersCount ?? 0) > 0
-                          ? `${guest.dineInOrdersCount} · ${formatInr(guest.dineInSpendInr ?? 0)}`
-                          : '—'}
+                      <td className="hidden whitespace-nowrap px-3 py-2 text-right font-mono text-[12px] text-muted tabular-nums sm:table-cell">
+                        {guest.dineInOrdersCount ? guest.dineInOrdersCount : '—'}
                       </td>
-                      <td className="whitespace-nowrap text-right text-[12.5px] text-muted">
+                      <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-[12.5px] font-medium text-ink tabular-nums">
+                        {(guest.dineInSpendInr ?? 0) > 0 ? formatInr(guest.dineInSpendInr ?? 0) : '—'}
+                      </td>
+                      <td className="whitespace-nowrap py-2 pl-3 pr-4 text-right text-[12px] text-muted">
                         {relativeDays(guest.lastVisitAt)}
                       </td>
                     </tr>
