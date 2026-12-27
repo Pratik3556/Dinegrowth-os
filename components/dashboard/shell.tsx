@@ -22,6 +22,7 @@ import {
   Ticket,
   Users,
   UtensilsCrossed,
+  Wallet,
   X,
   Zap,
   type LucideIcon,
@@ -49,6 +50,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   '/dashboard/analytics': BarChart3,
   '/dashboard/manual': BookOpen,
   '/dashboard/settings': Settings,
+  '/dashboard/finance': Wallet,
   '/dashboard/billing': CreditCard,
 }
 

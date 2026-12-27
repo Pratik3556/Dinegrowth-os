@@ -18,6 +18,7 @@ export function TableBillActions({
   const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(alreadyClosed)
+  const [paymentMethod, setPaymentMethod] = useState<'upi' | 'cash' | 'card'>('upi')
   const [error, setError] = useState('')
 
   async function markPaid() {
@@ -27,7 +28,7 @@ export function TableBillActions({
       const res = await fetch(`/api/orders/${sessionId}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ closeSessionId: sessionId }),
+        body: JSON.stringify({ closeSessionId: sessionId, paymentMethod }),
       })
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { error?: string }
@@ -65,15 +66,33 @@ export function TableBillActions({
           {incompleteCount === 1 ? 'order' : 'orders'} first.
         </div>
       ) : (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={markPaid}
-          className="flex w-full items-center justify-center gap-2 rounded-full border border-[#224d28] bg-[#224d28] px-5 py-2.5 text-[12.5px] font-bold text-white hover:bg-[#193b1e] disabled:opacity-50"
-        >
-          <CheckCircle2 className="size-4" />
-          {busy ? 'Closing table…' : 'Mark as Paid & Free Table'}
-        </button>
+        <div className="grid gap-2">
+          <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Payment mode">
+            {(['upi', 'cash', 'card'] as const).map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setPaymentMethod(m)}
+                className={
+                  paymentMethod === m
+                    ? 'rounded-full border border-black bg-black py-1 text-[11px] font-bold uppercase text-white'
+                    : 'rounded-full border border-black/25 bg-white py-1 text-[11px] font-semibold uppercase text-black'
+                }
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={markPaid}
+            className="flex w-full items-center justify-center gap-2 rounded-full border border-[#224d28] bg-[#224d28] px-5 py-2.5 text-[12.5px] font-bold text-white hover:bg-[#193b1e] disabled:opacity-50"
+          >
+            <CheckCircle2 className="size-4" />
+            {busy ? 'Closing table…' : `Mark Paid (${paymentMethod.toUpperCase()}) & Free Table`}
+          </button>
+        </div>
       )}
 
       {error ? <p className="text-center text-[11.5px] font-semibold text-red">{error}</p> : null}

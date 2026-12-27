@@ -31,6 +31,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     prepared?: boolean
     resolveRequestId?: string
     closeSessionId?: string
+    paymentMethod?: 'upi' | 'cash' | 'card' | 'bank_transfer' | 'other'
     toggleMenuItemId?: string
     isAvailable?: boolean
   }
@@ -74,10 +75,13 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
 
     const now = new Date()
+    const validModes = new Set(['upi', 'cash', 'card', 'bank_transfer', 'other'])
+    const paymentMethod =
+      body.paymentMethod && validModes.has(body.paymentMethod) ? body.paymentMethod : 'upi'
     await db.transaction(async (tx) => {
       await tx
         .update(tableSessions)
-        .set({ status: 'closed', closedAt: now })
+        .set({ status: 'closed', paymentMethod, closedAt: now })
         .where(eq(tableSessions.id, sess.id))
       await tx
         .update(orders)

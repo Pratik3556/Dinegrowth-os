@@ -27,6 +27,8 @@ export type Capability =
   | 'manual:read'
   | 'settings:write'
   | 'team:manage'
+  | 'finance:read'
+  | 'finance:write'
   | 'billing:manage'
 
 const KITCHEN: readonly Capability[] = [
@@ -88,7 +90,7 @@ const MANAGER: readonly Capability[] = [
   'settings:write',
 ]
 
-const OWNER: readonly Capability[] = [...MANAGER, 'team:manage', 'billing:manage']
+const OWNER: readonly Capability[] = [...MANAGER, 'team:manage', 'finance:read', 'finance:write', 'billing:manage']
 
 export const ROLE_CAPABILITIES: Record<MemberRole, readonly Capability[]> = {
   owner: OWNER,
@@ -158,5 +160,6 @@ export const NAV_ITEMS: Array<{
     capability: 'settings:write',
     group: 'Account',
   },
+  { href: '/dashboard/finance', label: 'Finances', capability: 'finance:read', group: 'Account' },
   { href: '/dashboard/billing', label: 'Billing', capability: 'billing:manage', group: 'Account' },
 ]

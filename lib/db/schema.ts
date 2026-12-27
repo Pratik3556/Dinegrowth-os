@@ -21,6 +21,8 @@ import type {
 
 export const memberRoleEnum = pgEnum('member_role', ['owner', 'manager', 'host', 'waiter', 'kitchen'])
 export const shiftStatusEnum = pgEnum('shift_status', ['active', 'on_break', 'ended'])
+export const financeEntryTypeEnum = pgEnum('finance_entry_type', ['expense', 'income'])
+export const paymentModeEnum = pgEnum('payment_mode', ['upi', 'cash', 'card', 'bank_transfer', 'other'])
 export const orderFlowEnum = pgEnum('order_flow_mode', ['waiter_verified', 'direct_to_kitchen', 'waiter_only'])
 export const kitchenStationEnum = pgEnum('kitchen_station', ['kitchen', 'tandoor', 'bar', 'bakery', 'dessert'])
 export const tableSessionStatusEnum = pgEnum('table_session_status', ['open', 'bill_requested', 'closed'])
@@ -604,6 +606,7 @@ export const tableSessions = pgTable(
     guestName: text('guest_name'),
     guestPhone: text('guest_phone'),
     status: tableSessionStatusEnum('status').notNull().default('open'),
+    paymentMethod: paymentModeEnum('payment_method'),
     openedAt: timestamp('opened_at', { withTimezone: true }).notNull().defaultNow(),
     closedAt: timestamp('closed_at', { withTimezone: true }),
   },
@@ -715,6 +718,30 @@ export const staffShifts = pgTable(
   ],
 )
 
+export const financeEntries = pgTable(
+  'finance_entries',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restaurantId: uuid('restaurant_id')
+      .notNull()
+      .references(() => restaurants.id, { onDelete: 'cascade' }),
+    type: financeEntryTypeEnum('type').notNull().default('expense'),
+    category: text('category').notNull(),
+    title: text('title').notNull(),
+    amountInr: integer('amount_inr').notNull(),
+    paymentMode: paymentModeEnum('payment_mode').notNull().default('upi'),
+    entryDate: date('entry_date').notNull(),
+    vendor: text('vendor'),
+    notes: text('notes'),
+    createdByUserId: uuid('created_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('finance_entries_restaurant_date_idx').on(t.restaurantId, t.entryDate),
+    index('finance_entries_restaurant_type_idx').on(t.restaurantId, t.type),
+  ],
+)
+
 export type User = typeof users.$inferSelect
 export type Restaurant = typeof restaurants.$inferSelect
 export type MenuCategory = typeof menuCategories.$inferSelect
@@ -731,7 +758,10 @@ export type Order = typeof orders.$inferSelect
 export type OrderItem = typeof orderItems.$inferSelect
 export type ServiceRequest = typeof serviceRequests.$inferSelect
 export type StaffShift = typeof staffShifts.$inferSelect
+export type FinanceEntry = typeof financeEntries.$inferSelect
 export type MemberRole = (typeof memberRoleEnum.enumValues)[number]
 export type ShiftStatus = (typeof shiftStatusEnum.enumValues)[number]
+export type FinanceEntryType = (typeof financeEntryTypeEnum.enumValues)[number]
+export type PaymentMode = (typeof paymentModeEnum.enumValues)[number]
 export type OrderStatus = (typeof orderStatusEnum.enumValues)[number]
 export type KitchenStation = (typeof kitchenStationEnum.enumValues)[number]
