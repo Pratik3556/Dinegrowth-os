@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 
 export function Modal({
@@ -19,8 +20,10 @@ export function Modal({
   widthClass?: string
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null)
+  const [mounted, setMounted] = useState(false)
 
   useEffect(() => {
+    setMounted(true)
     const previous = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     headingRef.current?.focus()
@@ -34,8 +37,10 @@ export function Modal({
     }
   }, [onClose])
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1e100f]/45 p-4 backdrop-blur-[2px]">
+  if (!mounted) return null
+
+  return createPortal(
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#1e100f]/45 p-4 backdrop-blur-[2px]">
       <button
         type="button"
         aria-label="Close dialog"
@@ -77,6 +82,7 @@ export function Modal({
         </div>
         <div className="no-scrollbar flex-1 overflow-y-auto p-5">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
