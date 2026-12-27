@@ -1,5 +1,7 @@
+import { headers } from 'next/headers'
 import { asc, desc, eq } from 'drizzle-orm'
 import { PageHeader } from '@/components/ui/brand'
+import { CopyButton } from '@/components/dashboard/copy-button'
 import { RulesManager } from '@/components/dashboard/rules-manager'
 import { db } from '@/lib/db'
 import { messageLogs, whatsappRules } from '@/lib/db/schema'
@@ -9,6 +11,7 @@ import { hasFeature } from '@/lib/plan-features'
 import { brevoConfigured } from '@/lib/email/config'
 import { getZacxWabaDisplay, getZacxWalletBalance, zacxIsConfigured } from '@/lib/whatsapp'
 import { formatDateTimeIST, formatInr } from '@/lib/format'
+import { resolveAppUrl } from '@/lib/urls'
 
 export const metadata = { title: 'Automations' }
 export const dynamic = 'force-dynamic'
@@ -43,6 +46,8 @@ export default async function AutomationPage() {
   const context = await requireContext('automation:read')
   const { restaurant, role } = context
   const restaurantId = restaurant.id
+  const appUrl = resolveAppUrl(await headers())
+  const zacxWebhookUrl = `${appUrl}/api/webhooks/zacx?slug=${restaurant.slug}`
 
   const [rules, logs, automationEnabled, wallet] = await Promise.all([
     db
@@ -131,11 +136,14 @@ export default async function AutomationPage() {
 
         <div className="mt-4 grid gap-3 lg:grid-cols-2">
           <div className="rounded-2xl border border-line bg-paper p-4">
-            <p className="text-[13px] font-semibold">Zacx API setup</p>
+            <p className="text-[13px] font-semibold">Connect Zacx Chatbot → DineGrowth FAQ rules</p>
             <p className="mt-1 text-[12px] text-muted">
-              Set <code>ZACX_API_KEY</code> and <code>ZACX_WABA_NUMBER</code> (digits with country code, e.g.{' '}
-              <code>919705182126</code>) in Cloudflare Workers. Free-form text works anytime a contact has messaged you in the last 24 hours.
+              In Zacx → <strong>Automations</strong> → Trigger: <em>Message received</em> → Action: <strong>HTTP Request (POST)</strong> to this URL with header <code>Authorization: Bearer $ZACX_WEBHOOK_SECRET</code> (or <code>$CRON_SECRET</code>) and JSON body <code>{`{"from":"{{contact.phone}}","message":"{{message.text}}"}`}</code>.
             </p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <code className="min-w-0 break-all rounded-lg bg-white px-2 py-1 text-[11.5px]">{zacxWebhookUrl}</code>
+              <CopyButton value={zacxWebhookUrl} label="Copy URL" />
+            </div>
           </div>
           <div className="rounded-2xl border border-line bg-paper p-4">
             <p className="text-[13px] font-semibold">Scheduled jobs</p>
