@@ -1,7 +1,5 @@
-import { headers } from 'next/headers'
 import { asc, desc, eq } from 'drizzle-orm'
 import { PageHeader } from '@/components/ui/brand'
-import { CopyButton } from '@/components/dashboard/copy-button'
 import { RulesManager } from '@/components/dashboard/rules-manager'
 import { db } from '@/lib/db'
 import { messageLogs, whatsappRules } from '@/lib/db/schema'
@@ -9,8 +7,8 @@ import { requireContext } from '@/lib/auth/context'
 import { can } from '@/lib/permissions'
 import { hasFeature } from '@/lib/plan-features'
 import { brevoConfigured } from '@/lib/email/config'
-import { formatDateTimeIST } from '@/lib/format'
-import { resolveAppUrl } from '@/lib/urls'
+import { getZacxWabaDisplay, getZacxWalletBalance, zacxIsConfigured } from '@/lib/whatsapp'
+import { formatDateTimeIST, formatInr } from '@/lib/format'
 
 export const metadata = { title: 'Automations' }
 export const dynamic = 'force-dynamic'
@@ -45,9 +43,8 @@ export default async function AutomationPage() {
   const context = await requireContext('automation:read')
   const { restaurant, role } = context
   const restaurantId = restaurant.id
-  const appUrl = resolveAppUrl(await headers())
 
-  const [rules, logs, automationEnabled] = await Promise.all([
+  const [rules, logs, automationEnabled, wallet] = await Promise.all([
     db
       .select()
       .from(whatsappRules)
@@ -60,23 +57,29 @@ export default async function AutomationPage() {
       .orderBy(desc(messageLogs.createdAt))
       .limit(40),
     hasFeature(restaurantId, 'automation'),
+    getZacxWalletBalance(),
   ])
 
-  const webhookUrl = `${appUrl}/api/webhooks/whatsapp`
+  const zacxReady = zacxIsConfigured()
+  const wabaDisplay = getZacxWabaDisplay()
   const cronReady = Boolean(process.env.CRON_SECRET)
 
   const rails = [
     {
-      label: 'WhatsApp Business API',
-      badge: 'Coming soon',
-      tone: 'soon' as const,
-      detail: 'Automated WhatsApp confirmations, reminders & bot replies are coming soon. Direct wa.me buttons on guest pages work today.',
+      label: 'Zacx WhatsApp API',
+      badge: zacxReady ? 'Live' : 'Setup pending',
+      tone: zacxReady ? ('ok' as const) : ('warn' as const),
+      detail: zacxReady
+        ? `Connected via central number ${wabaDisplay ?? ''}. Free-form text works inside active 24h chat windows.`
+        : 'Add ZACX_API_KEY and ZACX_WABA_NUMBER in Cloudflare Workers environment variables to send live messages.',
     },
     {
-      label: 'WhatsApp inbound webhook',
-      badge: 'Coming soon',
-      tone: 'soon' as const,
-      detail: 'Automatic keyword replies will switch on with the WhatsApp Business API launch.',
+      label: 'Zacx wallet credits',
+      badge: wallet ? formatInr(Math.round(wallet.balance)) : zacxReady ? 'Unavailable' : 'Not connected',
+      tone: wallet ? ('ok' as const) : ('warn' as const),
+      detail: wallet
+        ? `Available balance: ${wallet.currency} ${wallet.balance.toFixed(2)} (from api.zacx.io/v1/workspace/wallet_balance).`
+        : 'Displays your live Zacx wallet credit balance once ZACX_API_KEY is configured.',
     },
     {
       label: 'Brevo email',
@@ -99,19 +102,10 @@ export default async function AutomationPage() {
   return (
     <div className="grid gap-6">
       <PageHeader
-        eyebrow="Automations"
-        title="Follow-ups that run without you"
-        description="Transactional emails and weekly digests run live via Brevo. Automated WhatsApp Business API messaging is coming soon."
+        eyebrow="Automations · Zacx"
+        title="WhatsApp & email follow-ups"
+        description="Powered by Zacx Public API v1 (single central WhatsApp number) and Brevo email. Test free-form messages inside any active 24h window right below."
       />
-
-      <p className="rounded-2xl border border-line bg-white px-4 py-3 text-[13px] text-ink">
-        <span className="mr-2 rounded-full bg-stone px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-muted">
-          Coming soon
-        </span>
-        Automated WhatsApp Business API reminders &amp; FAQ bots are launching soon. You can pre-configure
-        your FAQ replies below, and direct <strong>WhatsApp</strong> buttons on your public menu and host
-        stand already work via <code>wa.me</code>.
-      </p>
 
       <section className="dg-card p-5 sm:p-6">
         <h2 className="text-[22px] leading-tight">Messaging rails</h2>
@@ -126,9 +120,7 @@ export default async function AutomationPage() {
                 className={
                   rail.tone === 'ok'
                     ? 'dg-chip shrink-0 border-green-line bg-green'
-                    : rail.tone === 'soon'
-                      ? 'dg-chip shrink-0 border-line bg-stone text-muted'
-                      : 'dg-chip shrink-0 border-peach-line bg-peach'
+                    : 'dg-chip shrink-0 border-peach-line bg-peach'
                 }
               >
                 {rail.badge}
@@ -139,19 +131,11 @@ export default async function AutomationPage() {
 
         <div className="mt-4 grid gap-3 lg:grid-cols-2">
           <div className="rounded-2xl border border-line bg-paper p-4">
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-[13px] font-semibold">WhatsApp webhook URL</p>
-              <span className="rounded-full bg-stone px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted">
-                Coming soon
-              </span>
-            </div>
+            <p className="text-[13px] font-semibold">Zacx API setup</p>
             <p className="mt-1 text-[12px] text-muted">
-              Reserved for Meta WhatsApp Business API integration.
+              Set <code>ZACX_API_KEY</code> and <code>ZACX_WABA_NUMBER</code> (digits with country code, e.g.{' '}
+              <code>919705182126</code>) in Cloudflare Workers. Free-form text works anytime a contact has messaged you in the last 24 hours.
             </p>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <code className="min-w-0 break-all rounded-lg bg-white px-2 py-1 text-[12px]">{webhookUrl}</code>
-              <CopyButton value={webhookUrl} label="Copy URL" />
-            </div>
           </div>
           <div className="rounded-2xl border border-line bg-paper p-4">
             <p className="text-[13px] font-semibold">Scheduled jobs</p>
@@ -178,6 +162,8 @@ export default async function AutomationPage() {
             hitCount: rule.hitCount,
           }))}
           canWrite={can(role, 'automation:write') && automationEnabled}
+          canTest={can(role, 'automation:write')}
+          defaultTestPhone={restaurant.whatsappNumber}
         />
       </section>
 

@@ -154,15 +154,26 @@ function RuleDialog({ rule, onClose }: { rule?: RuleRow; onClose: () => void }) 
   )
 }
 
-export function RulesManager({ rules, canWrite }: { rules: RuleRow[]; canWrite: boolean }) {
+export function RulesManager({
+  rules,
+  canWrite,
+  canTest = false,
+  defaultTestPhone = '',
+}: {
+  rules: RuleRow[]
+  canWrite: boolean
+  canTest?: boolean
+  defaultTestPhone?: string
+}) {
   const [dialog, setDialog] = useState<{ rule?: RuleRow } | null>(null)
+  const [testPhone, setTestPhone] = useState(defaultTestPhone.replace(/^\+?91/, ''))
   const [testState, setTestState] = useState<{ ok: boolean; message: string } | null>(null)
   const [testing, startTest] = useTransition()
 
   function sendTest() {
     setTestState(null)
     startTest(async () => {
-      const result = await sendTestWhatsapp()
+      const result = await sendTestWhatsapp(testPhone)
       if (!result.ok) {
         setTestState({ ok: false, message: result.error })
         return
@@ -171,8 +182,8 @@ export function RulesManager({ rules, canWrite }: { rules: RuleRow[]; canWrite: 
         ok: true,
         message:
           result.status === 'dry_run'
-            ? 'Automated WhatsApp Business API delivery is coming soon — your message template has been saved in the log.'
-            : 'Test message sent to your WhatsApp number.',
+            ? 'ZACX_API_KEY / ZACX_WABA_NUMBER not configured yet — message was logged only.'
+            : `Sent via Zacx WhatsApp!${result.messageId ? ` ID: ${result.messageId}` : ''}${result.chatWindow === 'active' ? ' · 24h window active' : ''}`,
       })
     })
   }
@@ -181,21 +192,39 @@ export function RulesManager({ rules, canWrite }: { rules: RuleRow[]; canWrite: 
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-[22px] leading-tight">FAQ auto-responders</h2>
+          <h2 className="text-[22px] leading-tight">Test Zacx &amp; FAQ auto-responders</h2>
           <p className="mt-1 text-[13px] text-muted">
-            First matching keyword wins. Replies are logged and hit counts show what guests ask most.
+            Send a live free-form test message to any number with an active 24h chat window on Zacx.
           </p>
         </div>
-        {canWrite ? (
-          <div className="flex flex-wrap gap-2">
-            <span className="dg-chip border-line bg-stone text-muted">
-              Auto-send · Coming soon
-            </span>
+        <div className="flex flex-wrap items-center gap-2">
+          {canTest ? (
+            <>
+              <input
+                type="tel"
+                inputMode="tel"
+                value={testPhone}
+                onChange={(e) => setTestPhone(e.target.value)}
+                placeholder="10-digit WhatsApp no."
+                className="dg-input w-44 py-1.5 font-mono text-[13px]"
+                aria-label="Test WhatsApp phone number"
+              />
+              <button
+                type="button"
+                onClick={sendTest}
+                disabled={testing}
+                className="dg-btn dg-btn-outline dg-btn-sm"
+              >
+                {testing ? 'Sending…' : 'Send test WhatsApp'}
+              </button>
+            </>
+          ) : null}
+          {canWrite ? (
             <button type="button" onClick={() => setDialog({})} className="dg-btn dg-btn-primary dg-btn-sm">
               <Plus className="size-4" aria-hidden="true" /> Add auto-reply
             </button>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
       </div>
 
       {testState ? (

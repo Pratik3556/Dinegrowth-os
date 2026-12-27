@@ -23,6 +23,7 @@ import {
   istTimeString,
 } from '@/lib/format'
 import { brevoConfigured } from '@/lib/email/config'
+import { zacxIsConfigured } from '@/lib/whatsapp'
 
 export const metadata = { title: 'Home' }
 export const dynamic = 'force-dynamic'
@@ -60,10 +61,12 @@ export default async function DashboardHome({
       detail: brevoConfigured() ? 'Booking confirmations & OTP emails live' : 'Add BREVO_API_KEY to send emails',
     },
     {
-      label: 'WhatsApp Business API',
-      status: 'Coming soon',
-      tone: 'soon',
-      detail: 'Automated WhatsApp reminders & bots coming soon — direct wa.me links work today',
+      label: 'Zacx WhatsApp',
+      status: zacxIsConfigured() ? 'Live' : 'Setup pending',
+      tone: zacxIsConfigured() ? 'ok' : 'warn',
+      detail: zacxIsConfigured()
+        ? 'Connected via Zacx Public API v1 (single central number)'
+        : 'Add ZACX_API_KEY & ZACX_WABA_NUMBER to send messages',
     },
     {
       label: 'Google review link',
