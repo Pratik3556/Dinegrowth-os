@@ -3,7 +3,8 @@ import { headers } from 'next/headers'
 import { db } from '@/lib/db'
 import { trackingLinks } from '@/lib/db/schema'
 import { getContext } from '@/lib/auth/context'
-import { generateQrPng, generateQrSvg } from '@/lib/qr'
+import { generateQrPng, generateQrSvg, resolveLogoDataUri } from '@/lib/qr'
+import { getThemePreset, resolveBranding } from '@/lib/branding'
 import { resolveAppUrl } from '@/lib/urls'
 
 /** Plain print-ready QR for the active outlet's tracked link. */
@@ -22,13 +23,18 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
   const url = new URL(request.url)
   const format = url.searchParams.get('format') === 'svg' ? 'svg' : 'png'
   const download = url.searchParams.get('download') === '1'
+  const withLogo = url.searchParams.get('logo') !== '0'
   const size = Math.min(2048, Math.max(256, Number(url.searchParams.get('size') ?? '1024') || 1024))
   const target = `${resolveAppUrl(await headers())}/go/${link.code}`
+  const branding = resolveBranding(context.restaurant.branding)
+  const theme = getThemePreset(branding.themeId)
+  const color = url.searchParams.get('color') || theme.ink
 
   const disposition = `${download ? 'attachment' : 'inline'}; filename="dinegrowth-${link.code}.${format}"`
 
   if (format === 'svg') {
-    const svg = await generateQrSvg(target)
+    const logoDataUri = withLogo ? await resolveLogoDataUri(context.restaurant.logoUrl) : null
+    const svg = await generateQrSvg(target, color, { logoDataUri })
     return new Response(svg, {
       headers: {
         'content-type': 'image/svg+xml; charset=utf-8',
@@ -38,7 +44,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
     })
   }
 
-  const png = await generateQrPng(target, size)
+  const png = await generateQrPng(target, size, color)
   return new Response(new Uint8Array(png), {
     headers: {
       'content-type': 'image/png',

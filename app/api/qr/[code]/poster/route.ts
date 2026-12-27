@@ -3,7 +3,7 @@ import { headers } from 'next/headers'
 import { db } from '@/lib/db'
 import { trackingLinks } from '@/lib/db/schema'
 import { getContext } from '@/lib/auth/context'
-import { buildPosterSvg, POSTER_TEMPLATES, type PosterTemplate } from '@/lib/qr'
+import { buildPosterSvg, resolveLogoDataUri, POSTER_TEMPLATES, type PosterTemplate } from '@/lib/qr'
 import { getThemePreset, resolveBranding } from '@/lib/branding'
 import { formatPhoneDisplay } from '@/lib/phone'
 import { resolveAppUrl } from '@/lib/urls'
@@ -27,11 +27,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
     ? (requested as PosterTemplate)
     : 'table_tent'
   const download = url.searchParams.get('download') === '1'
+  const withLogo = url.searchParams.get('logo') !== '0'
 
   const appUrl = resolveAppUrl(await headers())
   const restaurant = context.restaurant
   const branding = resolveBranding(restaurant.branding)
   const theme = getThemePreset(branding.themeId)
+  const logoDataUri = withLogo ? await resolveLogoDataUri(restaurant.logoUrl) : null
 
   const svg = await buildPosterSvg({
     template,
@@ -39,13 +41,15 @@ export async function GET(request: Request, { params }: { params: Promise<{ code
     restaurantName: restaurant.name,
     place: [restaurant.locality, restaurant.city].filter(Boolean).join(', '),
     phone: formatPhoneDisplay(restaurant.phone),
-    menuUrl: `${appUrl.replace(/^https?:\/\//, '')}/r/${restaurant.slug}`,
+    menuUrl: `${appUrl}/r/${restaurant.slug}`,
     tableLabel: url.searchParams.get('table')?.slice(0, 20) || undefined,
     primaryColor: branding.primaryColor,
     paperColor: theme.paper,
     inkColor: theme.ink,
     mutedColor: theme.muted,
     lineColor: theme.line,
+    design: { showLogo: withLogo },
+    logoDataUri,
   })
 
   return new Response(svg, {

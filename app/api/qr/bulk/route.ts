@@ -6,6 +6,7 @@ import { db } from '@/lib/db'
 import { restaurantTables } from '@/lib/db/schema'
 import { resolveAppUrl } from '@/lib/urls'
 import { buildBulkQrZip, expandTableLabels, signBulkQrToken, type BulkQrTableEntry } from '@/lib/qr-bulk'
+import type { QrDesignOptions } from '@/lib/qr'
 import { POSTER_TEMPLATES, type PosterTemplate } from '@/lib/poster-meta'
 import { randomToken, escapeHtml } from '@/lib/security'
 import { sendEmail } from '@/lib/email/brevo'
@@ -34,6 +35,7 @@ export async function POST(request: Request) {
     template?: string
     includePosters?: boolean
     email?: string
+    design?: QrDesignOptions
   }
 
   try {
@@ -96,6 +98,7 @@ export async function POST(request: Request) {
       zone,
       template,
       includePosters,
+      design: body.design,
       exp: Date.now() + 7 * 86_400_000,
     })
     const downloadUrl = `${appUrl}/api/qr/bulk-download?token=${encodeURIComponent(token)}`
@@ -124,6 +127,7 @@ export async function POST(request: Request) {
     zone,
     template,
     includePosters,
+    design: body.design,
   })
 
   return new Response(new Uint8Array(zipBytes), {

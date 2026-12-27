@@ -30,6 +30,7 @@ export async function GET(request: Request) {
     zone: payload.zone,
     template: payload.template,
     includePosters: payload.includePosters,
+    design: payload.design,
   })
 
   return new Response(new Uint8Array(zipBytes), {

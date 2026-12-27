@@ -1,7 +1,13 @@
 import { createHmac } from 'node:crypto'
 import { strToU8, zipSync } from 'fflate'
 import { safeEqual } from '@/lib/security'
-import { buildPosterSvg, generateQrSvg, type PosterTemplate } from '@/lib/qr'
+import {
+  buildPosterSvg,
+  generateQrSvg,
+  resolveLogoDataUri,
+  type PosterTemplate,
+  type QrDesignOptions,
+} from '@/lib/qr'
 import { formatPhoneDisplay } from '@/lib/phone'
 import { getThemePreset, resolveBranding } from '@/lib/branding'
 import type { Restaurant } from '@/lib/db/schema'
@@ -14,6 +20,7 @@ export type BulkQrPayload = {
   zone: string
   template: PosterTemplate
   includePosters: boolean
+  design?: QrDesignOptions
   exp: number
 }
 
@@ -71,7 +78,7 @@ function safeFileSlug(value: string): string {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') || 'table'
 }
 
-/** Builds a print-ready ZIP archive in memory (zero R2 storage used) using unique dine-<code> URLs. */
+/** Builds a print-ready ZIP archive in memory (zero R2 storage used) with full custom QR branding & logo. */
 export async function buildBulkQrZip(input: {
   restaurant: Restaurant
   appUrl: string
@@ -79,12 +86,18 @@ export async function buildBulkQrZip(input: {
   zone: string
   template: PosterTemplate
   includePosters: boolean
+  design?: QrDesignOptions
 }): Promise<Uint8Array> {
   const branding = resolveBranding(input.restaurant.branding)
   const theme = getThemePreset(branding.themeId)
   const place = [input.restaurant.locality, input.restaurant.city].filter(Boolean).join(', ')
   const phone = formatPhoneDisplay(input.restaurant.phone)
   const menuUrl = `${input.appUrl}/r/${input.restaurant.slug}`
+
+  const design = input.design ?? {}
+  const showLogo = design.showLogo !== false
+  const logoSource = showLogo ? (design.logoUrl || input.restaurant.logoUrl) : null
+  const logoDataUri = logoSource ? await resolveLogoDataUri(logoSource) : null
 
   const files: Record<string, Uint8Array> = {}
   const manifestLines: string[] = ['Table Label,Zone,Unique Code,Target URL']
@@ -96,7 +109,11 @@ export async function buildBulkQrZip(input: {
       `"${tbl.label.replace(/"/g, '""')}","${input.zone.replace(/"/g, '""')}","${tbl.qrCode}","${target}"`,
     )
 
-    const qrSvg = await generateQrSvg(target, theme.ink)
+    const qrSvg = await generateQrSvg(target, design.qrColor ?? theme.ink, {
+      lightColor: design.qrBgColor ?? '#ffffff',
+      logoDataUri,
+      logoShape: design.logoShape ?? 'rounded',
+    })
     files[`qr-svg/${fileSlug}.svg`] = strToU8(qrSvg)
 
     if (input.includePosters) {
@@ -108,11 +125,13 @@ export async function buildBulkQrZip(input: {
         phone,
         menuUrl,
         tableLabel: input.template === 'takeaway_flyer' ? undefined : tbl.label,
-        primaryColor: branding.primaryColor,
-        paperColor: theme.paper,
-        inkColor: theme.ink,
+        primaryColor: design.primaryColor ?? branding.primaryColor,
+        paperColor: design.paperColor ?? theme.paper,
+        inkColor: design.inkColor ?? theme.ink,
         mutedColor: theme.muted,
         lineColor: theme.line,
+        design,
+        logoDataUri,
       })
       files[`posters/${fileSlug}-${input.template}.svg`] = strToU8(posterSvg)
     }
