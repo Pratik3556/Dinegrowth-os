@@ -334,6 +334,7 @@ export function GuestsManager({
   const [query, setQuery] = useState('')
   const [visible, setVisible] = useState(40)
   const [guestDialog, setGuestDialog] = useState<{ guest?: GuestRow } | null>(null)
+  const [selectedGuest, setSelectedGuest] = useState<GuestRow | null>(null)
   const [importOpen, setImportOpen] = useState(false)
 
   const segCounts = useMemo(() => {
@@ -469,120 +470,223 @@ export function GuestsManager({
           ) : null}
         </div>
       ) : (
-        <ul className="grid gap-3">
-          {filtered.slice(0, visible).map((guest) => {
-            const birthdayDays = daysUntilAnnual(guest.birthday, todayIso)
-            const birthdaySoon = birthdayDays !== null && birthdayDays <= 7
-            const anniversaryDays = daysUntilAnnual(guest.anniversary, todayIso)
-            const anniversarySoon = anniversaryDays !== null && anniversaryDays <= 7
-            return (
-              <li key={guest.id} className="dg-card p-4">
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
-                  <div className="flex min-w-0 flex-1 items-start gap-3">
-                    <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-peach text-[14px] font-bold uppercase">
-                      {initials(guest.name, guest.phone)}
-                    </span>
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <h2 className="text-[16px] leading-tight">{guest.name || 'Unnamed guest'}</h2>
+        <div className="dg-card overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="dg-table">
+              <thead>
+                <tr>
+                  <th>Guest</th>
+                  <th>Phone</th>
+                  <th>Live status</th>
+                  <th className="text-right">Visits</th>
+                  <th className="text-right">Dine-in</th>
+                  <th className="text-right">Last seen</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.slice(0, visible).map((guest) => {
+                  const birthdayDays = daysUntilAnnual(guest.birthday, todayIso)
+                  const birthdaySoon = birthdayDays !== null && birthdayDays <= 7
+                  return (
+                    <tr
+                      key={guest.id}
+                      onClick={() => setSelectedGuest(guest)}
+                      className="cursor-pointer transition-colors hover:bg-paper"
+                    >
+                      <td>
+                        <div className="flex items-center gap-2.5">
+                          <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-peach text-[11px] font-bold uppercase text-ink">
+                            {initials(guest.name, guest.phone)}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate text-[13.5px] font-semibold text-ink">
+                              {guest.name || 'Unnamed guest'}
+                              {birthdaySoon ? (
+                                <span className="ml-1.5 rounded-full bg-pink px-1.5 py-0.5 text-[10px] font-bold">
+                                  {birthdayDays === 0 ? 'Bday' : `${birthdayDays}d`}
+                                </span>
+                              ) : null}
+                            </p>
+                            {guest.email ? (
+                              <p className="truncate text-[11.5px] text-muted">{guest.email}</p>
+                            ) : null}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="whitespace-nowrap font-mono text-[12.5px] text-ink">
+                        {formatPhoneDisplay(guest.phone)}
+                      </td>
+                      <td>
                         {guest.liveTableStatus ? (
                           <span
                             className={
                               guest.isTableActive
-                                ? 'dg-chip border-[#2a7a3b] bg-[#f3f8f2] font-semibold text-[#224d28]'
-                                : 'dg-chip border-line bg-paper text-muted'
+                                ? 'dg-chip border-[#2a7a3b] bg-[#f3f8f2] text-[11px] font-semibold text-[#224d28]'
+                                : 'dg-chip border-line bg-paper text-[11px] text-muted'
                             }
                           >
                             {guest.isTableActive ? '● ' : ''}
                             {guest.liveTableStatus}
                           </span>
-                        ) : null}
-                        {guest.marketingOptIn ? (
-                          <span className="dg-chip border-green-line bg-green">Opted in</span>
                         ) : (
-                          <span className="dg-chip border-line bg-paper text-muted">No marketing consent</span>
+                          <span className="text-[12px] text-muted">—</span>
                         )}
-                        {guest.highParty ? <span className="dg-chip border-blue bg-blue">High-party</span> : null}
-                        {birthdaySoon ? (
-                          <span className="dg-chip border-pink-line bg-pink">
-                            {birthdayDays === 0 ? 'Birthday today' : `Birthday in ${birthdayDays}d`}
-                          </span>
-                        ) : null}
-                        {anniversarySoon && !birthdaySoon ? (
-                          <span className="dg-chip border-pink-line bg-pink">
-                            {anniversaryDays === 0 ? 'Anniversary today' : `Anniversary in ${anniversaryDays}d`}
-                          </span>
-                        ) : null}
-                      </div>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
-                        <a href={`tel:${guest.phone}`} className="font-semibold hover:text-red">
-                          {formatPhoneDisplay(guest.phone)}
-                        </a>
-                        {guest.email ? <span className="truncate text-muted">{guest.email}</span> : null}
-                      </div>
-                      {guest.tags.length > 0 ? (
-                        <div className="mt-2 flex flex-wrap gap-1.5">
-                          {guest.tags.map((tag) => (
-                            <span key={tag} className="rounded-full border border-line bg-paper px-2 py-0.5 text-[11px] font-semibold">
-                              {tag}
-                            </span>
-                          ))}
-                        </div>
-                      ) : null}
-                      {guest.notes ? (
-                        <p className="mt-2 max-w-2xl text-[12px] leading-relaxed text-muted">{guest.notes}</p>
-                      ) : null}
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-5 lg:shrink-0">
-                    <div>
-                      <p className="text-[11px] font-bold uppercase tracking-[0.055em] text-muted">Visits</p>
-                      <p className="text-[20px] font-bold leading-tight tracking-[-0.04em]">{guest.visitCount}</p>
-                    </div>
-                    {(guest.dineInOrdersCount ?? 0) > 0 ? (
-                      <div>
-                        <p className="text-[11px] font-bold uppercase tracking-[0.055em] text-muted">Dine-in</p>
-                        <p className="font-mono text-[14px] font-bold leading-tight">
-                          {guest.dineInOrdersCount} · {formatInr(guest.dineInSpendInr ?? 0)}
-                        </p>
-                      </div>
-                    ) : null}
-                    <div>
-                      <p className="text-[11px] font-bold uppercase tracking-[0.055em] text-muted">Last seen</p>
-                      <p className="text-[14px] font-semibold">{relativeDays(guest.lastVisitAt)}</p>
-                    </div>
-                  </div>
-
-                  {canWrite ? (
-                    <div className="flex flex-wrap items-center gap-2 lg:shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setGuestDialog({ guest })}
-                        className="dg-btn dg-btn-outline dg-btn-sm"
-                      >
-                        Edit
-                      </button>
-                      <ActionButton
-                        action={deleteGuest.bind(null, guest.id)}
-                        label="Delete"
-                        pendingLabel="…"
-                        confirmText={`Delete ${guest.name || guest.phone} from the guest book? Their bookings stay, but the profile is removed.`}
-                        className="rounded-full border border-line px-3 py-1.5 text-[12px] font-semibold text-muted hover:border-red hover:text-red"
-                      />
-                    </div>
-                  ) : null}
-                </div>
-              </li>
-            )
-          })}
-        </ul>
+                      </td>
+                      <td className="text-right font-mono text-[13px] font-semibold tabular-nums">
+                        {guest.visitCount}
+                      </td>
+                      <td className="whitespace-nowrap text-right font-mono text-[12.5px] tabular-nums">
+                        {(guest.dineInOrdersCount ?? 0) > 0
+                          ? `${guest.dineInOrdersCount} · ${formatInr(guest.dineInSpendInr ?? 0)}`
+                          : '—'}
+                      </td>
+                      <td className="whitespace-nowrap text-right text-[12.5px] text-muted">
+                        {relativeDays(guest.lastVisitAt)}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
       )}
 
       {filtered.length > visible ? (
         <button type="button" onClick={() => setVisible((n) => n + 40)} className="dg-btn dg-btn-outline justify-self-center">
           Show more guests ({filtered.length - visible} left)
         </button>
+      ) : null}
+
+      {selectedGuest ? (
+        <Modal
+          eyebrow="Guest profile"
+          title={selectedGuest.name || 'Unnamed guest'}
+          subtitle={formatPhoneDisplay(selectedGuest.phone)}
+          onClose={() => setSelectedGuest(null)}
+          widthClass="max-w-md"
+        >
+          <div className="grid gap-4">
+            {selectedGuest.liveTableStatus ? (
+              <div
+                className={
+                  selectedGuest.isTableActive
+                    ? 'rounded-xl border border-[#cde0cc] bg-[#f3f8f2] px-3.5 py-2.5 text-[13px] font-semibold text-[#224d28]'
+                    : 'rounded-xl border border-line bg-paper px-3.5 py-2.5 text-[13px] text-muted'
+                }
+              >
+                {selectedGuest.isTableActive ? '● ' : ''}
+                {selectedGuest.liveTableStatus}
+              </div>
+            ) : null}
+
+            <dl className="grid grid-cols-3 gap-2.5 text-center">
+              <div className="rounded-xl border border-line bg-paper/70 p-3">
+                <dt className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">Visits</dt>
+                <dd className="mt-1 font-mono text-[18px] font-bold text-ink">{selectedGuest.visitCount}</dd>
+              </div>
+              <div className="rounded-xl border border-line bg-paper/70 p-3">
+                <dt className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">Orders</dt>
+                <dd className="mt-1 font-mono text-[18px] font-bold text-ink">{selectedGuest.dineInOrdersCount ?? 0}</dd>
+              </div>
+              <div className="rounded-xl border border-line bg-paper/70 p-3">
+                <dt className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">Spend</dt>
+                <dd className="mt-1 font-mono text-[15px] font-bold text-ink">{formatInr(selectedGuest.dineInSpendInr ?? 0)}</dd>
+              </div>
+            </dl>
+
+            <div className="grid gap-2 rounded-xl border border-line p-3.5 text-[13px]">
+              <div className="flex justify-between gap-2">
+                <span className="text-muted">Phone</span>
+                <a href={`tel:${selectedGuest.phone}`} className="font-mono font-semibold hover:text-red">
+                  {formatPhoneDisplay(selectedGuest.phone)}
+                </a>
+              </div>
+              {selectedGuest.email ? (
+                <div className="flex justify-between gap-2">
+                  <span className="text-muted">Email</span>
+                  <span className="truncate font-medium text-ink">{selectedGuest.email}</span>
+                </div>
+              ) : null}
+              <div className="flex justify-between gap-2">
+                <span className="text-muted">Last seen</span>
+                <span className="font-medium text-ink">{relativeDays(selectedGuest.lastVisitAt)}</span>
+              </div>
+              <div className="flex justify-between gap-2">
+                <span className="text-muted">Marketing</span>
+                <span className="font-medium text-ink">
+                  {selectedGuest.marketingOptIn ? 'Opted in' : 'Not opted in'}
+                </span>
+              </div>
+              {selectedGuest.birthday ? (
+                <div className="flex justify-between gap-2">
+                  <span className="text-muted">Birthday</span>
+                  <span className="font-mono text-ink">{selectedGuest.birthday}</span>
+                </div>
+              ) : null}
+              {selectedGuest.anniversary ? (
+                <div className="flex justify-between gap-2">
+                  <span className="text-muted">Anniversary</span>
+                  <span className="font-mono text-ink">{selectedGuest.anniversary}</span>
+                </div>
+              ) : null}
+            </div>
+
+            {selectedGuest.tags.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {selectedGuest.tags.map((tag) => (
+                  <span key={tag} className="dg-chip bg-paper text-[11.5px]">
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            ) : null}
+
+            {selectedGuest.notes ? (
+              <p className="rounded-xl bg-paper px-3.5 py-2.5 text-[12.5px] leading-relaxed text-muted">
+                {selectedGuest.notes}
+              </p>
+            ) : null}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-4">
+              <div className="flex gap-2">
+                <a href={`tel:${selectedGuest.phone}`} className="dg-btn dg-btn-outline dg-btn-sm">
+                  Call
+                </a>
+                <a
+                  href={`https://wa.me/${selectedGuest.phone.replace(/\D/g, '')}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="dg-btn dg-btn-outline dg-btn-sm"
+                >
+                  WhatsApp
+                </a>
+              </div>
+              {canWrite ? (
+                <div className="flex gap-2">
+                  <ActionButton
+                    action={deleteGuest.bind(null, selectedGuest.id)}
+                    label="Delete"
+                    pendingLabel="…"
+                    confirmText={`Delete ${selectedGuest.name || selectedGuest.phone} from the guest book?`}
+                    className="rounded-full border border-line px-3 py-1.5 text-[12px] font-semibold text-muted hover:border-red hover:text-red"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const g = selectedGuest
+                      setSelectedGuest(null)
+                      setGuestDialog({ guest: g })
+                    }}
+                    className="dg-btn dg-btn-primary dg-btn-sm"
+                  >
+                    Edit guest
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </Modal>
       ) : null}
 
       {guestDialog ? <GuestDialog guest={guestDialog.guest} onClose={() => setGuestDialog(null)} /> : null}

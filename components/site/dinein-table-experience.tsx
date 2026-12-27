@@ -851,13 +851,14 @@ export function DineInTableExperience({
 
       {/* Checkout Drawer (NO payment asked — name & phone required!) */}
       {checkoutOpen ? (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#1e100f]/50 backdrop-blur-[2px] sm:items-center sm:p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1e100f]/45 p-4 backdrop-blur-[2px]">
           <form
             onSubmit={placeOrder}
-            className="dg-card flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-b-none sm:rounded-b-2xl"
+            className="dg-card flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden bg-white shadow-[0_24px_64px_rgba(30,16,15,0.22)]"
           >
-            <div className="flex items-center justify-between border-b border-line px-5 py-4">
+            <div className="flex shrink-0 items-center justify-between border-b border-line px-5 py-4">
               <div>
+                <p className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-muted">Checkout</p>
                 <h2 className="font-display text-[24px] leading-tight">Confirm your order</h2>
                 <p className="text-[12px] text-muted">
                   {tableLabel ? `Table ${tableLabel}${tableZone ? ` (${tableZone})` : ''}` : 'Enter your table number'} · Pay after dining — no online payment required.
@@ -868,7 +869,7 @@ export function DineInTableExperience({
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-5 grid gap-4">
+            <div className="no-scrollbar flex-1 overflow-y-auto p-5 grid gap-4">
               <ul className="divide-y divide-[#efeae3] rounded-xl border border-line px-4">
                 {cartLines.map((line) => (
                   <li key={line.item.id} className="flex items-center justify-between gap-3 py-3 text-[13.5px]">
@@ -998,11 +999,11 @@ export function DineInTableExperience({
 
       {/* Live Order Tracking & Table Bill Modal */}
       {trackOpen && tracked ? (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#1e100f]/50 backdrop-blur-[2px] sm:items-center sm:p-4">
-          <div className="dg-card flex max-h-[90dvh] w-full max-w-md flex-col overflow-hidden rounded-b-none sm:rounded-b-2xl">
-            <div className="flex items-center justify-between border-b border-line px-5 py-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1e100f]/45 p-4 backdrop-blur-[2px]">
+          <div className="dg-card flex max-h-[88dvh] w-full max-w-md flex-col overflow-hidden bg-white shadow-[0_24px_64px_rgba(30,16,15,0.22)]">
+            <div className="flex shrink-0 items-center justify-between border-b border-line px-5 py-4">
               <div>
-                <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+                <p className="font-mono text-[10.5px] font-semibold uppercase tracking-[0.1em] text-muted">
                   Table {tracked.tableLabel} Reserved
                 </p>
                 <h2 className="font-display text-[24px] leading-tight">{tracked.orderNumber}</h2>
@@ -1012,7 +1013,7 @@ export function DineInTableExperience({
               </button>
             </div>
 
-            <div className="grid gap-5 overflow-y-auto p-5">
+            <div className="no-scrollbar grid gap-5 overflow-y-auto p-5">
               {/* Stepper */}
               <ol className="grid gap-2.5">
                 {ORDER_STEPS.map((st, idx) => {

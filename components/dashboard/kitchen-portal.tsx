@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Bell, ChefHat, Maximize2, PackageX, Volume2, VolumeX, X } from 'lucide-react'
+import { Bell, ChefHat, Maximize2, PackageX, Search, Volume2, VolumeX, X } from 'lucide-react'
 import { ShiftBreakBar } from '@/components/dashboard/shift-break-bar'
 import type { ActiveShiftView } from '@/lib/services/shifts'
 import type { KitchenStation } from '@/lib/db/schema'
@@ -81,6 +81,7 @@ export function KitchenPortal({
   const [station, setStation] = useState<'all' | KitchenStation>('all')
   const [sound, setSound] = useState(soundDefault)
   const [stockOpen, setStockOpen] = useState(false)
+  const [stockSearch, setStockSearch] = useState('')
   const [busyId, setBusyId] = useState<string | null>(null)
   const [, setTick] = useState(0)
   const versionRef = useRef(initialVersion)
@@ -373,8 +374,27 @@ export function KitchenPortal({
                 <X className="size-5" />
               </button>
             </div>
-            <ul className="divide-y divide-[#efeae3] overflow-y-auto px-5 py-2">
-              {stock.map((item) => (
+            <div className="border-b border-line px-5 py-3">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+                <input
+                  type="search"
+                  value={stockSearch}
+                  onChange={(e) => setStockSearch(e.target.value)}
+                  placeholder="Search menu items…"
+                  className="dg-input py-2 pl-9 text-[13px]"
+                  aria-label="Search stock items"
+                />
+              </div>
+            </div>
+            <ul className="no-scrollbar divide-y divide-[#efeae3] overflow-y-auto px-5 py-2">
+              {stock
+                .filter((i) => {
+                  const q = stockSearch.trim().toLowerCase()
+                  if (!q) return true
+                  return i.name.toLowerCase().includes(q) || i.categoryName.toLowerCase().includes(q)
+                })
+                .map((item) => (
                 <li key={item.id} className="flex items-center justify-between gap-3 py-3">
                   <div>
                     <p className={cn('text-[13.5px] font-semibold', !item.isAvailable && 'text-muted line-through')}>

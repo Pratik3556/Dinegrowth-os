@@ -234,8 +234,8 @@ export function DineInOrderBar({
       ) : null}
 
       {open ? (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#1e100f]/45 sm:items-center sm:p-4">
-          <div className="dg-card flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-t-[22px] sm:rounded-[22px]">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1e100f]/45 p-4 backdrop-blur-[2px]">
+          <div className="dg-card flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden bg-white shadow-[0_24px_64px_rgba(30,16,15,0.22)]">
             <div className="flex items-center justify-between border-b border-line px-5 py-4">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-muted">

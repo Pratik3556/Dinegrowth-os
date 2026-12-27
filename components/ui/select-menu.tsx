@@ -29,6 +29,7 @@ export function SelectMenu({
   required,
 }: SelectMenuProps) {
   const [open, setOpen] = useState(false)
+  const [openUp, setOpenUp] = useState(false)
   const [value, setValue] = useState(defaultValue)
   const [activeIndex, setActiveIndex] = useState(() =>
     Math.max(0, options.findIndex((o) => o.value === defaultValue)),
@@ -42,14 +43,40 @@ export function SelectMenu({
 
   const selected = options.find((o) => o.value === value)
 
+  function computeDirection() {
+    const rect = buttonRef.current?.getBoundingClientRect()
+    if (!rect) return
+    const spaceBelow = window.innerHeight - rect.bottom
+    const spaceAbove = rect.top
+    const needed = Math.min(264, options.length * 40 + 16)
+    setOpenUp(spaceBelow < needed && spaceAbove > spaceBelow)
+  }
+
+  function toggleOpen() {
+    if (disabled) return
+    if (!open) computeDirection()
+    setOpen((o) => !o)
+  }
+
   useEffect(() => {
     if (!open) return
+    computeDirection()
     function onPointerDown(event: PointerEvent) {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
     }
+    function onViewportChange() {
+      computeDirection()
+    }
     document.addEventListener('pointerdown', onPointerDown)
-    return () => document.removeEventListener('pointerdown', onPointerDown)
-  }, [open])
+    window.addEventListener('resize', onViewportChange)
+    window.addEventListener('scroll', onViewportChange, true)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('resize', onViewportChange)
+      window.removeEventListener('scroll', onViewportChange, true)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, options.length])
 
   useEffect(() => {
     if (!open) return
@@ -72,6 +99,7 @@ export function SelectMenu({
       if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(event.key)) {
         event.preventDefault()
         setActiveIndex(Math.max(0, options.findIndex((o) => o.value === value)))
+        computeDirection()
         setOpen(true)
       }
       return
@@ -122,10 +150,10 @@ export function SelectMenu({
         aria-expanded={open}
         aria-controls={listboxId}
         aria-labelledby={label ? labelId : undefined}
-        onClick={() => setOpen((o) => !o)}
+        onClick={toggleOpen}
         onKeyDown={onKeyDown}
         className={cn(
-          'flex w-full items-center justify-between gap-3 rounded-xl border border-line bg-white px-3.5 py-2.5 text-left text-[15px] text-ink transition-colors',
+          'flex w-full items-center justify-between gap-3 rounded-xl border border-line bg-white px-3.5 py-2.5 text-left text-[14.5px] text-ink transition-colors',
           'hover:border-rose focus-visible:border-rose disabled:cursor-not-allowed disabled:opacity-55',
           open && 'border-rose',
         )}
@@ -155,7 +183,10 @@ export function SelectMenu({
           role="listbox"
           aria-labelledby={label ? labelId : undefined}
           tabIndex={-1}
-          className="absolute z-40 mt-2 max-h-64 w-full overflow-auto rounded-xl border border-line bg-white p-1.5 shadow-[0_18px_40px_rgba(57,19,20,0.12)]"
+          className={cn(
+            'no-scrollbar absolute z-50 max-h-64 w-full overflow-y-auto rounded-xl border border-line bg-white p-1.5 shadow-[0_18px_40px_rgba(30,16,15,0.16)]',
+            openUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5',
+          )}
         >
           {options.map((option, index) => {
             const isSelected = option.value === value
@@ -173,14 +204,14 @@ export function SelectMenu({
                   isSelected && 'font-semibold',
                 )}
               >
-                <span>
+                <span className="truncate">
                   {option.label}
                   {option.hint ? (
                     <span className="ml-2 text-xs font-normal text-muted">{option.hint}</span>
                   ) : null}
                 </span>
                 {isSelected ? (
-                  <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3.5 text-red">
+                  <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3.5 shrink-0 text-red">
                     <path
                       d="M3 8.5l3.2 3L13 4.5"
                       fill="none"

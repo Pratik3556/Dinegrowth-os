@@ -189,7 +189,7 @@ export function BookingDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#2a0d0d]/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-5">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1e100f]/45 p-4 backdrop-blur-[2px]">
       <button
         type="button"
         aria-label="Close booking dialog"
@@ -202,26 +202,26 @@ export function BookingDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="booking-dialog-title"
-        className="relative z-10 max-h-[94vh] w-full max-w-lg overflow-y-auto rounded-t-[24px] border border-line bg-paper shadow-[0_30px_80px_rgba(57,19,20,0.3)] sm:rounded-[24px]"
+        className="dg-card relative z-10 flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden bg-white shadow-[0_24px_64px_rgba(30,16,15,0.22)]"
       >
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-line bg-paper/95 px-5 py-4 backdrop-blur sm:px-6">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-5 py-4">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.06em] text-muted">Book a table</p>
-            <p className="text-[15px] font-bold leading-tight">{restaurantName}</p>
+            <p className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-muted">Book a table</p>
+            <p className="font-display text-[22px] leading-tight text-ink">{restaurantName}</p>
           </div>
           <button
             type="button"
             onClick={close}
             aria-label="Close booking dialog"
-            className="flex size-9 items-center justify-center rounded-full border border-line bg-white text-ink transition-colors hover:bg-soft"
+            className="text-muted transition-colors hover:text-ink"
           >
-            <svg viewBox="0 0 16 16" className="size-4" aria-hidden="true">
+            <svg viewBox="0 0 16 16" className="size-4.5" aria-hidden="true">
               <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
             </svg>
           </button>
         </div>
 
-        <div className="px-5 py-5 sm:px-6">
+        <div className="no-scrollbar flex-1 overflow-y-auto px-5 py-5">
           {confirmed ? (
             <div className="py-4 text-center">
               <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-green">

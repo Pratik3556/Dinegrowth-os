@@ -9,6 +9,7 @@ import {
   Lock,
   Plus,
   Printer,
+  Search,
   Volume2,
   VolumeX,
   X,
@@ -121,6 +122,7 @@ export function WaiterPortal({
   const [tableInput, setTableInput] = useState('')
   const [guestName, setGuestName] = useState('')
   const [orderNote, setOrderNote] = useState('')
+  const [menuSearch, setMenuSearch] = useState('')
   const [cart, setCart] = useState<Record<string, number>>({})
   const [createError, setCreateError] = useState('')
   const [creating, setCreating] = useState(false)
@@ -677,7 +679,7 @@ export function WaiterPortal({
                 <X className="size-5" />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto p-5 grid gap-4">
+            <div className="no-scrollbar flex-1 overflow-y-auto p-5 grid gap-4">
               <div className="grid gap-3 sm:grid-cols-2">
                 <label className="block">
                   <span className="mb-1 block text-[12px] font-semibold">Table number *</span>
@@ -693,9 +695,27 @@ export function WaiterPortal({
                 <input className="dg-input" value={orderNote} onChange={(e) => setOrderNote(e.target.value)} placeholder="Less spicy, serve together…" />
               </label>
 
-              <div className="grid gap-1.5">
+              <div className="grid gap-2">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+                  <input
+                    type="search"
+                    value={menuSearch}
+                    onChange={(e) => setMenuSearch(e.target.value)}
+                    placeholder="Search dishes…"
+                    className="dg-input py-2 pl-9 text-[13px]"
+                    aria-label="Search dishes"
+                  />
+                </div>
                 <p className="text-[12px] font-semibold text-muted">Menu items</p>
-                {menuItems.filter((m) => m.isAvailable).map((item) => {
+                {menuItems
+                  .filter((m) => {
+                    if (!m.isAvailable) return false
+                    const q = menuSearch.trim().toLowerCase()
+                    if (!q) return true
+                    return m.name.toLowerCase().includes(q) || m.categoryName.toLowerCase().includes(q)
+                  })
+                  .map((item) => {
                   const qty = cart[item.id] ?? 0
                   return (
                     <div key={item.id} className="flex items-center justify-between gap-2 rounded-xl border border-line px-3 py-2">

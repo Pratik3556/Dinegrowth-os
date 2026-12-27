@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import Image from 'next/image'
-import { Check, Clock, MapPin, MessageCircle, Phone, Plus } from 'lucide-react'
+import { Check, Clock, MapPin, MessageCircle, Phone, Plus, Search } from 'lucide-react'
 import { DietBadge } from '@/components/ui/diet-badge'
 import { BookingDialog, type BookingDateOption } from '@/components/site/booking-dialog'
 import { formatInr } from '@/lib/format'
@@ -53,6 +53,7 @@ export function SiteExperience({
 }) {
   const [bookingOpen, setBookingOpen] = useState(Boolean(initialOpenBooking))
   const [filter, setFilter] = useState<DietFilter>('all')
+  const [menuSearch, setMenuSearch] = useState('')
   const [selected, setSelected] = useState<string[]>([])
 
   const allItems = useMemo(() => categories.flatMap((c) => c.items), [categories])
@@ -77,10 +78,19 @@ export function SiteExperience({
     )
   }
 
+  const q = menuSearch.trim().toLowerCase()
   const visibleCategories = categories
     .map((category) => ({
       ...category,
-      items: category.items.filter((item) => matchesFilter(item, filter)),
+      items: category.items.filter((item) => {
+        if (!matchesFilter(item, filter)) return false
+        if (!q) return true
+        return (
+          item.name.toLowerCase().includes(q) ||
+          (item.description ?? '').toLowerCase().includes(q) ||
+          category.name.toLowerCase().includes(q)
+        )
+      }),
     }))
     .filter((category) => category.items.length > 0)
 
@@ -251,7 +261,19 @@ export function SiteExperience({
                   What we&apos;re cooking today
                 </h2>
               </div>
-              <div className="flex flex-wrap gap-2" role="group" aria-label="Filter dishes by diet">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                <div className="relative min-w-[210px] sm:w-64">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" aria-hidden="true" />
+                  <input
+                    type="search"
+                    value={menuSearch}
+                    onChange={(e) => setMenuSearch(e.target.value)}
+                    placeholder="Search dishes…"
+                    className="dg-input py-1.5 pl-9 text-[13.5px]"
+                    aria-label="Search menu dishes"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Filter dishes by diet">
                 {DIET_FILTERS.map((option) => (
                   <button
                     key={option.value}
@@ -267,6 +289,7 @@ export function SiteExperience({
                     {option.label}
                   </button>
                 ))}
+              </div>
               </div>
             </div>
 
