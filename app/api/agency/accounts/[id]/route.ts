@@ -24,6 +24,7 @@ const patchSchema = z.object({
   agencyNotes: z.string().max(2000).nullable().optional(),
   plan: z.enum(planValues).optional(),
   amountInr: z.number().finite().min(0).max(500_000).optional(),
+  currentPeriodEnd: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
   orderConfig: orderConfigPatchSchema,
 })
 

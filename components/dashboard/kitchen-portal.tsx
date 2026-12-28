@@ -17,7 +17,14 @@ const STATIONS: Array<{ id: 'all' | KitchenStation; label: string }> = [
   { id: 'dessert', label: 'Dessert' },
 ]
 
-type StockItem = { id: string; name: string; isAvailable: boolean; categoryName: string }
+type StockItem = {
+  id: string
+  name: string
+  isAvailable: boolean
+  categoryName: string
+  dailyStock: number | null
+  stockRemaining: number | null
+}
 
 function elapsedMinutes(iso: string): number {
   return Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60_000))
@@ -140,12 +147,54 @@ export function KitchenPortal({
   }
 
   async function toggleStock(itemId: string, nextVal: boolean) {
-    setStock((cur) => cur.map((s) => (s.id === itemId ? { ...s, isAvailable: nextVal } : s)))
-    await fetch(`/api/orders/${itemId}`, {
+    const res = await fetch(`/api/orders/${itemId}`, {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ toggleMenuItemId: itemId, isAvailable: nextVal }),
     })
+    if (res.ok) {
+      const data = (await res.json().catch(() => ({}))) as {
+        item?: { isAvailable: boolean; dailyStock: number | null; stockRemaining: number | null }
+      }
+      setStock((cur) =>
+        cur.map((s) =>
+          s.id === itemId
+            ? {
+                ...s,
+                isAvailable: data.item?.isAvailable ?? nextVal,
+                dailyStock: data.item?.dailyStock ?? s.dailyStock,
+                stockRemaining: data.item?.stockRemaining ?? s.stockRemaining,
+              }
+            : s,
+        ),
+      )
+    }
+  }
+
+  async function adjustStockRemaining(itemId: string, nextQty: number) {
+    const clamped = Math.max(0, Math.min(999, Math.round(nextQty)))
+    const res = await fetch(`/api/orders/${itemId}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ toggleMenuItemId: itemId, stockRemaining: clamped }),
+    })
+    if (res.ok) {
+      const data = (await res.json().catch(() => ({}))) as {
+        item?: { isAvailable: boolean; dailyStock: number | null; stockRemaining: number | null }
+      }
+      setStock((cur) =>
+        cur.map((s) =>
+          s.id === itemId
+            ? {
+                ...s,
+                isAvailable: data.item?.isAvailable ?? clamped > 0,
+                dailyStock: data.item?.dailyStock ?? s.dailyStock,
+                stockRemaining: data.item?.stockRemaining ?? clamped,
+              }
+            : s,
+        ),
+      )
+    }
   }
 
   function filterItems(order: OrderWithItems) {
@@ -194,6 +243,11 @@ export function KitchenPortal({
                   {item.isJain ? (
                     <span className="ml-2 rounded bg-[#eef2e9] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[#224d28]">
                       Jain
+                    </span>
+                  ) : null}
+                  {item.selectedModifiers?.length ? (
+                    <span className="mt-0.5 block text-[11.5px] font-medium text-muted">
+                      + {item.selectedModifiers.map((m) => m.option).join(', ')}
                     </span>
                   ) : null}
                   {item.notes ? (
@@ -395,25 +449,57 @@ export function KitchenPortal({
                   return i.name.toLowerCase().includes(q) || i.categoryName.toLowerCase().includes(q)
                 })
                 .map((item) => (
-                <li key={item.id} className="flex items-center justify-between gap-3 py-3">
-                  <div>
+                <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <div className="min-w-0 flex-1">
                     <p className={cn('text-[13.5px] font-semibold', !item.isAvailable && 'text-muted line-through')}>
                       {item.name}
                     </p>
-                    <p className="text-[11.5px] text-muted">{item.categoryName}</p>
+                    <p className="text-[11.5px] text-muted">
+                      {item.categoryName}
+                      {item.dailyStock !== null ? (
+                        <span className="ml-1.5 font-mono font-medium text-ink">
+                          · {item.stockRemaining ?? 0}/{item.dailyStock} left
+                        </span>
+                      ) : null}
+                    </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => toggleStock(item.id, !item.isAvailable)}
-                    className={cn(
-                      'rounded-full border px-3 py-1 text-[11.5px] font-semibold',
-                      item.isAvailable
-                        ? 'border-[#cde0cc] bg-[#f3f8f2] text-[#224d28]'
-                        : 'border-[#e8cdd0] bg-[#fbf3f4] text-[#9b2c35]',
-                    )}
-                  >
-                    {item.isAvailable ? 'Available' : 'Sold out (86)'}
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    {item.dailyStock !== null ? (
+                      <div className="inline-flex items-center gap-1 rounded-full border border-line bg-paper px-1 py-0.5 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => adjustStockRemaining(item.id, (item.stockRemaining ?? 0) - 1)}
+                          className="size-5 rounded-full bg-white font-bold text-ink hover:bg-stone"
+                          aria-label={`Decrease stock for ${item.name}`}
+                        >
+                          −
+                        </button>
+                        <span className="min-w-5 text-center font-mono font-semibold text-ink">
+                          {item.stockRemaining ?? 0}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => adjustStockRemaining(item.id, (item.stockRemaining ?? 0) + 1)}
+                          className="size-5 rounded-full bg-white font-bold text-ink hover:bg-stone"
+                          aria-label={`Increase stock for ${item.name}`}
+                        >
+                          +
+                        </button>
+                      </div>
+                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => toggleStock(item.id, !item.isAvailable)}
+                      className={cn(
+                        'rounded-full border px-3 py-1 text-[11.5px] font-semibold',
+                        item.isAvailable
+                          ? 'border-[#cde0cc] bg-[#f3f8f2] text-[#224d28]'
+                          : 'border-[#e8cdd0] bg-[#fbf3f4] text-[#9b2c35]',
+                      )}
+                    >
+                      {item.isAvailable ? 'Available' : 'Sold out (86)'}
+                    </button>
+                  </div>
                 </li>
               ))}
             </ul>

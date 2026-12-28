@@ -63,6 +63,11 @@ export default async function OrderPrintPage({ params }: { params: Promise<{ id:
               <td className="py-1 pr-1">
                 {item.nameSnapshot}
                 {item.isJain ? ' (Jain)' : ''}
+                {item.selectedModifiers?.length ? (
+                  <div className="text-[9.5px] text-neutral-600">
+                    + {item.selectedModifiers.map((m) => m.option).join(', ')}
+                  </div>
+                ) : null}
                 {item.notes ? <div className="text-[10px]">* {item.notes}</div> : null}
               </td>
               <td className="py-1 text-center">{item.quantity}</td>

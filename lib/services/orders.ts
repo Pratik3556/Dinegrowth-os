@@ -71,6 +71,7 @@ export type OrderWithItems = {
     isJain: boolean
     notes: string | null
     prepared: boolean
+    selectedModifiers: SelectedModifier[]
   }>
 }
 
@@ -179,14 +180,31 @@ export async function createOrder(input: {
     // Validate & price modifiers strictly server-side
     const verifiedModifiers: SelectedModifier[] = []
     let modifierExtra = 0
-    if (Array.isArray(line.selectedModifiers) && item.modifierGroups?.length) {
-      for (const pick of line.selectedModifiers) {
-        const grp = item.modifierGroups.find((g) => g.name === pick.group)
-        const opt = grp?.options.find((o) => o.name === pick.option)
-        if (grp && opt) {
-          verifiedModifiers.push({ group: grp.name, option: opt.name, priceInr: opt.priceInr })
-          modifierExtra += Math.max(0, Number(opt.priceInr) || 0)
+    const groups = Array.isArray(item.modifierGroups) ? item.modifierGroups : []
+    const picks = Array.isArray(line.selectedModifiers) ? line.selectedModifiers : []
+
+    for (const grp of groups) {
+      const grpPicks = picks.filter((p) => p.group === grp.name)
+      const validPicks: SelectedModifier[] = []
+      const seenOpts = new Set<string>()
+      for (const pick of grpPicks) {
+        if (seenOpts.has(pick.option)) continue
+        const opt = grp.options.find((o) => o.name === pick.option)
+        if (!opt) continue
+        seenOpts.add(opt.name)
+        validPicks.push({ group: grp.name, option: opt.name, priceInr: Math.max(0, Number(opt.priceInr) || 0) })
+        if (!grp.multi) break
+      }
+      if (grp.required && validPicks.length === 0) {
+        return {
+          ok: false,
+          error: `Please select an option for "${grp.name}" on ${item.name}.`,
+          status: 400,
         }
+      }
+      for (const vp of validPicks) {
+        verifiedModifiers.push(vp)
+        modifierExtra += vp.priceInr
       }
     }
 
@@ -252,7 +270,12 @@ export async function createOrder(input: {
       ? input.actorUserId
       : await pickSmartAssignee(input.restaurant.id)
 
-  const created = await db.transaction(async (tx) => {
+  let created: {
+    orderRow: typeof orders.$inferSelect
+    insertedItems: Array<typeof orderItems.$inferSelect>
+  }
+  try {
+    created = await db.transaction(async (tx) => {
     // Reuse or open a reserved table session for this table
     const tableKey = cleanTable || 'Walk-in'
     const [existingSession] = await tx
@@ -357,18 +380,26 @@ export async function createOrder(input: {
       )
       .returning()
 
-    // Decrement daily stock & auto-86 items reaching 0!
+    // Decrement daily stock atomically & auto-86 items reaching 0!
     for (const dec of stockDecrements) {
-      const nextRemaining = Math.max(0, dec.currentRemaining - dec.qty)
-      await tx
+      const [updated] = await tx
         .update(menuItems)
         .set({
-          stockRemaining: nextRemaining,
+          stockRemaining: sql`case when ${menuItems.stockResetDate} = ${todayIst} then greatest(0, coalesce(${menuItems.stockRemaining}, ${menuItems.dailyStock}) - ${dec.qty}) else greatest(0, ${menuItems.dailyStock} - ${dec.qty}) end`,
           stockResetDate: todayIst,
-          ...(nextRemaining === 0 ? { isAvailable: false } : {}),
+          isAvailable: sql`case when (case when ${menuItems.stockResetDate} = ${todayIst} then coalesce(${menuItems.stockRemaining}, ${menuItems.dailyStock}) - ${dec.qty} else ${menuItems.dailyStock} - ${dec.qty} end) <= 0 then false else ${menuItems.isAvailable} end`,
           updatedAt: new Date(),
         })
-        .where(eq(menuItems.id, dec.id))
+        .where(
+          and(
+            eq(menuItems.id, dec.id),
+            sql`(case when ${menuItems.stockResetDate} = ${todayIst} then coalesce(${menuItems.stockRemaining}, ${menuItems.dailyStock}) else ${menuItems.dailyStock} end) >= ${dec.qty}`,
+          ),
+        )
+        .returning({ id: menuItems.id })
+      if (!updated) {
+        throw new Error(`INSUFFICIENT_STOCK:${dec.id}`)
+      }
     }
 
     await tx
@@ -376,8 +407,18 @@ export async function createOrder(input: {
       .set({ ordersVersion: sql`${restaurants.ordersVersion} + 1` })
       .where(eq(restaurants.id, input.restaurant.id))
 
-    return { orderRow: orderRow!, insertedItems }
-  })
+      return { orderRow: orderRow!, insertedItems }
+    })
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith('INSUFFICIENT_STOCK:')) {
+      return {
+        ok: false,
+        error: 'One or more dishes just sold out. Please refresh your menu and try again.',
+        status: 409,
+      }
+    }
+    throw err
+  }
 
   return {
     ok: true,
@@ -414,6 +455,7 @@ export async function createOrder(input: {
         isJain: i.isJain,
         notes: i.notes,
         prepared: i.prepared,
+        selectedModifiers: i.selectedModifiers ?? [],
       })),
     },
   }
@@ -518,6 +560,7 @@ export async function listLivePortalData(restaurantId: string) {
       isJain: i.isJain,
       notes: i.notes,
       prepared: i.prepared,
+      selectedModifiers: i.selectedModifiers ?? [],
     })),
   }))
 

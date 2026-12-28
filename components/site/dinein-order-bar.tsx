@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { Bell, CheckCircle2, KeyRound, Receipt, ShoppingBag, UtensilsCrossed, X } from 'lucide-react'
 import { formatInr } from '@/lib/format'
 import type { PublicMenuCategory } from '@/lib/services/public'
+import type { SelectedModifier } from '@/lib/db/schema'
 import type { OrderFlowMode } from '@/lib/branding'
 import { cn } from '@/lib/utils'
 
@@ -57,7 +58,7 @@ export function DineInOrderBar({
   const [guestName, setGuestName] = useState('')
   const [guestPhone, setGuestPhone] = useState('')
   const [notes, setNotes] = useState('')
-  const [cart, setCart] = useState<Record<string, { qty: number; jain: boolean }>>({})
+  const [cart, setCart] = useState<Record<string, { qty: number; jain: boolean; mods: SelectedModifier[] }>>({})
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [activeOrder, setActiveOrder] = useState<{ orderNumber: string; status: string; totalInr: number; tableLabel: string } | null>(null)
@@ -67,7 +68,9 @@ export function DineInOrderBar({
   const itemCount = Object.values(cart).reduce((s, l) => s + l.qty, 0)
   const subtotal = Object.entries(cart).reduce((sum, [id, line]) => {
     const item = allItems.find((m) => m.id === id)
-    return sum + (item ? item.priceInr * line.qty : 0)
+    if (!item) return sum
+    const extra = line.mods.reduce((ms, m) => ms + (m.priceInr || 0), 0)
+    return sum + (item.priceInr + extra) * line.qty
   }, 0)
   const tax = Math.round((subtotal * gstPercent) / 100)
   const sc = Math.round((subtotal * serviceChargePercent) / 100)
@@ -128,7 +131,7 @@ export function DineInOrderBar({
     }
     const lines = Object.entries(cart)
       .filter(([, l]) => l.qty > 0)
-      .map(([menuItemId, l]) => ({ menuItemId, quantity: l.qty, isJain: l.jain }))
+      .map(([menuItemId, l]) => ({ menuItemId, quantity: l.qty, isJain: l.jain, selectedModifiers: l.mods }))
     if (requireTableNumber && !tableLabel.trim()) return setError('Enter your table number.')
     if (requireGuestPhone && guestPhone.replace(/\D/g, '').length < 10) return setError('Enter your 10-digit mobile number.')
     if (lines.length === 0) return setError('Add at least one dish.')
@@ -356,13 +359,21 @@ export function DineInOrderBar({
                       Select dishes
                     </p>
                     {allItems.map((item) => {
-                      const line = cart[item.id] ?? { qty: 0, jain: false }
+                      const line = cart[item.id] ?? { qty: 0, jain: false, mods: [] }
+                      const maxQty = typeof item.stockRemaining === 'number' && item.stockRemaining > 0 ? item.stockRemaining : 30
                       return (
                         <div key={item.id} className="rounded-xl border border-line bg-paper/40 p-3">
                           <div className="flex items-center justify-between gap-2">
                             <div className="min-w-0">
                               <p className="truncate text-[13.5px] font-semibold">{item.name}</p>
-                              <p className="font-mono text-[12px] text-muted">{formatInr(item.priceInr)}</p>
+                              <p className="font-mono text-[12px] text-muted">
+                                {formatInr(item.priceInr)}
+                                {typeof item.stockRemaining === 'number' && item.stockRemaining <= 5 ? (
+                                  <span className="ml-2 font-sans text-[10.5px] font-semibold text-amber-700">
+                                    Only {item.stockRemaining} left
+                                  </span>
+                                ) : null}
+                              </p>
                             </div>
                             <div className="flex items-center gap-2">
                               <button
@@ -375,13 +386,59 @@ export function DineInOrderBar({
                               <span className="w-4 text-center font-mono text-[13px]">{line.qty}</span>
                               <button
                                 type="button"
-                                onClick={() => setCart((c) => ({ ...c, [item.id]: { ...line, qty: line.qty + 1 } }))}
+                                onClick={() => setCart((c) => ({ ...c, [item.id]: { ...line, qty: Math.min(maxQty, line.qty + 1) } }))}
                                 className="size-7 rounded-full border border-line bg-white font-bold"
                               >
                                 +
                               </button>
                             </div>
                           </div>
+                          {line.qty > 0 && item.modifierGroups && item.modifierGroups.length > 0 ? (
+                            <div className="mt-2 grid gap-2 border-t border-line/60 pt-2">
+                              {item.modifierGroups.map((grp) => (
+                                <div key={grp.name} className="grid gap-1">
+                                  <p className="text-[11px] font-semibold text-muted">
+                                    {grp.name} {grp.required ? '*' : ''}
+                                  </p>
+                                  <div className="flex flex-wrap gap-1">
+                                    {grp.options.map((opt) => {
+                                      const active = line.mods.some((m) => m.group === grp.name && m.option === opt.name)
+                                      return (
+                                        <button
+                                          key={opt.name}
+                                          type="button"
+                                          onClick={() => {
+                                            setCart((c) => {
+                                              const prev = c[item.id] ?? line
+                                              let nextMods = prev.mods
+                                              if (grp.multi) {
+                                                nextMods = active
+                                                  ? prev.mods.filter((m) => !(m.group === grp.name && m.option === opt.name))
+                                                  : [...prev.mods, { group: grp.name, option: opt.name, priceInr: opt.priceInr }]
+                                              } else {
+                                                const without = prev.mods.filter((m) => m.group !== grp.name)
+                                                nextMods = active && !grp.required
+                                                  ? without
+                                                  : [...without, { group: grp.name, option: opt.name, priceInr: opt.priceInr }]
+                                              }
+                                              return { ...c, [item.id]: { ...prev, mods: nextMods } }
+                                            })
+                                          }}
+                                          className={cn(
+                                            'rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors',
+                                            active ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:border-ink/40',
+                                          )}
+                                        >
+                                          {opt.name}
+                                          {opt.priceInr > 0 ? ` +${formatInr(opt.priceInr)}` : ''}
+                                        </button>
+                                      )
+                                    })}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          ) : null}
                           {line.qty > 0 && item.isJain ? (
                             <label className="mt-2 inline-flex cursor-pointer items-center gap-1.5 text-[12px] text-muted">
                               <input

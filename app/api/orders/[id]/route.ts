@@ -4,6 +4,7 @@ import { menuItems, orderItems, orders, serviceRequests, tableSessions, type Ord
 import { getContext } from '@/lib/auth/context'
 import { can } from '@/lib/permissions'
 import { bumpOrdersVersion } from '@/lib/services/orders'
+import { istDateString } from '@/lib/format'
 import { pickSmartAssignee } from '@/lib/services/shifts'
 
 export const dynamic = 'force-dynamic'
@@ -41,6 +42,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
     toggleMenuItemId?: string
     isAvailable?: boolean
+    stockRemaining?: number | null
   }
   try {
     body = (await request.json()) as typeof body
@@ -147,16 +149,66 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     return Response.json({ ok: true })
   }
 
-  // Handle KDS "86" out-of-stock toggle
-  if (body.toggleMenuItemId && typeof body.isAvailable === 'boolean') {
+  // Handle KDS "86" out-of-stock toggle & live daily stock adjustment
+  if (body.toggleMenuItemId && (typeof body.isAvailable === 'boolean' || body.stockRemaining !== undefined)) {
     if (!can(context.role, 'menu:write') && !can(context.role, 'kitchen:write')) {
       return Response.json({ error: 'Forbidden' }, { status: 403 })
     }
-    await db
-      .update(menuItems)
-      .set({ isAvailable: body.isAvailable, updatedAt: new Date() })
+    const [existingItem] = await db
+      .select({
+        id: menuItems.id,
+        isAvailable: menuItems.isAvailable,
+        dailyStock: menuItems.dailyStock,
+        stockRemaining: menuItems.stockRemaining,
+        stockResetDate: menuItems.stockResetDate,
+      })
+      .from(menuItems)
       .where(and(eq(menuItems.id, body.toggleMenuItemId), eq(menuItems.restaurantId, context.restaurant.id)))
-    return Response.json({ ok: true })
+      .limit(1)
+    if (!existingItem) return Response.json({ error: 'Menu item not found.' }, { status: 404 })
+
+    const todayIst = istDateString()
+    const updates: Partial<typeof menuItems.$inferInsert> = { updatedAt: new Date() }
+
+    if (typeof body.stockRemaining === 'number' && Number.isFinite(body.stockRemaining)) {
+      const nextRem = Math.max(0, Math.min(999, Math.round(body.stockRemaining)))
+      updates.stockRemaining = nextRem
+      updates.stockResetDate = todayIst
+      if (existingItem.dailyStock === null || nextRem > existingItem.dailyStock) {
+        updates.dailyStock = nextRem
+      }
+      updates.isAvailable = nextRem > 0
+    } else if (body.stockRemaining === null) {
+      updates.stockRemaining = null
+      updates.dailyStock = null
+      updates.stockResetDate = null
+      if (typeof body.isAvailable === 'boolean') updates.isAvailable = body.isAvailable
+    } else if (typeof body.isAvailable === 'boolean') {
+      updates.isAvailable = body.isAvailable
+      // If restoring availability on an auto-86'd item whose stock hit 0, refill to dailyStock!
+      if (
+        body.isAvailable &&
+        existingItem.dailyStock !== null &&
+        existingItem.dailyStock > 0 &&
+        (existingItem.stockResetDate !== todayIst || (existingItem.stockRemaining ?? 0) <= 0)
+      ) {
+        updates.stockRemaining = existingItem.dailyStock
+        updates.stockResetDate = todayIst
+      }
+    }
+
+    const [updated] = await db
+      .update(menuItems)
+      .set(updates)
+      .where(and(eq(menuItems.id, existingItem.id), eq(menuItems.restaurantId, context.restaurant.id)))
+      .returning({
+        id: menuItems.id,
+        isAvailable: menuItems.isAvailable,
+        dailyStock: menuItems.dailyStock,
+        stockRemaining: menuItems.stockRemaining,
+      })
+    await bumpOrdersVersion(context.restaurant.id)
+    return Response.json({ ok: true, item: updated })
   }
 
   // Handle KDS item checkbox

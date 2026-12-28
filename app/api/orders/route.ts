@@ -25,7 +25,13 @@ export async function POST(request: Request) {
     tableLabel?: string
     guestName?: string
     notes?: string
-    items?: Array<{ menuItemId: string; quantity: number; isJain?: boolean; notes?: string }>
+    items?: Array<{
+      menuItemId: string
+      quantity: number
+      isJain?: boolean
+      notes?: string
+      selectedModifiers?: Array<{ group: string; option: string; priceInr: number }>
+    }>
   }
   try {
     body = (await request.json()) as typeof body

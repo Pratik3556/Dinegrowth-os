@@ -550,6 +550,7 @@ export async function updateAgencySubAccount(
     agencyNotes?: string | null
     plan?: PlanKey
     amountInr?: number
+    currentPeriodEnd?: string | null
     orderConfig?: Partial<RestaurantOrderConfig>
   },
 ): Promise<{ ok: true } | { ok: false; error: string }> {
@@ -565,6 +566,7 @@ export async function updateAgencySubAccount(
   }
   if (patch.accountStatus) restaurantUpdates.accountStatus = patch.accountStatus
   if (patch.agencyNotes !== undefined) restaurantUpdates.agencyNotes = patch.agencyNotes
+  if (patch.currentPeriodEnd !== undefined) restaurantUpdates.renewalRemindedAt = null
   if (patch.orderConfig) {
     restaurantUpdates.orderConfig = {
       ...resolveOrderConfig(existing.orderConfig),
@@ -574,7 +576,12 @@ export async function updateAgencySubAccount(
 
   await db.update(restaurants).set(restaurantUpdates).where(eq(restaurants.id, restaurantId))
 
-  if (patch.plan !== undefined || patch.amountInr !== undefined || patch.accountStatus !== undefined) {
+  if (
+    patch.plan !== undefined ||
+    patch.amountInr !== undefined ||
+    patch.accountStatus !== undefined ||
+    patch.currentPeriodEnd !== undefined
+  ) {
     const [existingSub] = await db
       .select()
       .from(subscriptions)
@@ -594,6 +601,12 @@ export async function updateAgencySubAccount(
           : patch.accountStatus === 'active'
             ? 'active'
             : (existingSub?.status ?? 'trialing')
+    const nextPeriodEnd =
+      patch.currentPeriodEnd === undefined
+        ? undefined
+        : patch.currentPeriodEnd
+          ? new Date(`${patch.currentPeriodEnd}T23:59:59+05:30`)
+          : null
 
     if (existingSub) {
       await db
@@ -602,6 +615,7 @@ export async function updateAgencySubAccount(
           plan: nextPlan,
           amountInr: nextAmount,
           status: nextSubStatus,
+          ...(nextPeriodEnd !== undefined ? { currentPeriodEnd: nextPeriodEnd } : {}),
           updatedAt: new Date(),
         })
         .where(eq(subscriptions.restaurantId, restaurantId))
@@ -611,6 +625,7 @@ export async function updateAgencySubAccount(
         plan: nextPlan,
         amountInr: nextAmount,
         status: nextSubStatus,
+        ...(nextPeriodEnd !== undefined ? { currentPeriodEnd: nextPeriodEnd } : {}),
         billingEmail: existing.notificationEmail,
       })
     }

@@ -14,6 +14,7 @@ import {
   Save,
   Trash2,
 } from 'lucide-react'
+import { DatePicker } from '@/components/ui/date-picker'
 import { Modal } from '@/components/ui/modal'
 import { SelectMenu } from '@/components/ui/select-menu'
 import { PLANS, type PlanKey } from '@/lib/billing'
@@ -81,6 +82,11 @@ export function AgencyAccountDetail({
   const [status, setStatus] = useState<AccountStatus>(initialAccount.accountStatus)
   const [plan, setPlan] = useState<PlanKey>(initialAccount.subscription.plan)
   const [amountInr, setAmountInr] = useState(String(initialAccount.subscription.amountInr))
+  const [periodEnd, setPeriodEnd] = useState(
+    initialAccount.subscription.currentPeriodEnd
+      ? initialAccount.subscription.currentPeriodEnd.slice(0, 10)
+      : '',
+  )
   const [notes, setNotes] = useState(initialAccount.agencyNotes ?? '')
   const [toggles, setToggles] = useState({
     enableTableBookings: initialAccount.orderConfig.enableTableBookings,
@@ -112,6 +118,7 @@ export function AgencyAccountDetail({
           accountStatus: status,
           plan,
           amountInr: Number(amountInr) || 0,
+          currentPeriodEnd: periodEnd || null,
           agencyNotes: notes.trim() || null,
           orderConfig: toggles,
         }),
@@ -288,7 +295,7 @@ export function AgencyAccountDetail({
             <p className="mt-0.5 text-[12px] text-muted">
               Suspending pauses dashboard access on {appDomain} without exposing agency info.
             </p>
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <SelectMenu
                 label="Account status"
                 defaultValue={status}
@@ -315,6 +322,12 @@ export function AgencyAccountDetail({
                   className="dg-input"
                 />
               </label>
+              <DatePicker
+                label="Renewal / Trial End"
+                value={periodEnd}
+                onChange={setPeriodEnd}
+                placeholder="No expiry"
+              />
             </div>
           </section>
 

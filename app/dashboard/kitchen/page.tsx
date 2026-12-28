@@ -12,6 +12,7 @@ import { can } from '@/lib/permissions'
 import { listLivePortalData } from '@/lib/services/orders'
 import { getMyActiveShift } from '@/lib/services/shifts'
 import { resolveOrderConfig } from '@/lib/branding'
+import { istDateString } from '@/lib/format'
 import { resolveAppUrl } from '@/lib/urls'
 
 export const metadata = { title: 'Kitchen Display (KDS)' }
@@ -30,6 +31,9 @@ export default async function KitchenPage() {
         id: menuItems.id,
         name: menuItems.name,
         isAvailable: menuItems.isAvailable,
+        dailyStock: menuItems.dailyStock,
+        stockRemaining: menuItems.stockRemaining,
+        stockResetDate: menuItems.stockResetDate,
         categoryName: menuCategories.name,
       })
       .from(menuItems)
@@ -80,7 +84,22 @@ export default async function KitchenPage() {
       <KitchenPortal
         initialVersion={portalData.version}
         initialOrders={portalData.orders}
-        initialStock={stockRows}
+        initialStock={(() => {
+          const todayIst = istDateString()
+          return stockRows.map((s) => ({
+            id: s.id,
+            name: s.name,
+            categoryName: s.categoryName,
+            dailyStock: s.dailyStock,
+            stockRemaining:
+              s.dailyStock !== null && s.dailyStock > 0
+                ? s.stockResetDate === todayIst
+                  ? (s.stockRemaining ?? s.dailyStock)
+                  : s.dailyStock
+                : null,
+            isAvailable: s.isAvailable,
+          }))
+        })()}
         initialShift={myShift}
         soundDefault={config.soundAlerts}
       />

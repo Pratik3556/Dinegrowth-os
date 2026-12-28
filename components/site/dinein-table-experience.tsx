@@ -14,14 +14,34 @@ import {
   X,
 } from 'lucide-react'
 import type { PublicMenuCategory, PublicRestaurantView } from '@/lib/services/public'
+import type { ModifierGroup, SelectedModifier } from '@/lib/db/schema'
 import type { OrderFlowMode } from '@/lib/branding'
 import { formatInr } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
+type MenuItemView = PublicMenuCategory['items'][number]
+
 type CartEntry = {
-  item: PublicMenuCategory['items'][number]
+  key: string
+  item: MenuItemView
   quantity: number
   isJain: boolean
+  selectedModifiers: SelectedModifier[]
+}
+
+function modifierKey(mods: SelectedModifier[], isJain: boolean): string {
+  const sorted = [...mods]
+    .sort((a, b) => `${a.group}:${a.option}`.localeCompare(`${b.group}:${b.option}`))
+    .map((m) => `${m.group}=${m.option}`)
+    .join('|')
+  return `${sorted}::${isJain ? 'J' : 'R'}`
+}
+
+function unitPriceOf(entry: Pick<CartEntry, 'item' | 'selectedModifiers'>): number {
+  return (
+    entry.item.priceInr +
+    entry.selectedModifiers.reduce((sum, m) => sum + (Number(m.priceInr) || 0), 0)
+  )
 }
 
 type TrackedOrder = {
@@ -31,7 +51,12 @@ type TrackedOrder = {
   sessionStatus?: string
   totalInr: number
   billTotalInr?: number
-  items: Array<{ name: string; quantity: number; isJain?: boolean }>
+  items: Array<{
+    name: string
+    quantity: number
+    isJain?: boolean
+    selectedModifiers?: SelectedModifier[]
+  }>
 }
 
 const ORDER_STEPS = [
@@ -104,6 +129,10 @@ export function DineInTableExperience({
   const [dietFilter, setDietFilter] = useState<'all' | 'veg' | 'jain'>('all')
 
   const [cart, setCart] = useState<Record<string, CartEntry>>({})
+  const [modModalItem, setModModalItem] = useState<MenuItemView | null>(null)
+  const [modPicks, setModPicks] = useState<Record<string, string[]>>({})
+  const [modJain, setModJain] = useState(false)
+  const [modError, setModError] = useState('')
   const [checkoutOpen, setCheckoutOpen] = useState(false)
   const [guestName, setGuestName] = useState('')
   const [guestPhone, setGuestPhone] = useState('')
@@ -182,7 +211,7 @@ export function DineInTableExperience({
   const cartLines = useMemo(() => Object.values(cart), [cart])
   const cartCount = useMemo(() => cartLines.reduce((s, l) => s + l.quantity, 0), [cartLines])
   const subtotalInr = useMemo(
-    () => cartLines.reduce((s, l) => s + l.item.priceInr * l.quantity, 0),
+    () => cartLines.reduce((s, l) => s + unitPriceOf(l) * l.quantity, 0),
     [cartLines],
   )
   const serviceChargeInr = Math.round((subtotalInr * serviceChargePercent) / 100)
@@ -208,31 +237,169 @@ export function DineInTableExperience({
       .filter((cat) => cat.items.length > 0)
   }, [categories, activeCat, dietFilter, search])
 
-  function updateQty(item: PublicMenuCategory['items'][number], delta: number) {
-    setCart((prev) => {
-      const existing = prev[item.id]
-      const nextQty = (existing?.quantity ?? 0) + delta
-      if (nextQty <= 0) {
-        const copy = { ...prev }
-        delete copy[item.id]
-        return copy
+  function itemTotalInCart(itemId: string): number {
+    return Object.values(cart)
+      .filter((entry) => entry.item.id === itemId)
+      .reduce((sum, entry) => sum + entry.quantity, 0)
+  }
+
+  function maxStockFor(item: MenuItemView): number {
+    if (typeof item.stockRemaining === 'number' && item.stockRemaining >= 0) {
+      return Math.min(20, item.stockRemaining)
+    }
+    return 20
+  }
+
+  function openModifierPicker(item: MenuItemView) {
+    const initial: Record<string, string[]> = {}
+    for (const grp of item.modifierGroups ?? []) {
+      if (grp.required && !grp.multi && grp.options[0]) {
+        initial[grp.name] = [grp.options[0].name]
+      } else {
+        initial[grp.name] = []
+      }
+    }
+    setModPicks(initial)
+    setModJain(false)
+    setModError('')
+    setModModalItem(item)
+  }
+
+  function toggleModifierOption(grp: ModifierGroup, optionName: string) {
+    setModPicks((prev) => {
+      const current = prev[grp.name] ?? []
+      if (!grp.multi) {
+        return { ...prev, [grp.name]: current.includes(optionName) && !grp.required ? [] : [optionName] }
       }
       return {
         ...prev,
-        [item.id]: {
+        [grp.name]: current.includes(optionName)
+          ? current.filter((n) => n !== optionName)
+          : [...current, optionName],
+      }
+    })
+  }
+
+  function confirmModifierAdd() {
+    if (!modModalItem) return
+    const groups = modModalItem.modifierGroups ?? []
+    const selected: SelectedModifier[] = []
+    for (const grp of groups) {
+      const chosen = modPicks[grp.name] ?? []
+      if (grp.required && chosen.length === 0) {
+        setModError(`Please select an option for "${grp.name}".`)
+        return
+      }
+      for (const optName of chosen) {
+        const opt = grp.options.find((o) => o.name === optName)
+        if (opt) selected.push({ group: grp.name, option: opt.name, priceInr: opt.priceInr })
+      }
+    }
+    const maxAllowed = maxStockFor(modModalItem)
+    if (itemTotalInCart(modModalItem.id) >= maxAllowed) {
+      setModError(`Only ${maxAllowed} available right now.`)
+      return
+    }
+    const key = `${modModalItem.id}::${modifierKey(selected, modJain)}`
+    setCart((prev) => {
+      const existing = prev[key]
+      return {
+        ...prev,
+        [key]: {
+          key,
+          item: modModalItem,
+          quantity: (existing?.quantity ?? 0) + 1,
+          isJain: modJain,
+          selectedModifiers: selected,
+        },
+      }
+    })
+    setModModalItem(null)
+    setModError('')
+  }
+
+  function updateEntryQty(entryKey: string, delta: number) {
+    setCart((prev) => {
+      const existing = prev[entryKey]
+      if (!existing) return prev
+      const nextQty = existing.quantity + delta
+      if (nextQty <= 0) {
+        const copy = { ...prev }
+        delete copy[entryKey]
+        return copy
+      }
+      const totalOther = Object.values(prev)
+        .filter((e) => e.item.id === existing.item.id && e.key !== entryKey)
+        .reduce((s, e) => s + e.quantity, 0)
+      const cap = Math.max(0, maxStockFor(existing.item) - totalOther)
+      if (nextQty > cap) return prev
+      return {
+        ...prev,
+        [entryKey]: { ...existing, quantity: nextQty },
+      }
+    })
+  }
+
+  function updateQty(item: MenuItemView, delta: number) {
+    const hasMods = Boolean(item.modifierGroups && item.modifierGroups.length > 0)
+    if (delta > 0 && hasMods) {
+      openModifierPicker(item)
+      return
+    }
+    const plainKey = `${item.id}::${modifierKey([], false)}`
+    setCart((prev) => {
+      const existing = prev[plainKey]
+      if (delta < 0 && !existing) {
+        const anyEntry = Object.values(prev).find((e) => e.item.id === item.id)
+        if (!anyEntry) return prev
+        const nextQty = anyEntry.quantity - 1
+        const copy = { ...prev }
+        if (nextQty <= 0) delete copy[anyEntry.key]
+        else copy[anyEntry.key] = { ...anyEntry, quantity: nextQty }
+        return copy
+      }
+      const nextQty = (existing?.quantity ?? 0) + delta
+      if (nextQty <= 0) {
+        const copy = { ...prev }
+        delete copy[plainKey]
+        return copy
+      }
+      const totalOther = Object.values(prev)
+        .filter((e) => e.item.id === item.id && e.key !== plainKey)
+        .reduce((s, e) => s + e.quantity, 0)
+      const cap = Math.max(0, maxStockFor(item) - totalOther)
+      if (nextQty > cap) return prev
+      return {
+        ...prev,
+        [plainKey]: {
+          key: plainKey,
           item,
-          quantity: Math.min(20, nextQty),
+          quantity: nextQty,
           isJain: existing?.isJain ?? false,
+          selectedModifiers: [],
         },
       }
     })
   }
 
   function toggleJain(itemId: string) {
+    const plainKey = `${itemId}::${modifierKey([], false)}`
+    const jainKey = `${itemId}::${modifierKey([], true)}`
     setCart((prev) => {
-      const cur = prev[itemId]
+      const cur = prev[plainKey] ?? prev[jainKey]
       if (!cur) return prev
-      return { ...prev, [itemId]: { ...cur, isJain: !cur.isJain } }
+      const nextJain = !cur.isJain
+      const targetKey = `${itemId}::${modifierKey(cur.selectedModifiers, nextJain)}`
+      const copy = { ...prev }
+      delete copy[cur.key]
+      const mergeInto = copy[targetKey]
+      copy[targetKey] = {
+        ...cur,
+        key: targetKey,
+        isJain: nextJain,
+        quantity: cur.quantity + (mergeInto?.quantity ?? 0),
+      }
+      return copy
     })
   }
 
@@ -303,6 +470,7 @@ export function DineInTableExperience({
             menuItemId: l.item.id,
             quantity: l.quantity,
             isJain: l.isJain,
+            selectedModifiers: l.selectedModifiers,
           })),
         }),
       })
@@ -330,6 +498,7 @@ export function DineInTableExperience({
           name: l.item.name,
           quantity: l.quantity,
           isJain: l.isJain,
+          selectedModifiers: l.selectedModifiers,
         })),
       }
       setTracked(nextTracked)
@@ -669,7 +838,14 @@ export function DineInTableExperience({
                   </div>
                   <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
                     {cat.items.map((item) => {
-                      const inCart = cart[item.id]
+                      const hasMods = Boolean(item.modifierGroups && item.modifierGroups.length > 0)
+                      const itemQty = itemTotalInCart(item.id)
+                      const plainCart = Object.values(cart).find((e) => e.item.id === item.id)
+                      const lowStock =
+                        item.isAvailable &&
+                        typeof item.stockRemaining === 'number' &&
+                        item.stockRemaining > 0 &&
+                        item.stockRemaining <= 5
                       return (
                         <article
                           key={item.id}
@@ -714,15 +890,25 @@ export function DineInTableExperience({
                                   Jain available
                                 </span>
                               ) : null}
+                              {hasMods ? (
+                                <span className="rounded-full border border-line bg-paper px-2 py-0.5 text-[10.5px] font-medium text-muted">
+                                  Customizable
+                                </span>
+                              ) : null}
+                              {lowStock ? (
+                                <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800">
+                                  Only {item.stockRemaining} left
+                                </span>
+                              ) : null}
                             </div>
                           </div>
 
                           <div className="flex items-center justify-between border-t border-line/70 pt-3">
-                            {inCart && item.isJain ? (
+                            {plainCart && !hasMods && item.isJain ? (
                               <label className="flex cursor-pointer items-center gap-1.5 text-[12px] font-medium text-[#224d28]">
                                 <input
                                   type="checkbox"
-                                  checked={inCart.isJain}
+                                  checked={plainCart.isJain}
                                   onChange={() => toggleJain(item.id)}
                                   className="size-3.5 accent-[#224d28]"
                                 />
@@ -736,7 +922,7 @@ export function DineInTableExperience({
                               <span className="text-[12px] font-semibold text-muted">Sold out</span>
                             ) : orderFlow === 'waiter_only' ? (
                               <span className="text-[12px] text-muted">Order via server</span>
-                            ) : inCart ? (
+                            ) : itemQty > 0 ? (
                               <div
                                 className="inline-flex items-center gap-3 rounded-full px-2 py-1 text-white"
                                 style={{ background: primaryColor }}
@@ -750,7 +936,7 @@ export function DineInTableExperience({
                                   −
                                 </button>
                                 <span className="min-w-4 text-center font-mono text-[13px] font-bold">
-                                  {inCart.quantity}
+                                  {itemQty}
                                 </span>
                                 <button
                                   type="button"
@@ -770,7 +956,7 @@ export function DineInTableExperience({
                                 onMouseEnter={(e) => (e.currentTarget.style.background = primaryColor)}
                                 onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
                               >
-                                Add
+                                {hasMods ? 'Customize +' : 'Add'}
                               </button>
                             )}
                           </div>
@@ -872,16 +1058,44 @@ export function DineInTableExperience({
             <div className="no-scrollbar flex-1 overflow-y-auto p-5 grid gap-4">
               <ul className="divide-y divide-[#efeae3] rounded-xl border border-line px-4">
                 {cartLines.map((line) => (
-                  <li key={line.item.id} className="flex items-center justify-between gap-3 py-3 text-[13.5px]">
-                    <div className="min-w-0">
+                  <li key={line.key} className="flex items-center justify-between gap-3 py-3 text-[13.5px]">
+                    <div className="min-w-0 flex-1">
                       <p className="truncate font-semibold text-ink">
                         <span className="font-mono">{line.quantity}×</span> {line.item.name}
                       </p>
+                      {line.selectedModifiers.length > 0 ? (
+                        <p className="text-[11px] text-muted">
+                          {line.selectedModifiers
+                            .map((m) => (m.priceInr > 0 ? `${m.option} (+${formatInr(m.priceInr)})` : m.option))
+                            .join(', ')}
+                        </p>
+                      ) : null}
                       {line.isJain ? <p className="text-[11px] font-semibold text-[#224d28]">Jain preparation</p> : null}
                     </div>
-                    <span className="font-mono font-semibold tabular-nums">
-                      {formatInr(line.item.priceInr * line.quantity)}
-                    </span>
+                    <div className="flex shrink-0 items-center gap-2.5">
+                      <div className="inline-flex items-center gap-1.5 rounded-full border border-line bg-paper px-1.5 py-0.5 text-[12px]">
+                        <button
+                          type="button"
+                          onClick={() => updateEntryQty(line.key, -1)}
+                          className="size-5 rounded-full font-bold text-ink hover:bg-white"
+                          aria-label={`Decrease ${line.item.name}`}
+                        >
+                          −
+                        </button>
+                        <span className="w-4 text-center font-mono font-semibold">{line.quantity}</span>
+                        <button
+                          type="button"
+                          onClick={() => updateEntryQty(line.key, 1)}
+                          className="size-5 rounded-full font-bold text-ink hover:bg-white"
+                          aria-label={`Increase ${line.item.name}`}
+                        >
+                          +
+                        </button>
+                      </div>
+                      <span className="font-mono font-semibold tabular-nums">
+                        {formatInr(unitPriceOf(line) * line.quantity)}
+                      </span>
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -1056,11 +1270,18 @@ export function DineInTableExperience({
               {tracked.items.length > 0 ? (
                 <ul className="divide-y divide-[#efeae3] text-[13px]">
                   {tracked.items.map((item, i) => (
-                    <li key={`${item.name}-${i}`} className="flex items-center justify-between py-1.5">
-                      <span>
-                        <strong className="font-mono">{item.quantity}×</strong> {item.name}
-                        {item.isJain ? ' (Jain)' : ''}
-                      </span>
+                    <li key={`${item.name}-${i}`} className="py-1.5">
+                      <div className="flex items-center justify-between">
+                        <span>
+                          <strong className="font-mono">{item.quantity}×</strong> {item.name}
+                          {item.isJain ? ' (Jain)' : ''}
+                        </span>
+                      </div>
+                      {item.selectedModifiers && item.selectedModifiers.length > 0 ? (
+                        <p className="text-[11px] text-muted">
+                          {item.selectedModifiers.map((m) => m.option).join(', ')}
+                        </p>
+                      ) : null}
                     </li>
                   ))}
                 </ul>
@@ -1085,6 +1306,112 @@ export function DineInTableExperience({
                   Add more items
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Modifier / Add-on Selection Modal */}
+      {modModalItem ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1e100f]/45 p-4 backdrop-blur-[2px]">
+          <div className="dg-card flex max-h-[85dvh] w-full max-w-md flex-col overflow-hidden bg-white shadow-[0_24px_64px_rgba(30,16,15,0.22)]">
+            <div className="flex shrink-0 items-start justify-between gap-3 border-b border-line px-5 py-4">
+              <div>
+                <p className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-muted">Customize dish</p>
+                <h2 className="font-display text-[22px] leading-tight text-ink">{modModalItem.name}</h2>
+                <p className="mt-0.5 font-mono text-[12px] text-muted">Base {formatInr(modModalItem.priceInr)}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setModModalItem(null)}
+                className="text-muted hover:text-ink"
+                aria-label="Close"
+              >
+                <X className="size-5" />
+              </button>
+            </div>
+
+            <div className="no-scrollbar flex-1 overflow-y-auto p-5 grid gap-5">
+              {(modModalItem.modifierGroups ?? []).map((grp) => {
+                const chosen = modPicks[grp.name] ?? []
+                return (
+                  <fieldset key={grp.name} className="grid gap-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <legend className="text-[13px] font-semibold text-ink">{grp.name}</legend>
+                      <span className="rounded-full bg-paper px-2 py-0.5 text-[10.5px] font-medium text-muted">
+                        {grp.required ? 'Required' : 'Optional'} · {grp.multi ? 'Choose any' : 'Choose 1'}
+                      </span>
+                    </div>
+                    <div className="grid gap-1.5">
+                      {grp.options.map((opt) => {
+                        const checked = chosen.includes(opt.name)
+                        return (
+                          <label
+                            key={opt.name}
+                            className={cn(
+                              'flex cursor-pointer items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-[13px] transition-colors',
+                              checked ? 'border-ink bg-paper/70 font-medium text-ink' : 'border-line bg-white text-ink hover:border-ink/30',
+                            )}
+                          >
+                            <span className="flex items-center gap-2.5">
+                              <input
+                                type={grp.multi ? 'checkbox' : 'radio'}
+                                name={`mod-${grp.name}`}
+                                checked={checked}
+                                onChange={() => toggleModifierOption(grp, opt.name)}
+                                className="size-4 accent-ink"
+                              />
+                              <span>{opt.name}</span>
+                            </span>
+                            <span className="font-mono text-[12px] text-muted">
+                              {opt.priceInr > 0 ? `+${formatInr(opt.priceInr)}` : 'Included'}
+                            </span>
+                          </label>
+                        )
+                      })}
+                    </div>
+                  </fieldset>
+                )
+              })}
+
+              {modModalItem.isJain ? (
+                <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-[#cde0cc] bg-[#f3f8f2] px-3.5 py-2.5 text-[13px] font-medium text-[#224d28]">
+                  <input
+                    type="checkbox"
+                    checked={modJain}
+                    onChange={(e) => setModJain(e.target.checked)}
+                    className="size-4 accent-[#224d28]"
+                  />
+                  Prepare as Jain (no onion/garlic)
+                </label>
+              ) : null}
+
+              {modError ? <p className="text-[12.5px] font-medium text-red">{modError}</p> : null}
+            </div>
+
+            <div className="border-t border-line bg-paper/60 p-4">
+              {(() => {
+                const extra = (modModalItem.modifierGroups ?? []).reduce((sum, grp) => {
+                  const chosen = modPicks[grp.name] ?? []
+                  return (
+                    sum +
+                    chosen.reduce((gs, name) => {
+                      const opt = grp.options.find((o) => o.name === name)
+                      return gs + (opt?.priceInr ?? 0)
+                    }, 0)
+                  )
+                }, 0)
+                return (
+                  <button
+                    type="button"
+                    onClick={confirmModifierAdd}
+                    className="dg-btn w-full py-3 text-[14px] text-white"
+                    style={{ background: primaryColor }}
+                  >
+                    Add to cart · {formatInr(modModalItem.priceInr + extra)}
+                  </button>
+                )
+              })()}
             </div>
           </div>
         </div>

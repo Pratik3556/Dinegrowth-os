@@ -254,9 +254,33 @@ export async function toggleMenuItem(id: string): Promise<MenuResult> {
   } catch (error) {
     return { ok: false, error: (error as Error).message }
   }
+  const [item] = await db
+    .select({
+      isAvailable: menuItems.isAvailable,
+      dailyStock: menuItems.dailyStock,
+      stockRemaining: menuItems.stockRemaining,
+      stockResetDate: menuItems.stockResetDate,
+    })
+    .from(menuItems)
+    .where(and(eq(menuItems.id, id), eq(menuItems.restaurantId, context.restaurant.id)))
+    .limit(1)
+  if (!item) return { ok: false, error: 'That dish no longer exists.' }
+
+  const nextAvailable = !item.isAvailable
+  const todayIst = istDateString()
+  const needsRestock =
+    nextAvailable &&
+    item.dailyStock !== null &&
+    item.dailyStock > 0 &&
+    (item.stockResetDate !== todayIst || (item.stockRemaining ?? 0) <= 0)
+
   await db
     .update(menuItems)
-    .set({ isAvailable: sql`not ${menuItems.isAvailable}`, updatedAt: new Date() })
+    .set({
+      isAvailable: nextAvailable,
+      ...(needsRestock ? { stockRemaining: item.dailyStock, stockResetDate: todayIst } : {}),
+      updatedAt: new Date(),
+    })
     .where(and(eq(menuItems.id, id), eq(menuItems.restaurantId, context.restaurant.id)))
   revalidateMenu(context.restaurant.slug)
   return { ok: true }

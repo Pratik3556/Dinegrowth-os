@@ -11,10 +11,12 @@ export function TableFloorMap({
   tables,
   sessions,
   orders,
+  onSelectFreeTable,
 }: {
   tables: TableItem[]
   sessions: ActiveTableSessionView[]
   orders: OrderWithItems[]
+  onSelectFreeTable?: (label: string) => void
 }) {
   if (tables.length === 0) return null
 
@@ -107,6 +109,15 @@ export function TableFloorMap({
             <Link key={t.id} href={`/dashboard/tables/${session.id}/bill`} className={cardClass}>
               {inner}
             </Link>
+          ) : onSelectFreeTable ? (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => onSelectFreeTable(t.label)}
+              className={cn(cardClass, 'text-left hover:border-ink/40')}
+            >
+              {inner}
+            </button>
           ) : (
             <div key={t.id} className={cardClass}>
               {inner}

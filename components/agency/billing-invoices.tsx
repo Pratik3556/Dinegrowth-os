@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { Check, Loader2, Plus, Printer, Trash2 } from 'lucide-react'
+import { Check, Loader2, Mail, Plus, Printer, Trash2 } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
 import { SelectMenu } from '@/components/ui/select-menu'
 import { formatDateTimeIST, formatInr } from '@/lib/format'
@@ -43,6 +43,8 @@ export function AgencyInvoicesSection({
   )
   const [notes, setNotes] = useState('')
   const [saving, setSaving] = useState(false)
+  const [emailingId, setEmailingId] = useState<string | null>(null)
+  const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   async function handleCreate(e: React.FormEvent) {
@@ -77,6 +79,7 @@ export function AgencyInvoicesSection({
   }
 
   async function togglePaid(inv: InvoiceRow) {
+    setFeedback(null)
     const nextStatus = inv.status === 'paid' ? 'unpaid' : 'paid'
     const res = await fetch('/api/agency/invoices', {
       method: 'PATCH',
@@ -85,16 +88,54 @@ export function AgencyInvoicesSection({
     })
     if (res.ok) {
       setInvoices((prev) => prev.map((i) => (i.id === inv.id ? { ...i, status: nextStatus } : i)))
+      setFeedback({ kind: 'ok', text: `Marked ${inv.invoiceNumber} as ${nextStatus}.` })
+    } else {
+      setFeedback({ kind: 'err', text: 'Could not update invoice status.' })
+    }
+  }
+
+  async function emailInvoice(inv: InvoiceRow) {
+    setEmailingId(inv.id)
+    setFeedback(null)
+    try {
+      const res = await fetch('/api/agency/invoices', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: inv.id, sendEmail: true }),
+      })
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        sentTo?: string
+        emailStatus?: string
+        error?: string
+      }
+      if (!res.ok || !json.ok) {
+        setFeedback({ kind: 'err', text: json.error ?? 'Could not email invoice.' })
+        return
+      }
+      setFeedback({
+        kind: 'ok',
+        text: `Invoice ${inv.invoiceNumber} (${json.emailStatus}) sent to ${json.sentTo}.`,
+      })
+    } catch {
+      setFeedback({ kind: 'err', text: 'Network error while emailing invoice.' })
+    } finally {
+      setEmailingId(null)
     }
   }
 
   async function remove(id: string) {
+    setFeedback(null)
     const res = await fetch('/api/agency/invoices', {
       method: 'DELETE',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ id }),
     })
-    if (res.ok) setInvoices((prev) => prev.filter((i) => i.id !== id))
+    if (res.ok) {
+      setInvoices((prev) => prev.filter((i) => i.id !== id))
+    } else {
+      setFeedback({ kind: 'err', text: 'Could not delete invoice.' })
+    }
   }
 
   return (
@@ -121,6 +162,17 @@ export function AgencyInvoicesSection({
           </button>
         ) : null}
       </div>
+
+      {feedback ? (
+        <div
+          className={cn(
+            'border-b border-line px-4 py-2 text-[12px] font-medium',
+            feedback.kind === 'ok' ? 'bg-[#edf7ef] text-[#1f6a32]' : 'bg-red/[0.06] text-red',
+          )}
+        >
+          {feedback.text}
+        </div>
+      ) : null}
 
       <div className="w-full overflow-hidden">
         <table className="w-full table-fixed border-collapse text-left">
@@ -178,6 +230,19 @@ export function AgencyInvoicesSection({
                         <span className="hidden xl:inline">
                           {inv.status === 'paid' ? 'Unpaid' : 'Paid'}
                         </span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={emailingId === inv.id}
+                        onClick={() => emailInvoice(inv)}
+                        title={`Email ${inv.invoiceNumber} to client`}
+                        className="inline-flex size-7 items-center justify-center rounded-md border border-line bg-white text-muted hover:text-ink disabled:opacity-50"
+                      >
+                        {emailingId === inv.id ? (
+                          <Loader2 className="size-3.5 animate-spin" />
+                        ) : (
+                          <Mail className="size-3.5" />
+                        )}
                       </button>
                       <Link
                         href={`/agency/invoices/${inv.id}`}

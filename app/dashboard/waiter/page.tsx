@@ -36,6 +36,7 @@ export default async function WaiterPage() {
         diet: menuItems.diet,
         isAvailable: menuItems.isAvailable,
         categoryName: menuCategories.name,
+        modifierGroups: menuItems.modifierGroups,
       })
       .from(menuItems)
       .innerJoin(menuCategories, eq(menuCategories.id, menuItems.categoryId))

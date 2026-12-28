@@ -80,7 +80,12 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
         totalInr: order.totalInr,
         billTotalInr,
         createdAt: order.createdAt.toISOString(),
-        items: items.map((i) => ({ name: i.nameSnapshot, quantity: i.quantity, isJain: i.isJain })),
+        items: items.map((i) => ({
+          name: i.nameSnapshot,
+          quantity: i.quantity,
+          isJain: i.isJain,
+          selectedModifiers: i.selectedModifiers ?? [],
+        })),
       },
     },
     { headers: { 'Cache-Control': 'no-store' } },

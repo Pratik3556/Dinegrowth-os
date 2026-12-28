@@ -17,6 +17,7 @@ import {
 import { ShiftBreakBar } from '@/components/dashboard/shift-break-bar'
 import { TableFloorMap } from '@/components/dashboard/table-floor-map'
 import type { ActiveShiftView } from '@/lib/services/shifts'
+import type { ModifierGroup, SelectedModifier } from '@/lib/db/schema'
 import { formatInr } from '@/lib/format'
 import type { ActiveTableSessionView, OrderWithItems } from '@/lib/services/orders'
 import { cn } from '@/lib/utils'
@@ -30,7 +31,15 @@ type ServiceReq = {
 }
 
 type TableRow = { id: string; label: string; zone: string; seats: number }
-type QuickMenuItem = { id: string; name: string; priceInr: number; diet: string; isAvailable: boolean; categoryName: string }
+type QuickMenuItem = {
+  id: string
+  name: string
+  priceInr: number
+  diet: string
+  isAvailable: boolean
+  categoryName: string
+  modifierGroups?: ModifierGroup[]
+}
 
 let waiterAudioCtx: AudioContext | null = null
 function getWaiterAudioCtx(): AudioContext | null {
@@ -125,6 +134,7 @@ export function WaiterPortal({
   const [orderNote, setOrderNote] = useState('')
   const [menuSearch, setMenuSearch] = useState('')
   const [cart, setCart] = useState<Record<string, number>>({})
+  const [cartMods, setCartMods] = useState<Record<string, SelectedModifier[]>>({})
   const [createError, setCreateError] = useState('')
   const [creating, setCreating] = useState(false)
 
@@ -233,7 +243,11 @@ export function WaiterPortal({
     setCreateError('')
     const lines = Object.entries(cart)
       .filter(([, q]) => q > 0)
-      .map(([menuItemId, quantity]) => ({ menuItemId, quantity }))
+      .map(([menuItemId, quantity]) => ({
+        menuItemId,
+        quantity,
+        selectedModifiers: cartMods[menuItemId] ?? [],
+      }))
     if (!tableInput.trim()) return setCreateError('Enter table number.')
     if (lines.length === 0) return setCreateError('Add at least one dish.')
 
@@ -255,6 +269,7 @@ export function WaiterPortal({
         return
       }
       setCart({})
+      setCartMods({})
       setTableInput('')
       setGuestName('')
       setOrderNote('')
@@ -353,7 +368,15 @@ export function WaiterPortal({
       </div>
 
       {/* Live Table Floor Map */}
-      <TableFloorMap tables={initialTables} sessions={sessions} orders={orders} />
+      <TableFloorMap
+        tables={tables}
+        sessions={sessions}
+        orders={orders}
+        onSelectFreeTable={(label) => {
+          setTableInput(label)
+          setNewOrderOpen(true)
+        }}
+      />
 
       {/* 1. UNIFIED URGENT PRIORITY QUEUE (ALWAYS ON TOP — MOBILE FIRST) */}
       <section className="grid gap-3">
@@ -397,6 +420,11 @@ export function WaiterPortal({
                           <li key={item.id}>
                             <strong className="font-mono">{item.quantity}×</strong> {item.nameSnapshot}
                             {item.isJain ? <span className="ml-1.5 rounded bg-white px-1.5 py-0.5 text-[10px] font-bold text-[#224d28]">JAIN</span> : null}
+                            {item.selectedModifiers?.length ? (
+                              <span className="block text-[11px] text-muted">
+                                + {item.selectedModifiers.map((m) => m.option).join(', ')}
+                              </span>
+                            ) : null}
                           </li>
                         ))}
                       </ul>
@@ -475,6 +503,11 @@ export function WaiterPortal({
                           <span>
                             <strong className="font-mono">{item.quantity}×</strong> {item.nameSnapshot}
                             {item.isJain ? <span className="ml-1.5 rounded bg-white px-1.5 py-0.5 text-[10px] font-bold text-[#224d28]">JAIN</span> : null}
+                            {item.selectedModifiers?.length ? (
+                              <span className="block text-[11px] text-muted">
+                                + {item.selectedModifiers.map((m) => m.option).join(', ')}
+                              </span>
+                            ) : null}
                           </span>
                           <span className="font-mono text-[12px] text-muted">{formatInr(item.priceInrSnapshot * item.quantity)}</span>
                         </li>
@@ -632,47 +665,6 @@ export function WaiterPortal({
         )}
       </section>
 
-      {/* Floor overview */}
-      {tables.length > 0 ? (
-        <section className="dg-card p-5">
-          <h2 className="mb-3 text-[15px] font-semibold">Tables overview</h2>
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-6 lg:grid-cols-8">
-            {tables.map((tbl) => {
-              const sess = sessions.find((s) => s.tableLabel === tbl.label)
-              const hasReady = orders.some((o) => o.tableLabel === tbl.label && o.status === 'ready')
-              const hasVerify = orders.some((o) => o.tableLabel === tbl.label && o.status === 'pending_verification')
-              return (
-                <button
-                  key={tbl.id}
-                  type="button"
-                  onClick={() => {
-                    setTableInput(tbl.label)
-                    setNewOrderOpen(true)
-                  }}
-                  className={cn(
-                    'rounded-xl border p-2.5 text-center transition-colors',
-                    hasReady
-                      ? 'border-[#2a7a3b] bg-[#f3f8f2]'
-                      : hasVerify
-                        ? 'border-[#b37432] bg-[#fbf7f2]'
-                        : sess?.status === 'bill_requested'
-                          ? 'border-red bg-[#fbf0f1]'
-                          : sess
-                            ? 'border-ink/40 bg-paper'
-                            : 'border-line bg-white hover:border-ink/30',
-                  )}
-                >
-                  <p className="font-mono text-[13px] font-semibold">{tbl.label}</p>
-                  <p className="text-[10px] text-muted">
-                    {hasReady ? 'Ready' : hasVerify ? 'Verify' : sess?.status === 'bill_requested' ? 'Bill' : sess ? 'Reserved' : 'Free'}
-                  </p>
-                </button>
-              )
-            })}
-          </div>
-        </section>
-      ) : null}
-
       {/* Walk-in New Order Modal */}
       {newOrderOpen ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1e100f]/45 p-4 backdrop-blur-[2px]">
@@ -721,17 +713,68 @@ export function WaiterPortal({
                   })
                   .map((item) => {
                   const qty = cart[item.id] ?? 0
+                  const mods = cartMods[item.id] ?? []
                   return (
-                    <div key={item.id} className="flex items-center justify-between gap-2 rounded-xl border border-line px-3 py-2">
-                      <div className="min-w-0">
-                        <p className="truncate text-[13px] font-semibold">{item.name}</p>
-                        <p className="text-[11.5px] text-muted">{item.categoryName} · {formatInr(item.priceInr)}</p>
+                    <div key={item.id} className="rounded-xl border border-line px-3 py-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="truncate text-[13px] font-semibold">{item.name}</p>
+                          <p className="text-[11.5px] text-muted">{item.categoryName} · {formatInr(item.priceInr)}</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button type="button" onClick={() => setCart((c) => ({ ...c, [item.id]: Math.max(0, (c[item.id] ?? 0) - 1) }))} className="size-7 rounded-full border border-line font-bold">−</button>
+                          <span className="w-4 text-center font-mono text-[13px]">{qty}</span>
+                          <button type="button" onClick={() => setCart((c) => ({ ...c, [item.id]: (c[item.id] ?? 0) + 1 }))} className="size-7 rounded-full border border-line bg-paper font-bold">+</button>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <button type="button" onClick={() => setCart((c) => ({ ...c, [item.id]: Math.max(0, (c[item.id] ?? 0) - 1) }))} className="size-7 rounded-full border border-line font-bold">−</button>
-                        <span className="w-4 text-center font-mono text-[13px]">{qty}</span>
-                        <button type="button" onClick={() => setCart((c) => ({ ...c, [item.id]: (c[item.id] ?? 0) + 1 }))} className="size-7 rounded-full border border-line bg-paper font-bold">+</button>
-                      </div>
+                      {qty > 0 && item.modifierGroups && item.modifierGroups.length > 0 ? (
+                        <div className="mt-2 grid gap-1.5 border-t border-line/60 pt-2">
+                          {item.modifierGroups.map((grp) => (
+                            <div key={grp.name} className="flex flex-wrap items-center gap-1">
+                              <span className="mr-1 text-[10.5px] font-semibold text-muted">
+                                {grp.name}{grp.required ? '*' : ''}:
+                              </span>
+                              {grp.options.map((opt) => {
+                                const active = mods.some((m) => m.group === grp.name && m.option === opt.name)
+                                return (
+                                  <button
+                                    key={opt.name}
+                                    type="button"
+                                    onClick={() => {
+                                      setCartMods((prev) => {
+                                        const cur = prev[item.id] ?? []
+                                        if (grp.multi) {
+                                          return {
+                                            ...prev,
+                                            [item.id]: active
+                                              ? cur.filter((m) => !(m.group === grp.name && m.option === opt.name))
+                                              : [...cur, { group: grp.name, option: opt.name, priceInr: opt.priceInr }],
+                                          }
+                                        }
+                                        const without = cur.filter((m) => m.group !== grp.name)
+                                        return {
+                                          ...prev,
+                                          [item.id]:
+                                            active && !grp.required
+                                              ? without
+                                              : [...without, { group: grp.name, option: opt.name, priceInr: opt.priceInr }],
+                                        }
+                                      })
+                                    }}
+                                    className={cn(
+                                      'rounded-full border px-2 py-0.5 text-[10.5px] font-medium transition-colors',
+                                      active ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink',
+                                    )}
+                                  >
+                                    {opt.name}
+                                    {opt.priceInr > 0 ? ` +₹${opt.priceInr}` : ''}
+                                  </button>
+                                )
+                              })}
+                            </div>
+                          ))}
+                        </div>
+                      ) : null}
                     </div>
                   )
                 })}
