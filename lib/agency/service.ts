@@ -16,8 +16,8 @@ import {
 import { getPlan, type PlanKey } from '@/lib/billing'
 import { resolveOrderConfig, type RestaurantOrderConfig } from '@/lib/branding'
 import { sendEmail } from '@/lib/email/brevo'
+import { clientAccountCreatedEmail } from '@/lib/email/templates'
 import { normalizeIndianPhone } from '@/lib/phone'
-import { escapeHtml } from '@/lib/security'
 import { slugify, suggestSlug } from '@/lib/slug'
 import { getAgencySettings } from './auth'
 
@@ -516,24 +516,22 @@ export async function createClientSubAccount(input: CreateSubAccountInput): Prom
   if (input.sendWelcomeEmail !== false) {
     const settings = await getAgencySettings()
     const loginUrl = `https://${settings.appDomain}/login`
+    const tpl = clientAccountCreatedEmail({
+      restaurantName: name,
+      ownerName,
+      ownerEmail,
+      city,
+      planName: planInfo.name,
+      loginUrl,
+      supportEmail: settings.supportEmail,
+    })
     const mail = await sendEmail({
       to: ownerEmail,
       toName: ownerName,
       restaurantId: created.id,
       kind: 'client_account_created',
-      subject: `Your ${name} account is ready — verify your email to sign in`,
-      html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:28px;background:#f8f6f2;border-radius:16px;color:#241514">
-        <p style="font-size:11px;text-transform:uppercase;letter-spacing:0.1em;color:#6f605b;margin:0 0 8px">DineGrowth OS · Account Created</p>
-        <h2 style="margin:0 0 12px;font-size:24px">Welcome, ${escapeHtml(ownerName)}</h2>
-        <p style="font-size:14px;line-height:1.6;color:#4f413d;margin:0 0 16px">
-          Your outlet <strong>${escapeHtml(name)}</strong> (${escapeHtml(city)}) has been provisioned on the <strong>${escapeHtml(planInfo.name)}</strong> plan.
-        </p>
-        <p style="font-size:14px;line-height:1.6;color:#4f413d;margin:0 0 20px">
-          To keep your account secure, no password was created. Simply open the sign-in page below, enter <strong>${escapeHtml(ownerEmail)}</strong>, and verify your one-time 6-digit email OTP to activate access.
-        </p>
-        <a href="${escapeHtml(loginUrl)}" style="display:inline-block;background:#800e16;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 22px;border-radius:999px">Verify Email &amp; Sign In</a>
-        <p style="font-size:12px;color:#6f605b;margin:22px 0 0">Need help? Reply or contact ${escapeHtml(settings.supportEmail)}.</p>
-      </div>`,
+      subject: tpl.subject,
+      html: tpl.html,
     })
     welcomeEmailStatus = mail.status
   }

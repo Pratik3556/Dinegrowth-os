@@ -10,6 +10,7 @@ import type { QrDesignOptions } from '@/lib/qr'
 import { POSTER_TEMPLATES, type PosterTemplate } from '@/lib/poster-meta'
 import { randomToken, escapeHtml } from '@/lib/security'
 import { sendEmail } from '@/lib/email/brevo'
+import { bulkQrExportEmail } from '@/lib/email/templates'
 
 export const dynamic = 'force-dynamic'
 
@@ -102,15 +103,18 @@ export async function POST(request: Request) {
       exp: Date.now() + 7 * 86_400_000,
     })
     const downloadUrl = `${appUrl}/api/qr/bulk-download?token=${encodeURIComponent(token)}`
+    const tpl = bulkQrExportEmail({
+      restaurantName: context.restaurant.name,
+      slug: context.restaurant.slug,
+      zone,
+      count: tableEntries.length,
+      includePosters,
+      downloadUrl,
+    })
     const mailRes = await sendEmail({
       to: recipient,
-      subject: `Your ${tableEntries.length} table QR codes for ${context.restaurant.name} are ready`,
-      html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:24px;background:#f8f6f2;border-radius:16px;color:#241514">
-        <h2 style="margin:0 0 12px">Your bulk table QR kit is ready</h2>
-        <p style="font-size:14px;line-height:1.6">Download <strong>${tableEntries.length} unique table QR ${includePosters ? 'posters & SVGs' : 'SVGs'}</strong> for <strong>${escapeHtml(context.restaurant.name)}</strong> (${escapeHtml(zone)}).</p>
-        <p style="margin:20px 0"><a href="${escapeHtml(downloadUrl)}" style="display:inline-block;padding:12px 22px;border-radius:999px;background:#800e16;color:#fff;text-decoration:none;font-weight:700;font-size:14px">Download ZIP archive</a></p>
-        <p style="font-size:12px;color:#6f605b">Each QR points to a unique <code>/r/${escapeHtml(context.restaurant.slug)}/dine-…</code> URL protected by your rotating 4-digit table PIN.</p>
-      </div>`,
+      subject: tpl.subject,
+      html: tpl.html,
       restaurantId: context.restaurant.id,
       kind: 'bulk_qr_export',
     })

@@ -6,7 +6,7 @@ import { db } from '@/lib/db'
 import { restaurantMembers, restaurants, subscriptions, users } from '@/lib/db/schema'
 import { getPlan } from '@/lib/billing'
 import { sendEmail } from '@/lib/email/brevo'
-import { escapeHtml } from '@/lib/security'
+import { clientWelcomeResendEmail } from '@/lib/email/templates'
 
 const uuidSchema = z.string().uuid()
 
@@ -41,21 +41,20 @@ export async function POST(
 
   const planName = getPlan(sub?.plan ?? 'digital_setup').name
   const loginUrl = `https://${settings.appDomain}/login`
+  const tpl = clientWelcomeResendEmail({
+    restaurantName: restaurant.name,
+    ownerEmail: owner.email,
+    planName,
+    loginUrl,
+    supportEmail: settings.supportEmail,
+  })
   const mail = await sendEmail({
     to: owner.email,
     toName: owner.name ?? restaurant.name,
     restaurantId: restaurant.id,
     kind: 'client_account_welcome_resend',
-    subject: `Sign in to ${restaurant.name} — verify your email`,
-    html: `<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:28px;background:#f8f6f2;border-radius:16px;color:#241514">
-      <p style="font-size:11px;text-transform:uppercase;letter-spacing:0.1em;color:#6f605b;margin:0 0 8px">DineGrowth OS · ${escapeHtml(planName)}</p>
-      <h2 style="margin:0 0 12px;font-size:22px">Your dashboard is ready</h2>
-      <p style="font-size:14px;line-height:1.6;color:#4f413d;margin:0 0 18px">
-        Open the link below, enter <strong>${escapeHtml(owner.email)}</strong>, and verify your one-time 6-digit email OTP to manage <strong>${escapeHtml(restaurant.name)}</strong>.
-      </p>
-      <a href="${escapeHtml(loginUrl)}" style="display:inline-block;background:${escapeHtml(settings.primaryColor)};color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:11px 20px;border-radius:8px">Verify Email &amp; Sign In</a>
-      <p style="font-size:12px;color:#6f605b;margin:20px 0 0">Support: ${escapeHtml(settings.supportEmail)}</p>
-    </div>`,
+    subject: tpl.subject,
+    html: tpl.html,
   })
 
   if (mail.status === 'failed') {

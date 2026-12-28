@@ -3,6 +3,8 @@ import { formatInr } from '@/lib/format'
 
 type Email = { subject: string; html: string }
 
+export const EMAIL_LOGO_URL = 'https://dinegrowth.in/logo.webp'
+
 const PAPER = '#f7f5ef'
 const INK = '#391314'
 const MUTED = '#715c58'
@@ -29,7 +31,7 @@ function shell(inner: string, preheader: string): string {
 <tr><td style="padding:0 4px 20px;">
   <table role="presentation" cellpadding="0" cellspacing="0"><tr>
     <td style="padding-right:10px;vertical-align:middle;">
-      <img src="https://dinegrowth.com/logo.webp" alt="DineGrowth" width="28" height="28" style="display:block;border-radius:7px;" />
+      <img src="${EMAIL_LOGO_URL}" alt="DineGrowth" width="28" height="28" style="display:block;border-radius:7px;" />
     </td>
     <td style="vertical-align:middle;font-size:15px;font-weight:700;letter-spacing:-0.02em;color:${INK};">DineGrowth</td>
   </tr></table>
@@ -248,4 +250,75 @@ export function teamInviteEmail(input: {
     `${input.inviterName} invited you to ${input.restaurantName} as ${input.roleLabel}.`,
   )
   return { subject: `Invitation: join ${input.restaurantName} on DineGrowth OS`, html }
+}
+
+export function agencyPinResetEmail(input: {
+  agencyName: string
+  email: string
+  code: string
+  expiresMinutes: number
+}): Email {
+  const html = shell(
+    `${heading('PIN recovery code')}
+     ${p(`Use this 6-digit recovery code to reset the Agency PIN for <strong>${escapeHtml(input.email)}</strong>. It expires in ${input.expiresMinutes} minutes.`)}
+     <div style="margin:18px 0;padding:18px;text-align:center;background:${PAPER};border:1px solid ${LINE};border-radius:12px;font-size:34px;letter-spacing:0.28em;font-weight:700;color:${INK};">${escapeHtml(input.code)}</div>
+     ${p(`<span style="color:${MUTED};">If you didn&apos;t request a PIN reset, you can safely ignore this email.</span>`)}`,
+    `Your ${input.agencyName} PIN reset code is ${input.code}`,
+  )
+  return { subject: `${input.code} — Reset your ${input.agencyName} PIN`, html }
+}
+
+export function clientAccountCreatedEmail(input: {
+  restaurantName: string
+  ownerName: string
+  ownerEmail: string
+  city: string
+  planName: string
+  loginUrl: string
+  supportEmail: string
+}): Email {
+  const html = shell(
+    `${heading(`Welcome, ${input.ownerName}`)}
+     ${p(`Your outlet <strong>${escapeHtml(input.restaurantName)}</strong> (${escapeHtml(input.city)}) has been provisioned on the <strong>${escapeHtml(input.planName)}</strong> plan.`)}
+     ${p(`No password was created. Open the sign-in page below, enter <strong>${escapeHtml(input.ownerEmail)}</strong>, and verify your one-time 6-digit email OTP to activate access.`)}
+     <div style="margin:20px 0;">${button('Verify Email & Sign In', input.loginUrl)}</div>
+     ${p(`<span style="color:${MUTED};">Need help? Contact ${escapeHtml(input.supportEmail)}.</span>`)}`,
+    `Your ${input.restaurantName} account is ready on DineGrowth OS.`,
+  )
+  return { subject: `Your ${input.restaurantName} account is ready — verify your email to sign in`, html }
+}
+
+export function clientWelcomeResendEmail(input: {
+  restaurantName: string
+  ownerEmail: string
+  planName: string
+  loginUrl: string
+  supportEmail: string
+}): Email {
+  const html = shell(
+    `${heading('Your dashboard is ready')}
+     ${p(`Open the link below, enter <strong>${escapeHtml(input.ownerEmail)}</strong>, and verify your one-time 6-digit email OTP to manage <strong>${escapeHtml(input.restaurantName)}</strong> (${escapeHtml(input.planName)}).`)}
+     <div style="margin:20px 0;">${button('Verify Email & Sign In', input.loginUrl)}</div>
+     ${p(`<span style="color:${MUTED};">Support: ${escapeHtml(input.supportEmail)}.</span>`)}`,
+    `Sign in to ${input.restaurantName} using email OTP.`,
+  )
+  return { subject: `Sign in to ${input.restaurantName} — verify your email`, html }
+}
+
+export function bulkQrExportEmail(input: {
+  restaurantName: string
+  slug: string
+  zone: string
+  count: number
+  includePosters: boolean
+  downloadUrl: string
+}): Email {
+  const html = shell(
+    `${heading('Your table QR kit is ready')}
+     ${p(`Download <strong>${input.count} unique table QR ${input.includePosters ? 'posters & SVGs' : 'SVGs'}</strong> for <strong>${escapeHtml(input.restaurantName)}</strong> (${escapeHtml(input.zone)}).`)}
+     <div style="margin:20px 0;">${button('Download ZIP archive', input.downloadUrl)}</div>
+     ${p(`<span style="color:${MUTED};">Each QR points to a unique <code>/r/${escapeHtml(input.slug)}/dine-…</code> URL protected by your rotating 4-digit table PIN. This link stays active for 7 days.</span>`)}`,
+    `Your ${input.count} table QR codes for ${input.restaurantName} are ready.`,
+  )
+  return { subject: `Your ${input.count} table QR codes for ${input.restaurantName} are ready`, html }
 }

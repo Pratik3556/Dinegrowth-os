@@ -11,8 +11,9 @@ import {
   type AgencyAdmin,
   type AgencySettings,
 } from '@/lib/db/schema'
-import { escapeHtml, generateNumericCode, hashWithPepper, randomToken, safeEqual, sha256 } from '@/lib/security'
+import { generateNumericCode, hashWithPepper, randomToken, safeEqual, sha256 } from '@/lib/security'
 import { sendEmail } from '@/lib/email/brevo'
+import { agencyPinResetEmail } from '@/lib/email/templates'
 import { verifyCfAccessIdentity } from './cf-access'
 
 export const AGENCY_SESSION_COOKIE = 'dg_agency_session'
@@ -266,15 +267,16 @@ export async function issueAgencyPinResetOtp(
   })
 
   const settings = await getAgencySettings()
+  const tpl = agencyPinResetEmail({
+    agencyName: settings.agencyName,
+    email: admin.email,
+    code,
+    expiresMinutes: OTP_TTL_MINUTES,
+  })
   const mail = await sendEmail({
     to: admin.email,
-    subject: `${code} — Reset your ${settings.agencyName} PIN`,
-    html: `<div style="font-family:Arial,sans-serif;max-width:460px;margin:auto;padding:24px;background:#f8f6f2;border-radius:12px;color:#241514">
-      <p style="font-size:12px;color:#6f605b;margin:0 0 8px">${escapeHtml(settings.agencyName)} · PIN Reset</p>
-      <h2 style="margin:0 0 10px;font-size:20px">Your recovery code</h2>
-      <p style="font-size:32px;font-weight:700;letter-spacing:0.25em;font-family:monospace;margin:16px 0;color:${escapeHtml(settings.primaryColor)}">${code}</p>
-      <p style="font-size:13px;color:#6f605b;margin:0">Expires in ${OTP_TTL_MINUTES} minutes. Use this code to set a new 6-digit PIN for ${escapeHtml(admin.email)}.</p>
-    </div>`,
+    subject: tpl.subject,
+    html: tpl.html,
     kind: 'agency_pin_reset',
   })
 
