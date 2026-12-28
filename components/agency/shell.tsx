@@ -10,19 +10,20 @@ import {
   LogOut,
   Menu,
   Settings,
-  ShieldCheck,
   X,
   type LucideIcon,
 } from 'lucide-react'
 import { BrandMark } from '@/components/ui/brand'
 import { Modal } from '@/components/ui/modal'
+import { SubAccountSwitcher } from '@/components/agency/sub-account-switcher'
+import type { SwitcherAccount } from '@/lib/agency/switcher'
 import { cn } from '@/lib/utils'
 
 type NavItem = { href: string; label: string; icon: LucideIcon }
 
 const AGENCY_NAV: NavItem[] = [
   { href: '/agency', label: 'Sub-Accounts', icon: Building2 },
-  { href: '/agency/billing', label: 'Billing & MRR', icon: CreditCard },
+  { href: '/agency/billing', label: 'Billing', icon: CreditCard },
   { href: '/agency/settings', label: 'Settings', icon: Settings },
 ]
 
@@ -37,12 +38,14 @@ export function AgencyShell({
   agencyName,
   primaryColor,
   appDomain,
+  accounts,
   admin,
   children,
 }: {
   agencyName: string
   primaryColor: string
   appDomain: string
+  accounts: SwitcherAccount[]
   admin: { name: string; email: string; role: 'super_admin' | 'member' }
   children: React.ReactNode
 }) {
@@ -82,51 +85,28 @@ export function AgencyShell({
     }
   }
 
-  const activeLabel =
-    pathname.startsWith('/agency/accounts')
-      ? 'Sub-Account Details'
-      : (AGENCY_NAV.find((item) => isActive(item.href))?.label ?? 'Sub-Accounts')
-
   const sidebar = (
     <div className="flex h-full flex-col bg-white">
-      <div className="flex h-16 items-center justify-between border-b border-line px-5">
+      <div className="flex h-14 items-center justify-between border-b border-line px-4">
         <Link href="/agency" className="transition-opacity hover:opacity-80">
-          <BrandMark size="md" />
+          <BrandMark size="sm" />
         </Link>
         <button
           type="button"
           onClick={() => setOpen(false)}
-          className="flex size-8 items-center justify-center rounded-full border border-line text-muted transition-colors hover:border-ink hover:text-ink lg:hidden"
+          className="flex size-7 items-center justify-center rounded-md text-muted hover:bg-paper hover:text-ink lg:hidden"
           aria-label="Close navigation"
         >
           <X className="size-4" aria-hidden="true" />
         </button>
       </div>
 
-      {/* Slim agency context strip */}
-      <div className="border-b border-line/80 px-4 py-2.5">
-        <div className="flex items-center justify-between gap-2.5">
-          <div className="min-w-0">
-            <p className="truncate text-[13px] font-semibold leading-tight text-ink">
-              {agencyName}
-            </p>
-            <p className="mt-0.5 truncate text-[11px] leading-tight text-muted">
-              Command Center
-            </p>
-          </div>
-          <span
-            className="shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold text-white"
-            style={{ backgroundColor: primaryColor }}
-          >
-            {admin.role === 'super_admin' ? 'Owner' : 'Team'}
-          </span>
-        </div>
+      {/* GHL-style Sub-Account Switcher */}
+      <div className="border-b border-line/80 px-3 py-2.5">
+        <SubAccountSwitcher mode="agency" agencyName={agencyName} accounts={accounts} />
       </div>
 
-      <nav aria-label="Agency" className="no-scrollbar flex-1 overflow-y-auto px-3 py-3">
-        <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.11em] text-muted/80">
-          Agency
-        </p>
+      <nav aria-label="Agency" className="no-scrollbar flex-1 overflow-y-auto px-2.5 py-3">
         <ul className="grid gap-0.5">
           {AGENCY_NAV.map((item) => {
             const active = isActive(item.href)
@@ -138,23 +118,15 @@ export function AgencyShell({
                   onClick={() => setOpen(false)}
                   aria-current={active ? 'page' : undefined}
                   className={cn(
-                    'relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13.5px] font-medium transition-colors duration-150',
+                    'flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[13px] transition-colors',
                     active
-                      ? 'bg-red/[0.07] font-semibold text-red'
-                      : 'text-ink/75 hover:bg-stone/70 hover:text-ink',
+                      ? 'bg-paper font-semibold text-ink'
+                      : 'font-medium text-muted hover:bg-paper/60 hover:text-ink',
                   )}
-                  style={active ? { color: primaryColor } : undefined}
                 >
-                  {active ? (
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-y-1.5 left-0 w-[2.5px] rounded-full"
-                      style={{ backgroundColor: primaryColor }}
-                    />
-                  ) : null}
                   <Icon
                     className="size-[15px] shrink-0"
-                    strokeWidth={active ? 2.1 : 1.75}
+                    strokeWidth={active ? 2 : 1.75}
                     aria-hidden="true"
                   />
                   <span className="truncate">{item.label}</span>
@@ -165,34 +137,32 @@ export function AgencyShell({
         </ul>
       </nav>
 
-      <div className="border-t border-line p-4">
+      <div className="border-t border-line p-3">
         <a
           href={`https://${appDomain}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex items-center justify-between rounded-lg border border-line bg-paper/60 px-3 py-2 text-[12.5px] font-semibold text-ink transition-colors hover:border-ink/40 hover:bg-white"
+          className="flex items-center justify-between rounded-lg border border-line px-2.5 py-1.5 text-[12px] font-medium text-muted transition-colors hover:border-ink/25 hover:text-ink"
         >
-          <span>Client app</span>
-          <ExternalLink className="size-3.5 text-muted" aria-hidden="true" />
+          <span>{appDomain}</span>
+          <ExternalLink className="size-3" aria-hidden="true" />
         </a>
-        <div className="mt-3 flex items-center gap-2.5 px-0.5">
+        <div className="mt-2.5 flex items-center gap-2 px-0.5">
           <span
             aria-hidden="true"
-            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-stone text-[11px] font-bold tracking-tight text-ink ring-1 ring-line"
+            className="flex size-7 shrink-0 items-center justify-center rounded-full bg-stone text-[10px] font-semibold text-ink"
           >
             {getInitials(admin.name, admin.email)}
           </span>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-[12.5px] font-semibold leading-tight text-ink">
-              {admin.name}
-            </p>
+            <p className="truncate text-[12px] font-medium leading-tight text-ink">{admin.name}</p>
             <p className="truncate text-[11px] text-muted">{admin.email}</p>
           </div>
           <button
             type="button"
             onClick={() => setConfirmSignOut(true)}
             title="Sign out"
-            className="inline-flex size-8 items-center justify-center rounded-full border border-transparent text-muted transition-colors hover:border-line hover:bg-paper hover:text-red"
+            className="inline-flex size-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-paper hover:text-red"
             aria-label="Sign out"
           >
             <LogOut className="size-3.5" aria-hidden="true" />
@@ -204,7 +174,7 @@ export function AgencyShell({
 
   return (
     <div className="min-h-screen bg-paper">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[252px] border-r border-line bg-white lg:block">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[236px] border-r border-line bg-white lg:block">
         {sidebar}
       </aside>
 
@@ -212,63 +182,43 @@ export function AgencyShell({
         <div className="fixed inset-0 z-40 lg:hidden">
           <button
             type="button"
-            className="absolute inset-0 bg-[#1e100f]/45 backdrop-blur-[2px]"
+            className="absolute inset-0 bg-[#1e100f]/40"
             aria-label="Close navigation overlay"
             onClick={() => setOpen(false)}
           />
-          <aside className="absolute inset-y-0 left-0 w-[276px] max-w-[85vw] border-r border-line bg-white shadow-[0_24px_60px_rgba(36,21,20,0.22)]">
+          <aside className="absolute inset-y-0 left-0 w-[264px] max-w-[85vw] border-r border-line bg-white shadow-xl">
             {sidebar}
           </aside>
         </div>
       ) : null}
 
-      <div className="lg:pl-[252px]">
-        <div className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-line bg-paper/92 px-4 backdrop-blur-md lg:hidden">
+      <div className="lg:pl-[236px]">
+        <div className="sticky top-0 z-20 flex h-12 items-center justify-between gap-3 border-b border-line bg-white/95 px-4 backdrop-blur-sm lg:hidden">
           <button
             type="button"
             onClick={() => setOpen(true)}
-            className="flex h-8.5 items-center gap-2 rounded-full border border-line bg-white px-3 text-[12.5px] font-semibold"
+            className="flex items-center gap-1.5 text-[13px] font-medium text-ink"
             aria-label="Open navigation"
           >
             <Menu className="size-4" aria-hidden="true" />
             Menu
           </button>
-          <span className="text-[13px] font-semibold text-ink">{agencyName}</span>
-          <span className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-2.5 py-0.5 text-[10.5px] font-semibold text-muted">
-            <ShieldCheck className="size-3 text-[#2a7a3b]" aria-hidden="true" />
-            Agency
-          </span>
+          <span className="text-[12.5px] font-semibold text-ink">{agencyName}</span>
+          <span className="w-10" aria-hidden="true" />
         </div>
 
-        <div className="sticky top-0 z-20 hidden h-14 items-center justify-between border-b border-line/80 bg-paper/90 px-9 backdrop-blur-md lg:flex">
-          <div className="flex items-center gap-2 text-[12.5px]">
-            <span className="text-muted">{agencyName}</span>
-            <span className="text-[#c9beb2]" aria-hidden="true">/</span>
-            <span className="font-semibold text-ink">{activeLabel}</span>
-          </div>
-          <div className="flex items-center gap-2.5">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-2.5 py-1 text-[11px] font-semibold text-ink">
-              <ShieldCheck className="size-3 text-[#2a7a3b]" aria-hidden="true" />
-              Isolated Agency Auth
-            </span>
-          </div>
-        </div>
-
-        <main className="dg-enter w-full px-4 py-7 sm:px-6 lg:px-10 lg:py-9">
-          {children}
-        </main>
+        <main className="w-full px-4 py-6 sm:px-6 lg:px-8 lg:py-7">{children}</main>
       </div>
 
       {confirmSignOut ? (
         <Modal
-          eyebrow="Agency session"
-          title="Sign out of Agency portal?"
+          title="Sign out?"
           onClose={() => setConfirmSignOut(false)}
           widthClass="max-w-sm"
         >
-          <p className="text-[13.5px] leading-relaxed text-muted">
-            You&apos;ll need your password and a fresh 6-digit email OTP to sign back in as{' '}
-            <strong className="text-ink">{admin.email}</strong>.
+          <p className="text-[13px] text-muted">
+            You will need your password and a 6-digit email OTP to sign back in as{' '}
+            <span className="font-medium text-ink">{admin.email}</span>.
           </p>
           <div className="mt-5 flex items-center justify-end gap-2">
             <button
@@ -286,7 +236,6 @@ export function AgencyShell({
               className="dg-btn dg-btn-primary dg-btn-sm"
               style={{ backgroundColor: primaryColor }}
             >
-              <LogOut className="size-3.5" aria-hidden="true" />
               {signingOut ? 'Signing out…' : 'Sign out'}
             </button>
           </div>

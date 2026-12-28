@@ -3,19 +3,7 @@
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import {
-  ArrowUpRight,
-  Building2,
-  CheckCircle2,
-  Clock,
-  IndianRupee,
-  PauseCircle,
-  Plus,
-  Search,
-  ShoppingBag,
-  Users,
-} from 'lucide-react'
-import { PageHeader } from '@/components/ui/brand'
+import { ArrowRight, CheckCircle2, Plus, Search, Settings2 } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
 import { SelectMenu } from '@/components/ui/select-menu'
 import { formatInr } from '@/lib/format'
@@ -27,35 +15,20 @@ const STATUS_FILTERS = [
   { key: 'all', label: 'All' },
   { key: 'active', label: 'Active' },
   { key: 'trial', label: 'Trial' },
-  { key: 'suspended', label: 'Suspended' },
+  { key: 'suspended', label: 'Paused' },
   { key: 'pending_otp', label: 'Pending OTP' },
 ] as const
 
 type StatusFilter = (typeof STATUS_FILTERS)[number]['key']
 
-function StatusBadge({ status }: { status: AgencySubAccountSummary['accountStatus'] }) {
+function StatusText({ status }: { status: AgencySubAccountSummary['accountStatus'] }) {
   if (status === 'active') {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-[#e8f5eb] px-2.5 py-0.5 text-[11px] font-semibold text-[#1f6a32]">
-        <span className="size-1.5 rounded-full bg-[#2a7a3b]" aria-hidden="true" />
-        Active
-      </span>
-    )
+    return <span className="text-[12px] font-medium text-[#1f6a32]">Active</span>
   }
   if (status === 'suspended') {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-red/[0.08] px-2.5 py-0.5 text-[11px] font-semibold text-red">
-        <PauseCircle className="size-3" aria-hidden="true" />
-        Suspended
-      </span>
-    )
+    return <span className="text-[12px] font-medium text-red">Paused</span>
   }
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
-      <Clock className="size-3" aria-hidden="true" />
-      Trial
-    </span>
-  )
+  return <span className="text-[12px] font-medium text-amber-700">Trial</span>
 }
 
 export function AgencyAccountsDashboard({
@@ -74,10 +47,10 @@ export function AgencyAccountsDashboard({
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [planFilter, setPlanFilter] = useState('all')
+  const [switchingId, setSwitchingId] = useState<string | null>(null)
   const [showCreate, setShowCreate] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
 
-  // Create form state
   const [form, setForm] = useState({
     name: '',
     slug: '',
@@ -127,6 +100,22 @@ export function AgencyAccountsDashboard({
     if (next.ok) setData({ kpis: next.kpis, accounts: next.accounts })
   }
 
+  async function switchIntoAccount(restaurantId: string) {
+    setSwitchingId(restaurantId)
+    try {
+      const res = await fetch('/api/agency/switch', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ restaurantId }),
+      })
+      if (res.ok) {
+        window.location.href = '/dashboard'
+      }
+    } finally {
+      setSwitchingId(null)
+    }
+  }
+
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault()
     setCreating(true)
@@ -169,10 +158,10 @@ export function AgencyAccountsDashboard({
         sendWelcomeEmail: true,
       })
       setToast(
-        `Created "${json.slug}" · ${
+        `Created ${json.slug} · ${
           json.welcomeEmailStatus === 'sent'
-            ? 'Welcome email sent (client verifies via OTP).'
-            : 'Client can verify via Email OTP on login.'
+            ? 'Welcome email sent.'
+            : 'Ready for owner OTP login.'
         }`,
       )
       setTimeout(() => setToast(null), 5000)
@@ -185,83 +174,54 @@ export function AgencyAccountsDashboard({
     }
   }
 
-  const kpiCards = [
-    {
-      label: 'Sub-Accounts',
-      value: String(data.kpis.totalAccounts),
-      sub: `${data.kpis.activeAccounts} active · ${data.kpis.trialAccounts} trial · ${data.kpis.suspendedAccounts} paused`,
-      icon: Building2,
-    },
-    {
-      label: 'Agency MRR',
-      value: formatInr(data.kpis.mrrInr),
-      sub: 'From active sub-accounts',
-      icon: IndianRupee,
-    },
-    {
-      label: 'Orders (30d)',
-      value: String(data.kpis.orders30d),
-      sub: `${formatInr(data.kpis.revenue30dInr)} settled dine-in`,
-      icon: ShoppingBag,
-    },
-    {
-      label: 'Total Guests',
-      value: String(data.kpis.totalGuests),
-      sub: `${data.kpis.verifiedOwners}/${data.kpis.totalAccounts} owners OTP verified`,
-      icon: Users,
-    },
-  ]
-
   return (
-    <div className="grid gap-6">
-      <PageHeader
-        eyebrow="Agency Command Center"
-        title="Restaurant sub-accounts"
-        description={`Provision, configure, and monitor every client outlet from one place. Clients sign in separately at ${appDomain} using mandatory Email OTP.`}
-        actions={
-          <button
-            type="button"
-            onClick={() => setShowCreate(true)}
-            className="dg-btn dg-btn-primary dg-btn-sm"
-            style={{ backgroundColor: primaryColor }}
-          >
-            <Plus className="size-4" aria-hidden="true" />
-            Create Sub-Account
-          </button>
-        }
-      />
+    <div className="grid gap-5">
+      {/* Compact Header */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-[20px] font-semibold tracking-tight text-ink">Sub-Accounts</h1>
+          <p className="mt-0.5 text-[13px] text-muted">
+            Switch directly into any outlet dashboard or manage billing and access.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowCreate(true)}
+          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5 text-[13px] font-medium text-white transition-opacity hover:opacity-90"
+          style={{ backgroundColor: primaryColor }}
+        >
+          <Plus className="size-4" aria-hidden="true" />
+          New Sub-Account
+        </button>
+      </div>
 
       {toast ? (
-        <div className="flex items-center gap-2 rounded-xl border border-[#b9dfc1] bg-[#e8f5eb] px-4 py-2.5 text-[13px] font-medium text-[#1f6a32]">
+        <div className="flex items-center gap-2 rounded-lg border border-[#b9dfc1] bg-[#edf7ef] px-3.5 py-2 text-[12.5px] font-medium text-[#1f6a32]">
           <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
           <span>{toast}</span>
         </div>
       ) : null}
 
-      {/* KPI Strip */}
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        {kpiCards.map((card) => {
-          const Icon = card.icon
-          return (
-            <div key={card.label} className="dg-card p-5">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-muted">
-                  {card.label}
-                </p>
-                <Icon className="size-4 text-muted" aria-hidden="true" />
-              </div>
-              <p className="mt-2 font-display text-[30px] leading-none text-ink tabular-nums">
-                {card.value}
-              </p>
-              <p className="mt-2 text-[12px] text-muted">{card.sub}</p>
-            </div>
-          )
-        })}
+      {/* Minimal Flat KPI Strip */}
+      <div className="grid grid-cols-2 divide-y divide-line overflow-hidden rounded-xl border border-line bg-white sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+        {[
+          { label: 'Accounts', value: String(data.kpis.totalAccounts) },
+          { label: 'MRR', value: formatInr(data.kpis.mrrInr) },
+          { label: 'Orders (30d)', value: String(data.kpis.orders30d) },
+          { label: 'Guests', value: String(data.kpis.totalGuests) },
+        ].map((stat) => (
+          <div key={stat.label} className="px-4 py-3.5">
+            <p className="text-[11.5px] text-muted">{stat.label}</p>
+            <p className="mt-1 text-[22px] font-semibold tracking-tight text-ink tabular-nums">
+              {stat.value}
+            </p>
+          </div>
+        ))}
       </div>
 
-      {/* Filters Toolbar */}
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-1.5">
+      {/* Filters */}
+      <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-wrap items-center gap-1">
           {STATUS_FILTERS.map((f) => {
             const active = statusFilter === f.key
             const count =
@@ -276,36 +236,33 @@ export function AgencyAccountsDashboard({
                 type="button"
                 onClick={() => setStatusFilter(f.key)}
                 className={cn(
-                  'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12px] font-semibold transition-colors',
+                  'rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors',
                   active
-                    ? 'border-ink bg-ink text-white'
-                    : 'border-line bg-white text-muted hover:border-ink/40 hover:text-ink',
+                    ? 'bg-ink text-white'
+                    : 'text-muted hover:bg-white hover:text-ink',
                 )}
               >
-                {f.label}
-                <span className={cn('tabular-nums text-[11px]', active ? 'text-white/75' : 'text-muted/80')}>
-                  {count}
-                </span>
+                {f.label} <span className={cn('ml-0.5 tabular-nums', active ? 'text-white/70' : 'text-muted/70')}>{count}</span>
               </button>
             )
           })}
         </div>
 
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <div className="relative w-full sm:w-64">
+          <div className="relative w-full sm:w-60">
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-muted"
+              className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted"
               aria-hidden="true"
             />
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search outlet, slug, owner…"
-              className="dg-input h-9.5 py-0 pl-8.5 text-[13px]"
+              placeholder="Search name, city, owner…"
+              className="h-8.5 w-full rounded-lg border border-line bg-white pl-8 pr-3 text-[12.5px] text-ink placeholder:text-muted focus:border-ink/40 focus:outline-none"
             />
           </div>
-          <div className="w-full sm:w-48">
+          <div className="w-full sm:w-44">
             <SelectMenu
               defaultValue={planFilter}
               onChange={setPlanFilter}
@@ -318,35 +275,33 @@ export function AgencyAccountsDashboard({
         </div>
       </div>
 
-      {/* Razor-thin Sub-Account Table */}
-      <div className="dg-card overflow-hidden">
+      {/* Flat Clean Table */}
+      <div className="overflow-hidden rounded-xl border border-line bg-white">
         <div className="no-scrollbar overflow-x-auto">
           <table className="w-full min-w-[820px] border-collapse text-left">
             <thead>
-              <tr className="border-b border-line bg-paper/70 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-muted">
+              <tr className="border-b border-line bg-paper/50 text-[11px] font-medium text-muted">
                 <th className="px-4 py-2.5">Outlet</th>
-                <th className="px-3 py-2.5">Owner / OTP</th>
+                <th className="px-3 py-2.5">Owner</th>
                 <th className="px-3 py-2.5">Plan</th>
                 <th className="px-3 py-2.5">Status</th>
-                <th className="px-3 py-2.5 text-right">Orders 30d</th>
-                <th className="px-3 py-2.5 text-right">Revenue 30d</th>
-                <th className="px-3 py-2.5 text-right">Guests</th>
-                <th className="px-4 py-2.5 text-right">Action</th>
+                <th className="px-3 py-2.5 text-right">Orders</th>
+                <th className="px-3 py-2.5 text-right">Revenue</th>
+                <th className="px-4 py-2.5 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-line/80 text-[13px]">
+            <tbody className="divide-y divide-line/70 text-[13px]">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-12 text-center text-[13.5px] text-muted">
-                    No sub-accounts match your current filter.
+                  <td colSpan={7} className="px-4 py-10 text-center text-[13px] text-muted">
+                    No sub-accounts found.
                   </td>
                 </tr>
               ) : (
                 filtered.map((acct) => (
                   <tr
                     key={acct.id}
-                    onClick={() => router.push(`/agency/accounts/${acct.id}`)}
-                    className="h-12 cursor-pointer bg-white transition-colors hover:bg-paper/65"
+                    className="h-12 bg-white transition-colors hover:bg-paper/45"
                   >
                     <td className="px-4 py-2">
                       <div className="flex items-center gap-2.5">
@@ -358,12 +313,12 @@ export function AgencyAccountsDashboard({
                             className="size-7 shrink-0 rounded-md border border-line object-cover"
                           />
                         ) : (
-                          <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-stone text-[10px] font-bold text-ink">
+                          <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-stone text-[10px] font-semibold text-ink">
                             {acct.name.slice(0, 2).toUpperCase()}
                           </span>
                         )}
                         <div className="min-w-0">
-                          <p className="truncate font-semibold text-ink">{acct.name}</p>
+                          <p className="truncate font-medium text-ink">{acct.name}</p>
                           <p className="truncate text-[11px] text-muted">
                             {acct.city} · /{acct.slug}
                           </p>
@@ -371,50 +326,49 @@ export function AgencyAccountsDashboard({
                       </div>
                     </td>
                     <td className="px-3 py-2">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate max-w-[170px] text-ink/85">
+                      <div className="flex items-center gap-1.5">
+                        <span className="max-w-[175px] truncate text-ink/85">
                           {acct.owner?.email ?? '—'}
                         </span>
-                        {acct.owner?.emailVerifiedAt ? (
-                          <span className="shrink-0 rounded-full bg-[#e8f5eb] px-1.5 py-0.5 text-[10px] font-semibold text-[#1f6a32]">
-                            Verified
+                        {!acct.owner?.emailVerifiedAt ? (
+                          <span className="shrink-0 text-[10.5px] font-medium text-amber-700">
+                            · Unverified
                           </span>
-                        ) : (
-                          <span className="shrink-0 rounded-full bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-800">
-                            Pending OTP
-                          </span>
-                        )}
+                        ) : null}
                       </div>
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap">
-                      <span className="text-ink">{acct.subscription.planName}</span>
-                      <span className="ml-1.5 text-[11px] text-muted tabular-nums">
-                        {formatInr(acct.subscription.amountInr)}/mo
-                      </span>
+                    <td className="px-3 py-2 whitespace-nowrap text-muted">
+                      {acct.subscription.planName}
                     </td>
                     <td className="px-3 py-2 whitespace-nowrap">
-                      <StatusBadge status={acct.accountStatus} />
+                      <StatusText status={acct.accountStatus} />
                     </td>
-                    <td className="px-3 py-2 text-right font-medium text-ink tabular-nums">
+                    <td className="px-3 py-2 text-right text-ink tabular-nums">
                       {acct.stats.orders30d}
                     </td>
-                    <td className="px-3 py-2 text-right font-medium text-ink tabular-nums">
+                    <td className="px-3 py-2 text-right text-ink tabular-nums">
                       {formatInr(acct.stats.revenue30dInr)}
                     </td>
-                    <td className="px-3 py-2 text-right text-muted tabular-nums">
-                      {acct.stats.guestsCount}
-                    </td>
-                    <td
-                      className="px-4 py-2 text-right whitespace-nowrap"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <Link
-                        href={`/agency/accounts/${acct.id}`}
-                        className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-2.5 py-1 text-[11.5px] font-semibold text-ink transition-colors hover:border-ink/40"
-                      >
-                        Manage
-                        <ArrowUpRight className="size-3" aria-hidden="true" />
-                      </Link>
+                    <td className="px-4 py-2 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5">
+                        <Link
+                          href={`/agency/accounts/${acct.id}`}
+                          className="inline-flex h-7 items-center gap-1 rounded-md border border-line bg-white px-2 text-[11.5px] font-medium text-muted transition-colors hover:border-ink/30 hover:text-ink"
+                          title="Manage settings"
+                        >
+                          <Settings2 className="size-3" aria-hidden="true" />
+                          Manage
+                        </Link>
+                        <button
+                          type="button"
+                          disabled={switchingId === acct.id}
+                          onClick={() => switchIntoAccount(acct.id)}
+                          className="inline-flex h-7 items-center gap-1 rounded-md bg-ink px-2.5 text-[11.5px] font-medium text-white transition-opacity hover:opacity-85 disabled:opacity-50"
+                        >
+                          {switchingId === acct.id ? 'Opening…' : 'Open'}
+                          <ArrowRight className="size-3" aria-hidden="true" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
@@ -424,19 +378,18 @@ export function AgencyAccountsDashboard({
         </div>
       </div>
 
-      {/* Create Client Sub-Account Modal */}
+      {/* Create Sub-Account Modal */}
       {showCreate ? (
         <Modal
-          eyebrow="Client provisioning"
-          title="Create restaurant sub-account"
-          subtitle="No password is shared. The owner receives a welcome email and verifies access using a 6-digit OTP at login."
+          title="New sub-account"
+          subtitle={`Owner verifies access via Email OTP at ${appDomain}/login. No password is shared.`}
           onClose={() => setShowCreate(false)}
           widthClass="max-w-xl"
         >
           <form onSubmit={handleCreate} className="grid gap-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="grid gap-1">
-                <span className="text-[12.5px] font-semibold text-ink">Restaurant name *</span>
+                <span className="text-[12px] font-medium text-ink">Restaurant name *</span>
                 <input
                   required
                   value={form.name}
@@ -446,7 +399,7 @@ export function AgencyAccountsDashboard({
                 />
               </label>
               <label className="grid gap-1">
-                <span className="text-[12.5px] font-semibold text-ink">Slug (optional)</span>
+                <span className="text-[12px] font-medium text-ink">Slug (optional)</span>
                 <input
                   value={form.slug}
                   onChange={(e) => setForm((f) => ({ ...f, slug: e.target.value }))}
@@ -458,7 +411,7 @@ export function AgencyAccountsDashboard({
 
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="grid gap-1">
-                <span className="text-[12.5px] font-semibold text-ink">City *</span>
+                <span className="text-[12px] font-medium text-ink">City *</span>
                 <input
                   required
                   value={form.city}
@@ -468,7 +421,7 @@ export function AgencyAccountsDashboard({
                 />
               </label>
               <label className="grid gap-1">
-                <span className="text-[12.5px] font-semibold text-ink">Locality</span>
+                <span className="text-[12px] font-medium text-ink">Locality</span>
                 <input
                   value={form.locality}
                   onChange={(e) => setForm((f) => ({ ...f, locality: e.target.value }))}
@@ -477,7 +430,7 @@ export function AgencyAccountsDashboard({
                 />
               </label>
               <label className="grid gap-1">
-                <span className="text-[12.5px] font-semibold text-ink">Cuisine *</span>
+                <span className="text-[12px] font-medium text-ink">Cuisine *</span>
                 <input
                   required
                   value={form.cuisine}
@@ -490,7 +443,7 @@ export function AgencyAccountsDashboard({
 
             <div className="grid gap-3 border-t border-line pt-4 sm:grid-cols-2">
               <label className="grid gap-1">
-                <span className="text-[12.5px] font-semibold text-ink">Owner full name *</span>
+                <span className="text-[12px] font-medium text-ink">Owner name *</span>
                 <input
                   required
                   value={form.ownerName}
@@ -500,7 +453,7 @@ export function AgencyAccountsDashboard({
                 />
               </label>
               <label className="grid gap-1">
-                <span className="text-[12.5px] font-semibold text-ink">Owner phone *</span>
+                <span className="text-[12px] font-medium text-ink">Owner phone *</span>
                 <input
                   required
                   value={form.phone}
@@ -510,9 +463,7 @@ export function AgencyAccountsDashboard({
                 />
               </label>
               <label className="grid gap-1 sm:col-span-2">
-                <span className="text-[12.5px] font-semibold text-ink">
-                  Owner email (OTP verification) *
-                </span>
+                <span className="text-[12px] font-medium text-ink">Owner email *</span>
                 <input
                   type="email"
                   required
@@ -525,74 +476,68 @@ export function AgencyAccountsDashboard({
             </div>
 
             <div className="grid gap-3 border-t border-line pt-4 sm:grid-cols-3">
-              <div>
-                <SelectMenu
-                  label="Plan"
-                  defaultValue={form.plan}
-                  onChange={(v) => setForm((f) => ({ ...f, plan: v as PlanKey }))}
-                  options={PLANS.map((p) => ({
-                    value: p.key,
-                    label: p.name,
-                    hint: `${formatInr(p.priceInr)}/mo`,
-                  }))}
-                />
-              </div>
-              <div>
-                <SelectMenu
-                  label="Account status"
-                  defaultValue={form.accountStatus}
-                  onChange={(v) =>
-                    setForm((f) => ({ ...f, accountStatus: v as 'trial' | 'active' }))
-                  }
-                  options={[
-                    { value: 'trial', label: 'Trial' },
-                    { value: 'active', label: 'Active (paid)' },
-                  ]}
-                />
-              </div>
+              <SelectMenu
+                label="Plan"
+                defaultValue={form.plan}
+                onChange={(v) => setForm((f) => ({ ...f, plan: v as PlanKey }))}
+                options={PLANS.map((p) => ({
+                  value: p.key,
+                  label: p.name,
+                  hint: `${formatInr(p.priceInr)}/mo`,
+                }))}
+              />
+              <SelectMenu
+                label="Status"
+                defaultValue={form.accountStatus}
+                onChange={(v) =>
+                  setForm((f) => ({ ...f, accountStatus: v as 'trial' | 'active' }))
+                }
+                options={[
+                  { value: 'trial', label: 'Trial' },
+                  { value: 'active', label: 'Active' },
+                ]}
+              />
               <label className="grid gap-1">
-                <span className="text-[13px] font-semibold text-ink">Monthly fee (₹)</span>
+                <span className="text-[13px] font-semibold text-ink">Fee (₹/mo)</span>
                 <input
                   type="number"
                   min={0}
                   value={form.amountInr}
                   onChange={(e) => setForm((f) => ({ ...f, amountInr: e.target.value }))}
-                  placeholder="Default plan"
+                  placeholder="Default"
                   className="dg-input"
                 />
               </label>
             </div>
 
             <label className="grid gap-1">
-              <span className="text-[12.5px] font-semibold text-ink">
-                Internal agency notes (private)
-              </span>
+              <span className="text-[12px] font-medium text-ink">Internal notes</span>
               <textarea
                 rows={2}
                 value={form.agencyNotes}
                 onChange={(e) => setForm((f) => ({ ...f, agencyNotes: e.target.value }))}
-                placeholder="Onboarding checklist, sales owner, promised launch date…"
-                className="dg-input min-h-[68px] py-2"
+                placeholder="Onboarding details or launch date…"
+                className="dg-input min-h-[64px] py-2"
               />
             </label>
 
-            <label className="flex items-center gap-2 text-[13px] text-ink">
+            <label className="flex items-center gap-2 text-[12.5px] text-ink">
               <input
                 type="checkbox"
                 checked={form.sendWelcomeEmail}
                 onChange={(e) => setForm((f) => ({ ...f, sendWelcomeEmail: e.target.checked }))}
                 className="size-4 accent-red"
               />
-              Send welcome email instructing owner to verify Email OTP at {appDomain}/login
+              Send welcome email with login link
             </label>
 
             {createError ? (
-              <p className="rounded-lg border border-red/25 bg-red/[0.06] px-3 py-2 text-[12.5px] font-medium text-red">
+              <p className="rounded-lg border border-red/25 bg-red/[0.06] px-3 py-2 text-[12.5px] text-red">
                 {createError}
               </p>
             ) : null}
 
-            <div className="flex items-center justify-end gap-2 pt-2">
+            <div className="flex items-center justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => setShowCreate(false)}
@@ -604,10 +549,10 @@ export function AgencyAccountsDashboard({
               <button
                 type="submit"
                 disabled={creating}
-                className="dg-btn dg-btn-primary dg-btn-sm"
+                className="inline-flex h-9 items-center rounded-lg px-4 text-[13px] font-medium text-white disabled:opacity-50"
                 style={{ backgroundColor: primaryColor }}
               >
-                {creating ? 'Provisioning…' : 'Create Sub-Account'}
+                {creating ? 'Creating…' : 'Create account'}
               </button>
             </div>
           </form>

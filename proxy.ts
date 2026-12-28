@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 
 /**
  * Host-aware isolation between:
- *  - agency.dinegrowth.in -> Agency Command Center (/agency, /api/agency)
+ *  - agency.dinegrowth.in -> Agency Command Center (/agency, /api/agency) AND switched sub-account /dashboard
  *  - app.dinegrowth.in    -> Client Restaurant OS (/agency & /api/agency return 404!)
  *  - localhost            -> Allows both for local development (auth cookies remain strictly separate)
  */
@@ -21,12 +21,12 @@ export function proxy(request: NextRequest) {
     if (pathname === '/login') {
       return NextResponse.redirect(new URL('/agency/login', request.url))
     }
-    if (
-      pathname.startsWith('/dashboard') ||
-      pathname.startsWith('/signup') ||
-      pathname.startsWith('/onboarding')
-    ) {
+    if (pathname.startsWith('/signup') || pathname.startsWith('/onboarding')) {
       return NextResponse.redirect(new URL('/agency', request.url))
+    }
+    // Allow /dashboard/** only when an agency session cookie is present (verified server-side in getContext()).
+    if (pathname.startsWith('/dashboard') && !request.cookies.get('dg_agency_session')?.value) {
+      return NextResponse.redirect(new URL('/agency/login', request.url))
     }
     return NextResponse.next()
   }

@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, Lock, ShieldCheck } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { BrandMark } from '@/components/ui/brand'
 
 export function AgencyLoginForm({
@@ -80,31 +80,19 @@ export function AgencyLoginForm({
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-paper px-4 py-12">
-      <div className="w-full max-w-[440px]">
-        <div className="mb-7 flex flex-col items-center text-center">
-          <BrandMark size="lg" />
-          <span
-            className="mt-3 inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[10.5px] font-semibold uppercase tracking-[0.1em] text-white"
-            style={{ backgroundColor: primaryColor }}
-          >
-            <ShieldCheck className="size-3" aria-hidden="true" />
-            {agencyName}
-          </span>
+      <div className="w-full max-w-[380px]">
+        <div className="mb-6 flex flex-col items-center text-center">
+          <BrandMark size="md" />
+          <p className="mt-2 text-[12.5px] font-medium text-muted">{agencyName}</p>
         </div>
 
-        <div className="dg-card p-7 shadow-[0_18px_50px_rgba(36,21,20,0.06)]">
+        <div className="rounded-xl border border-line bg-white p-6">
           {step === 'password' ? (
-            <form onSubmit={handlePassword} className="grid gap-4">
+            <form onSubmit={handlePassword} className="grid gap-3.5">
               <div>
-                <p className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-muted">
-                  Step 1 of 2 · Password
-                </p>
-                <h1 className="mt-1 font-display text-[28px] leading-tight text-ink">
-                  Agency Sign In
-                </h1>
-                <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted">
-                  Private agency console. We&apos;ll email a 6-digit OTP after verifying your
-                  password.
+                <h1 className="text-[19px] font-semibold tracking-tight text-ink">Sign in</h1>
+                <p className="mt-0.5 text-[13px] text-muted">
+                  Enter your credentials to receive a 6-digit OTP.
                 </p>
               </div>
 
@@ -143,24 +131,18 @@ export function AgencyLoginForm({
               <button
                 type="submit"
                 disabled={busy}
-                className="dg-btn dg-btn-primary mt-1 w-full justify-center"
+                className="mt-1 inline-flex h-10 w-full items-center justify-center rounded-lg text-[13.5px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
                 style={{ backgroundColor: primaryColor }}
               >
-                <Lock className="size-4" aria-hidden="true" />
-                {busy ? 'Checking password…' : 'Continue to OTP'}
+                {busy ? 'Checking…' : 'Continue'}
               </button>
             </form>
           ) : (
-            <form onSubmit={handleVerifyOtp} className="grid gap-4">
+            <form onSubmit={handleVerifyOtp} className="grid gap-3.5">
               <div>
-                <p className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-muted">
-                  Step 2 of 2 · Email OTP
-                </p>
-                <h1 className="mt-1 font-display text-[28px] leading-tight text-ink">
-                  Enter 6-digit code
-                </h1>
-                <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted">
-                  We sent a verification code to <strong className="text-ink">{email}</strong>.
+                <h1 className="text-[19px] font-semibold tracking-tight text-ink">Enter OTP</h1>
+                <p className="mt-0.5 text-[13px] text-muted">
+                  Sent to <span className="font-medium text-ink">{email}</span>
                 </p>
               </div>
 
@@ -215,9 +197,8 @@ export function AgencyLoginForm({
           )}
         </div>
 
-        <p className="mt-5 text-center text-[12px] text-muted">
-          Single-owner restricted workspace · Support:{' '}
-          <a href={`mailto:${supportEmail}`} className="underline underline-offset-4 hover:text-ink">
+        <p className="mt-4 text-center text-[11.5px] text-muted">
+          <a href={`mailto:${supportEmail}`} className="hover:text-ink hover:underline">
             {supportEmail}
           </a>
         </p>

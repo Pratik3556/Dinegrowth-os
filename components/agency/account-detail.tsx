@@ -5,14 +5,13 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
   ArrowLeft,
+  ArrowRight,
   CheckCircle2,
   Copy,
   ExternalLink,
   Save,
-  ShieldAlert,
   Trash2,
 } from 'lucide-react'
-import { PageHeader } from '@/components/ui/brand'
 import { Modal } from '@/components/ui/modal'
 import { SelectMenu } from '@/components/ui/select-menu'
 import { PLANS, type PlanKey } from '@/lib/billing'
@@ -67,6 +66,7 @@ export function AgencyAccountDetail({
     enablePrivateDining: initialAccount.orderConfig.enablePrivateDining,
   })
   const [saving, setSaving] = useState(false)
+  const [switching, setSwitching] = useState(false)
   const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null)
 
@@ -145,35 +145,61 @@ export function AgencyAccountDetail({
     { label: 'Client Sign-In', url: `https://${appDomain}/login` },
   ]
 
+  async function openSubAccount() {
+    setSwitching(true)
+    try {
+      const res = await fetch('/api/agency/switch', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ restaurantId: account.id }),
+      })
+      if (res.ok) window.location.href = '/dashboard'
+    } finally {
+      setSwitching(false)
+    }
+  }
+
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-5">
       <div>
         <Link
           href="/agency"
-          className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-muted transition-colors hover:text-ink"
+          className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-muted transition-colors hover:text-ink"
         >
           <ArrowLeft className="size-3.5" aria-hidden="true" />
-          Back to Sub-Accounts
+          Sub-Accounts
         </Link>
       </div>
 
-      <PageHeader
-        eyebrow={`${account.city}${account.locality ? ` · ${account.locality}` : ''} · /${account.slug}`}
-        title={account.name}
-        description={`${account.cuisine} · ${account.format} · Created ${formatDateTimeIST(account.createdAt)}`}
-        actions={
+      <div className="flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-[20px] font-semibold tracking-tight text-ink">{account.name}</h1>
+          <p className="mt-0.5 text-[12.5px] text-muted">
+            {account.city} · /{account.slug} · Created {formatDateTimeIST(account.createdAt)}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={openSubAccount}
+            disabled={switching}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-ink px-3.5 text-[12.5px] font-medium text-white transition-opacity hover:opacity-85 disabled:opacity-50"
+          >
+            {switching ? 'Opening…' : 'Open dashboard'}
+            <ArrowRight className="size-3.5" aria-hidden="true" />
+          </button>
           <button
             type="button"
             onClick={saveChanges}
             disabled={saving}
-            className="dg-btn dg-btn-primary dg-btn-sm"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg px-3.5 text-[12.5px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
             style={{ backgroundColor: primaryColor }}
           >
             <Save className="size-3.5" aria-hidden="true" />
-            {saving ? 'Saving…' : 'Save changes'}
+            {saving ? 'Saving…' : 'Save'}
           </button>
-        }
-      />
+        </div>
+      </div>
 
       {message ? (
         <div
@@ -188,23 +214,20 @@ export function AgencyAccountDetail({
         </div>
       ) : null}
 
-      {/* Snapshot Stats */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      {/* Compact Snapshot Strip */}
+      <div className="grid grid-cols-2 divide-y divide-line overflow-hidden rounded-xl border border-line bg-white sm:grid-cols-5 sm:divide-x sm:divide-y-0">
         {[
-          { label: 'Orders (30d)', value: String(account.stats.orders30d), sub: `${account.stats.ordersAll} all-time` },
-          { label: 'Revenue (30d)', value: formatInr(account.stats.revenue30dInr), sub: `${formatInr(account.stats.revenueAllInr)} total` },
-          { label: 'Guests CRM', value: String(account.stats.guestsCount), sub: `${account.stats.bookingsAll} bookings` },
-          { label: 'Staff Team', value: String(account.stats.staffCount), sub: `${account.stats.activeTablesCount} tables active` },
-          { label: 'Open Tables', value: String(account.stats.openSessionsCount), sub: 'Right now' },
+          { label: 'Orders (30d)', value: String(account.stats.orders30d) },
+          { label: 'Revenue (30d)', value: formatInr(account.stats.revenue30dInr) },
+          { label: 'Guests', value: String(account.stats.guestsCount) },
+          { label: 'Staff', value: String(account.stats.staffCount) },
+          { label: 'Open Tables', value: String(account.stats.openSessionsCount) },
         ].map((s) => (
-          <div key={s.label} className="dg-card p-4">
-            <p className="text-[10.5px] font-semibold uppercase tracking-[0.09em] text-muted">
-              {s.label}
-            </p>
-            <p className="mt-1.5 font-display text-[26px] leading-none text-ink tabular-nums">
+          <div key={s.label} className="px-4 py-3">
+            <p className="text-[11px] text-muted">{s.label}</p>
+            <p className="mt-0.5 text-[20px] font-semibold tracking-tight text-ink tabular-nums">
               {s.value}
             </p>
-            <p className="mt-1 text-[11.5px] text-muted">{s.sub}</p>
           </div>
         ))}
       </div>
@@ -370,14 +393,10 @@ export function AgencyAccountDetail({
           </section>
 
           {canDelete ? (
-            <section className="dg-card border-red/25 bg-red/[0.03] p-5">
-              <div className="flex items-center gap-2 text-red">
-                <ShieldAlert className="size-4" aria-hidden="true" />
-                <h2 className="font-display text-[20px]">Danger Zone</h2>
-              </div>
-              <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted">
-                Permanently delete this restaurant sub-account and all of its menus, orders, guests,
-                tables, and bookings.
+            <section className="rounded-xl border border-red/20 bg-white p-5">
+              <h2 className="text-[14px] font-semibold text-red">Delete account</h2>
+              <p className="mt-1 text-[12px] text-muted">
+                Permanently deletes this outlet and all menus, orders, guests, and bookings.
               </p>
               <button
                 type="button"
@@ -386,7 +405,7 @@ export function AgencyAccountDetail({
                   setDeleteError(null)
                   setShowDelete(true)
                 }}
-                className="dg-btn dg-btn-outline dg-btn-sm mt-3 border-red/35 text-red hover:bg-red hover:text-white"
+                className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-md border border-red/30 px-3 text-[12px] font-medium text-red transition-colors hover:bg-red hover:text-white"
               >
                 <Trash2 className="size-3.5" aria-hidden="true" />
                 Delete Sub-Account

@@ -2,8 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { CheckCircle2, Save, ShieldCheck } from 'lucide-react'
-import { PageHeader } from '@/components/ui/brand'
+import { CheckCircle2, Save } from 'lucide-react'
 import { SelectMenu } from '@/components/ui/select-menu'
 import { PLANS, type PlanKey } from '@/lib/billing'
 import { formatDateTimeIST } from '@/lib/format'
@@ -56,12 +55,13 @@ export function AgencySettingsManager({
   }
 
   return (
-    <div className="grid gap-6">
-      <PageHeader
-        eyebrow="Agency configuration"
-        title="Settings"
-        description="White-label agency branding, domains, default onboarding plan, and single-owner access status."
-      />
+    <div className="grid gap-5">
+      <div>
+        <h1 className="text-[20px] font-semibold tracking-tight text-ink">Settings</h1>
+        <p className="mt-0.5 text-[13px] text-muted">
+          Agency branding, domains, and default onboarding plan.
+        </p>
+      </div>
 
       {message ? (
         <div
@@ -76,8 +76,8 @@ export function AgencySettingsManager({
         </div>
       ) : null}
 
-      <form onSubmit={saveSettings} className="dg-card grid gap-4 p-6">
-        <h2 className="font-display text-[22px] text-ink">Agency Branding &amp; Defaults</h2>
+      <form onSubmit={saveSettings} className="grid gap-4 rounded-xl border border-line bg-white p-5">
+        <h2 className="text-[14.5px] font-semibold text-ink">Branding &amp; Defaults</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="grid gap-1">
             <span className="text-[12.5px] font-semibold text-ink">Agency name</span>
@@ -168,19 +168,15 @@ export function AgencySettingsManager({
       </form>
 
       {/* Locked Single-Owner Account */}
-      <section className="dg-card overflow-hidden">
-        <div className="flex flex-col gap-2 border-b border-line p-5 sm:flex-row sm:items-center sm:justify-between">
+      <section className="overflow-hidden rounded-xl border border-line bg-white">
+        <div className="flex flex-col gap-1 border-b border-line px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="font-display text-[22px] text-ink">Agency Owner Account</h2>
-            <p className="mt-0.5 text-[12.5px] text-muted">
-              Signup and extra admin creation are permanently disabled. Only this owner account can
-              access the Agency portal.
+            <h2 className="text-[14.5px] font-semibold text-ink">Owner Account</h2>
+            <p className="text-[12px] text-muted">
+              Signup is disabled. Locked to one account.
             </p>
           </div>
-          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#e8f5eb] px-3 py-1 text-[11px] font-semibold text-[#1f6a32]">
-            <ShieldCheck className="size-3.5" aria-hidden="true" />
-            Locked · 1 account
-          </span>
+          <span className="text-[11.5px] font-medium text-muted">1 / 1 seat used</span>
         </div>
         <div className="no-scrollbar overflow-x-auto">
           <table className="w-full min-w-[560px] border-collapse text-left">

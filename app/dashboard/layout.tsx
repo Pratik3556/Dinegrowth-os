@@ -8,6 +8,8 @@ import { requireContext } from '@/lib/auth/context'
 import { NAV_ITEMS, ROLE_LABELS, can } from '@/lib/permissions'
 import { getPlan } from '@/lib/billing'
 import { resolveOrderConfig } from '@/lib/branding'
+import { getAgencySettings } from '@/lib/agency/auth'
+import { listSwitcherAccounts } from '@/lib/agency/switcher'
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · DineGrowth' },
@@ -20,8 +22,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const context = await requireContext()
   const { restaurant, role } = context
 
-  // Suspended by administrator: block dashboard access politely without leaking agency details.
-  if (restaurant.accountStatus === 'suspended') {
+  // Suspended by administrator: block dashboard access for clients (agency owner can still inspect).
+  if (restaurant.accountStatus === 'suspended' && !context.isAgencyView) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-paper p-6">
         <div className="dg-card max-w-md p-8 text-center">
@@ -39,8 +41,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
     )
   }
 
-  // Mandatory profile completion gate: logo & cover photo must be uploaded before unlocking dashboard
+  // Mandatory profile completion gate: bypassed when viewing from Agency Control Center.
   const needsProfileCompletion =
+    !context.isAgencyView &&
     role === 'owner' &&
     restaurant.slug !== 'dinegrowth-example' &&
     (!restaurant.logoUrl || !restaurant.coverImageUrl)
@@ -71,24 +74,35 @@ export default async function DashboardLayout({ children }: { children: React.Re
     return true
   }).map(({ href, label, group }) => ({ href, label, group }))
 
+  const agencyViewData = context.isAgencyView
+    ? await Promise.all([getAgencySettings(), listSwitcherAccounts()]).then(
+        ([settings, accounts]) => ({
+          agencyName: settings.agencyName,
+          accounts,
+        }),
+      )
+    : undefined
+
   return (
     <DashboardShell
       navItems={navItems}
-      roleLabel={ROLE_LABELS[role]}
+      roleLabel={context.isAgencyView ? 'Agency' : ROLE_LABELS[role]}
       restaurant={{
         id: restaurant.id,
         name: restaurant.name,
         slug: restaurant.slug,
         locality: restaurant.locality,
         city: restaurant.city,
+        logoUrl: restaurant.logoUrl,
         planName: getPlan(subscription?.plan ?? 'digital_setup').name,
       }}
       memberships={context.memberships.map((m) => ({
         id: m.restaurant.id,
         label: `${m.restaurant.name} · ${m.restaurant.locality ?? m.restaurant.city}`,
       }))}
-      userEmail={context.user.email}
-      userName={context.user.name}
+      userEmail={context.agencyAdmin?.email ?? context.user.email}
+      userName={context.agencyAdmin?.name ?? context.user.name}
+      agencyView={agencyViewData}
     >
       {children}
     </DashboardShell>

@@ -1,8 +1,16 @@
 import { redirect } from 'next/navigation'
-import { eq } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { restaurantMembers, restaurants, type MemberRole, type Restaurant, type User } from '@/lib/db/schema'
+import {
+  restaurantMembers,
+  restaurants,
+  users,
+  type MemberRole,
+  type Restaurant,
+  type User,
+} from '@/lib/db/schema'
 import { getSessionUser, readActiveOutletCookie } from '@/lib/auth/session'
+import { getAgencyAdmin, readAgencyActiveSubAccountCookie } from '@/lib/agency/auth'
 import { can, type Capability } from '@/lib/permissions'
 
 export type Membership = {
@@ -16,6 +24,8 @@ export type AppContext = {
   restaurant: Restaurant
   role: MemberRole
   memberships: Membership[]
+  isAgencyView?: boolean
+  agencyAdmin?: { name: string; email: string }
 }
 
 export function homePathForRole(role: MemberRole): string {
@@ -43,8 +53,54 @@ export async function listMemberships(userId: string): Promise<Membership[]> {
   }))
 }
 
-/** Resolves the signed-in user's active outlet, always from verified membership rows. */
+async function resolveAgencyContext(): Promise<AppContext | null> {
+  const subRestaurantId = await readAgencyActiveSubAccountCookie()
+  if (!subRestaurantId) return null
+
+  const agencyAdmin = await getAgencyAdmin()
+  if (!agencyAdmin) return null
+
+  const [restaurant] = await db
+    .select()
+    .from(restaurants)
+    .where(eq(restaurants.id, subRestaurantId))
+    .limit(1)
+  if (!restaurant) return null
+
+  // Use the restaurant's real owner user row so any FK-bound actions (orders, finance, shifts) work cleanly.
+  const [ownerRow] = await db
+    .select({ user: users })
+    .from(restaurantMembers)
+    .innerJoin(users, eq(users.id, restaurantMembers.userId))
+    .where(and(eq(restaurantMembers.restaurantId, restaurant.id), eq(restaurantMembers.role, 'owner')))
+    .limit(1)
+
+  const actingUser: User = ownerRow?.user ?? {
+    id: agencyAdmin.id,
+    email: agencyAdmin.email,
+    name: agencyAdmin.name,
+    phone: null,
+    emailVerifiedAt: new Date(),
+    createdAt: agencyAdmin.createdAt,
+    updatedAt: agencyAdmin.createdAt,
+  }
+
+  return {
+    user: actingUser,
+    restaurant,
+    role: 'owner',
+    memberships: [{ membershipId: `agency-${restaurant.id}`, restaurant, role: 'owner' }],
+    isAgencyView: true,
+    agencyAdmin: { name: agencyAdmin.name, email: agencyAdmin.email },
+  }
+}
+
+/** Resolves the signed-in user's active outlet, or an authenticated agency admin's switched sub-account. */
 export async function getContext(): Promise<AppContext | null> {
+  // Fast path: only checks agency session when dg_agency_sub cookie is present.
+  const agencyContext = await resolveAgencyContext()
+  if (agencyContext) return agencyContext
+
   const user = await getSessionUser()
   if (!user) return null
   const memberships = await listMemberships(user.id)
@@ -70,6 +126,8 @@ export async function requireUser(): Promise<User> {
 export async function requireContext(capability?: Capability): Promise<AppContext> {
   const context = await getContext()
   if (!context) {
+    const agencyAdmin = await getAgencyAdmin()
+    if (agencyAdmin) redirect('/agency')
     const user = await getSessionUser()
     redirect(user ? '/onboarding' : '/login')
   }

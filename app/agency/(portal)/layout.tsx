@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { AgencyShell } from '@/components/agency/shell'
 import { getAgencySettings, requireAgencyAdmin } from '@/lib/agency/auth'
+import { listSwitcherAccounts } from '@/lib/agency/switcher'
 
 export const metadata: Metadata = {
   title: { default: 'Agency', template: '%s · DineGrowth Agency' },
@@ -10,13 +11,18 @@ export const metadata: Metadata = {
 export const dynamic = 'force-dynamic'
 
 export default async function AgencyPortalLayout({ children }: { children: React.ReactNode }) {
-  const [admin, settings] = await Promise.all([requireAgencyAdmin(), getAgencySettings()])
+  const [admin, settings, accounts] = await Promise.all([
+    requireAgencyAdmin(),
+    getAgencySettings(),
+    listSwitcherAccounts(),
+  ])
 
   return (
     <AgencyShell
       agencyName={settings.agencyName}
       primaryColor={settings.primaryColor}
       appDomain={settings.appDomain}
+      accounts={accounts}
       admin={{ name: admin.name, email: admin.email, role: admin.role }}
     >
       {children}

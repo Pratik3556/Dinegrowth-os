@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import {
+  ArrowLeft,
   BarChart3,
   BookOpen,
   CalendarCheck2,
@@ -29,6 +30,8 @@ import {
 } from 'lucide-react'
 import { BrandMark } from '@/components/ui/brand'
 import { SelectMenu } from '@/components/ui/select-menu'
+import { SubAccountSwitcher } from '@/components/agency/sub-account-switcher'
+import type { SwitcherAccount } from '@/lib/agency/switcher'
 import { signOutAction, switchOutletAction } from '@/app/dashboard/actions'
 import { cn } from '@/lib/utils'
 
@@ -68,14 +71,24 @@ export function DashboardShell({
   memberships,
   userEmail,
   userName,
+  agencyView,
   children,
 }: {
   navItems: NavItem[]
   roleLabel: string
-  restaurant: { id: string; name: string; slug: string; locality: string | null; city: string; planName: string }
+  restaurant: {
+    id: string
+    name: string
+    slug: string
+    locality: string | null
+    city: string
+    logoUrl?: string | null
+    planName: string
+  }
   memberships: Array<{ id: string; label: string }>
   userEmail: string
   userName: string | null
+  agencyView?: { agencyName: string; accounts: SwitcherAccount[] }
   children: React.ReactNode
 }) {
   const pathname = usePathname()
@@ -108,6 +121,12 @@ export function DashboardShell({
     })
   }
 
+  function exitToAgencyView() {
+    void fetch('/api/agency/switch', { method: 'DELETE' }).then(() => {
+      window.location.href = '/agency'
+    })
+  }
+
   const sidebar = (
     <div className="flex h-full flex-col bg-white">
       <div className="flex h-16 items-center justify-between border-b border-line px-5">
@@ -124,10 +143,22 @@ export function DashboardShell({
         </button>
       </div>
 
-      {/* Slim outlet & role strip */}
-      <div className="border-b border-line/80 px-4 py-2.5">
-        {memberships.length > 1 ? (
-          <div className="grid gap-1.5">
+      {/* Slim outlet & role strip (or GHL-style Agency switcher when entered from Agency View) */}
+      <div className="border-b border-line/80 px-3 py-2.5">
+        {agencyView ? (
+          <SubAccountSwitcher
+            mode="subaccount"
+            agencyName={agencyView.agencyName}
+            accounts={agencyView.accounts}
+            activeAccount={{
+              id: restaurant.id,
+              name: restaurant.name,
+              subtitle: restaurant.locality ? `${restaurant.locality}, ${restaurant.city}` : restaurant.city,
+              logoUrl: restaurant.logoUrl,
+            }}
+          />
+        ) : memberships.length > 1 ? (
+          <div className="grid gap-1.5 px-1">
             <div className="flex items-center justify-between gap-2">
               <span className="truncate text-[10px] font-semibold uppercase tracking-[0.09em] text-muted">
                 Active outlet
@@ -145,7 +176,7 @@ export function DashboardShell({
             />
           </div>
         ) : (
-          <div className="flex items-center justify-between gap-2.5">
+          <div className="flex items-center justify-between gap-2.5 px-1">
             <div className="min-w-0">
               <p className="truncate text-[13px] font-semibold leading-tight text-ink">
                 {restaurant.name}
@@ -235,15 +266,27 @@ export function DashboardShell({
             </p>
             <p className="truncate text-[11px] text-muted">{userEmail}</p>
           </div>
-          <button
-            type="button"
-            onClick={() => setConfirmSignOut(true)}
-            title="Sign out"
-            className="inline-flex size-8 items-center justify-center rounded-full border border-transparent text-muted transition-colors hover:border-line hover:bg-paper hover:text-red"
-            aria-label="Sign out"
-          >
-            <LogOut className="size-3.5" aria-hidden="true" />
-          </button>
+          {agencyView ? (
+            <button
+              type="button"
+              onClick={exitToAgencyView}
+              title="Back to Agency View"
+              className="inline-flex size-8 items-center justify-center rounded-full border border-transparent text-muted transition-colors hover:border-line hover:bg-paper hover:text-ink"
+              aria-label="Back to Agency View"
+            >
+              <ArrowLeft className="size-3.5" aria-hidden="true" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmSignOut(true)}
+              title="Sign out"
+              className="inline-flex size-8 items-center justify-center rounded-full border border-transparent text-muted transition-colors hover:border-line hover:bg-paper hover:text-red"
+              aria-label="Sign out"
+            >
+              <LogOut className="size-3.5" aria-hidden="true" />
+            </button>
+          )}
         </div>
       </div>
     </div>
@@ -297,6 +340,16 @@ export function DashboardShell({
             <span className="font-semibold text-ink">{activeNav?.label ?? 'Home'}</span>
           </div>
           <div className="flex items-center gap-2.5">
+            {agencyView ? (
+              <button
+                type="button"
+                onClick={exitToAgencyView}
+                className="inline-flex items-center gap-1.5 rounded-full border border-ink/20 bg-white px-3 py-1 text-[12px] font-semibold text-ink transition-colors hover:border-ink/50"
+              >
+                <ArrowLeft className="size-3" aria-hidden="true" />
+                Agency View
+              </button>
+            ) : null}
             <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-2.5 py-1 text-[11px] font-semibold text-ink">
               <span aria-hidden="true" className="size-1.5 rounded-full bg-[#2a7a3b]" />
               Live

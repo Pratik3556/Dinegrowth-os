@@ -15,6 +15,7 @@ import { sendEmail } from '@/lib/email/brevo'
 import { escapeHtml } from '@/lib/security'
 
 export const AGENCY_SESSION_COOKIE = 'dg_agency_session'
+export const AGENCY_SUB_COOKIE = 'dg_agency_sub'
 const AGENCY_SESSION_DAYS = 14
 const OTP_TTL_MINUTES = 10
 
@@ -156,6 +157,29 @@ export async function destroyAgencySession(): Promise<void> {
     await db.delete(agencySessions).where(eq(agencySessions.tokenHash, sha256(token)))
   }
   jar.delete(AGENCY_SESSION_COOKIE)
+  jar.delete(AGENCY_SUB_COOKIE)
+}
+
+export async function setAgencyActiveSubAccount(restaurantId: string): Promise<void> {
+  const headerList = await headers()
+  const jar = await cookies()
+  jar.set(AGENCY_SUB_COOKIE, restaurantId, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isHttpsRequest(headerList),
+    path: '/',
+    maxAge: AGENCY_SESSION_DAYS * 86_400,
+  })
+}
+
+export async function clearAgencyActiveSubAccount(): Promise<void> {
+  const jar = await cookies()
+  jar.delete(AGENCY_SUB_COOKIE)
+}
+
+export async function readAgencyActiveSubAccountCookie(): Promise<string | null> {
+  const jar = await cookies()
+  return jar.get(AGENCY_SUB_COOKIE)?.value ?? null
 }
 
 export async function issueAgencyOtp(admin: AgencyAdmin): Promise<{ ok: true; devCode?: string } | { ok: false; error: string }> {
