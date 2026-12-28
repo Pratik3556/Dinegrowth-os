@@ -815,6 +815,21 @@ export const agencyOtpChallenges = pgTable(
   (t) => [index('agency_otp_admin_idx').on(t.adminId, t.createdAt)],
 )
 
+export const agencyBroadcasts = pgTable(
+  'agency_broadcasts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    title: text('title').notNull(),
+    message: text('message').notNull(),
+    tone: text('tone').notNull().default('info'),
+    target: text('target').notNull().default('all'),
+    isActive: boolean('is_active').notNull().default(true),
+    expiresAt: timestamp('expires_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('agency_broadcasts_active_idx').on(t.isActive, t.createdAt)],
+)
+
 export type User = typeof users.$inferSelect
 export type Restaurant = typeof restaurants.$inferSelect
 export type MenuCategory = typeof menuCategories.$inferSelect

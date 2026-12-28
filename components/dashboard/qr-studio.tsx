@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { Download, FolderArchive, Image as ImageIcon, Mail, Palette, QrCode, RotateCcw, Sparkles } from 'lucide-react'
+import { ColorPicker } from '@/components/ui/color-picker'
 import { CopyButton } from '@/components/dashboard/copy-button'
 import { ImageUploader } from '@/components/ui/image-uploader'
 import { POSTER_TEMPLATES, type PosterTemplate } from '@/lib/poster-meta'
@@ -662,7 +663,7 @@ export function QrStudio({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                   {[
                     { label: 'Accent', val: primaryColor, set: setPrimaryColor },
                     { label: 'QR Dots', val: qrColor, set: setQrColor },
@@ -670,18 +671,7 @@ export function QrStudio({
                     { label: 'Poster Bg', val: paperColor, set: setPaperColor },
                     { label: 'Text Ink', val: inkColor, set: setInkColor },
                   ].map((c) => (
-                    <label key={c.label} className="grid gap-1 text-[11.5px] font-semibold text-muted">
-                      {c.label}
-                      <div className="flex items-center gap-1.5 rounded-lg border border-line bg-white px-2 py-1">
-                        <input
-                          type="color"
-                          value={c.val}
-                          onChange={(e) => c.set(e.target.value)}
-                          className="size-6 shrink-0 cursor-pointer border-0 bg-transparent p-0"
-                        />
-                        <span className="truncate font-mono text-[10.5px] text-ink">{c.val}</span>
-                      </div>
-                    </label>
+                    <ColorPicker key={c.label} label={c.label} value={c.val} onChange={c.set} />
                   ))}
                 </div>
               </div>

@@ -1,9 +1,10 @@
 import type { Metadata } from 'next'
-import { eq } from 'drizzle-orm'
+import { and, desc, eq, gt, isNull, or } from 'drizzle-orm'
+import { BroadcastBanner } from '@/components/dashboard/broadcast-banner'
 import { DashboardShell } from '@/components/dashboard/shell'
 import { MandatoryProfileGate } from '@/components/dashboard/mandatory-profile-gate'
 import { db } from '@/lib/db'
-import { subscriptions } from '@/lib/db/schema'
+import { agencyBroadcasts, subscriptions } from '@/lib/db/schema'
 import { requireContext } from '@/lib/auth/context'
 import { NAV_ITEMS, ROLE_LABELS, can } from '@/lib/permissions'
 import { getPlan } from '@/lib/billing'
@@ -59,11 +60,34 @@ export default async function DashboardLayout({ children }: { children: React.Re
   }
 
   const orderConfig = resolveOrderConfig(restaurant.orderConfig)
-  const [subscription] = await db
-    .select({ plan: subscriptions.plan })
-    .from(subscriptions)
-    .where(eq(subscriptions.restaurantId, restaurant.id))
-    .limit(1)
+  const [subscriptionRows, broadcastRows] = await Promise.all([
+    db
+      .select({ plan: subscriptions.plan })
+      .from(subscriptions)
+      .where(eq(subscriptions.restaurantId, restaurant.id))
+      .limit(1),
+    db
+      .select({
+        id: agencyBroadcasts.id,
+        title: agencyBroadcasts.title,
+        message: agencyBroadcasts.message,
+        tone: agencyBroadcasts.tone,
+        target: agencyBroadcasts.target,
+      })
+      .from(agencyBroadcasts)
+      .where(
+        and(
+          eq(agencyBroadcasts.isActive, true),
+          or(isNull(agencyBroadcasts.expiresAt), gt(agencyBroadcasts.expiresAt, new Date())),
+        ),
+      )
+      .orderBy(desc(agencyBroadcasts.createdAt))
+      .limit(5),
+  ])
+  const subscription = subscriptionRows[0]
+  const activeBroadcast = broadcastRows.find(
+    (b) => b.target === 'all' || b.target === restaurant.accountStatus,
+  )
 
   const navItems = NAV_ITEMS.filter((item) => {
     if (!can(role, item.capability)) return false
@@ -104,6 +128,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       userName={context.agencyAdmin?.name ?? context.user.name}
       agencyView={agencyViewData}
     >
+      {activeBroadcast ? <div className="-mt-3 mb-5"><BroadcastBanner broadcast={activeBroadcast} /></div> : null}
       {children}
     </DashboardShell>
   )

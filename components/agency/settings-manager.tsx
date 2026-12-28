@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { CheckCircle2, KeyRound, Save } from 'lucide-react'
+import { ColorPicker } from '@/components/ui/color-picker'
 import { SelectMenu } from '@/components/ui/select-menu'
 import { PLANS, type PlanKey } from '@/lib/billing'
 import { formatDateTimeIST } from '@/lib/format'
@@ -156,22 +157,11 @@ export function AgencySettingsManager({
               className="dg-input"
             />
           </label>
-          <label className="grid gap-1">
-            <span className="text-[12px] font-medium text-ink">Primary brand color</span>
-            <div className="flex items-center gap-2">
-              <input
-                type="color"
-                value={settings.primaryColor}
-                onChange={(e) => setSettings((s) => ({ ...s, primaryColor: e.target.value }))}
-                className="h-10 w-12 cursor-pointer rounded-lg border border-line bg-white p-1"
-              />
-              <input
-                value={settings.primaryColor}
-                onChange={(e) => setSettings((s) => ({ ...s, primaryColor: e.target.value }))}
-                className="dg-input font-mono"
-              />
-            </div>
-          </label>
+          <ColorPicker
+            label="Primary brand color"
+            value={settings.primaryColor}
+            onChange={(hex) => setSettings((s) => ({ ...s, primaryColor: hex }))}
+          />
           <div className="grid gap-3 sm:grid-cols-2">
             <SelectMenu
               label="Default plan"

@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Check, ExternalLink } from 'lucide-react'
+import { ColorPicker } from '@/components/ui/color-picker'
 import { ImageUploader } from '@/components/ui/image-uploader'
 import {
   saveBrandingAction,
@@ -183,39 +184,17 @@ export function BrandStudio({
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block">
-                <span className="mb-1.5 block text-[12.5px] font-semibold">Primary brand colour</span>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={branding.primaryColor}
-                    onChange={(e) => setBranding((b) => ({ ...b, primaryColor: e.target.value }))}
-                    className="h-10 w-12 cursor-pointer rounded-lg border border-line bg-white p-1"
-                  />
-                  <input
-                    className="dg-input font-mono text-[13px]"
-                    value={branding.primaryColor}
-                    onChange={(e) => setBranding((b) => ({ ...b, primaryColor: e.target.value }))}
-                  />
-                </div>
-              </label>
+              <ColorPicker
+                label="Primary brand colour"
+                value={branding.primaryColor}
+                onChange={(hex) => setBranding((b) => ({ ...b, primaryColor: hex }))}
+              />
 
-              <label className="block">
-                <span className="mb-1.5 block text-[12.5px] font-semibold">Accent colour</span>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={branding.accentColor}
-                    onChange={(e) => setBranding((b) => ({ ...b, accentColor: e.target.value }))}
-                    className="h-10 w-12 cursor-pointer rounded-lg border border-line bg-white p-1"
-                  />
-                  <input
-                    className="dg-input font-mono text-[13px]"
-                    value={branding.accentColor}
-                    onChange={(e) => setBranding((b) => ({ ...b, accentColor: e.target.value }))}
-                  />
-                </div>
-              </label>
+              <ColorPicker
+                label="Accent colour"
+                value={branding.accentColor}
+                onChange={(hex) => setBranding((b) => ({ ...b, accentColor: hex }))}
+              />
 
               <label className="block">
                 <span className="mb-1.5 block text-[12.5px] font-semibold">Typography</span>

@@ -11,6 +11,7 @@ import {
   ExternalLink,
   Lock,
   LogOut,
+  Megaphone,
   Menu,
   Settings,
   X,
@@ -18,6 +19,7 @@ import {
 } from 'lucide-react'
 import { BrandMark } from '@/components/ui/brand'
 import { Modal } from '@/components/ui/modal'
+import { AgencyCommandPalette } from '@/components/agency/command-palette'
 import { SubAccountSwitcher } from '@/components/agency/sub-account-switcher'
 import { SidebarResizeHandle, useResizableSidebar } from '@/components/ui/resizable-sidebar'
 import type { SwitcherAccount } from '@/lib/agency/switcher'
@@ -29,6 +31,7 @@ const AGENCY_NAV: NavItem[] = [
   { href: '/agency', label: 'Sub-Accounts', icon: Building2 },
   { href: '/agency/analytics', label: 'Analytics', icon: BarChart3 },
   { href: '/agency/activity', label: 'Activity & Logs', icon: Activity },
+  { href: '/agency/broadcasts', label: 'Broadcasts', icon: Megaphone },
   { href: '/agency/billing', label: 'Billing', icon: CreditCard },
   { href: '/agency/settings', label: 'Settings', icon: Settings },
 ]
@@ -118,9 +121,10 @@ export function AgencyShell({
         </button>
       </div>
 
-      {/* GHL-style Sub-Account Switcher */}
-      <div className="border-b border-line/80 px-3 py-2.5">
+      {/* GHL-style Sub-Account Switcher + Ctrl+K Search */}
+      <div className="grid gap-2 border-b border-line/80 px-3 py-2.5">
         <SubAccountSwitcher mode="agency" agencyName={agencyName} accounts={accounts} />
+        <AgencyCommandPalette accounts={accounts} />
       </div>
 
       <nav aria-label="Agency" className="no-scrollbar flex-1 overflow-y-auto px-2.5 py-3">
