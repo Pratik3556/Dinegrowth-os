@@ -20,11 +20,12 @@ const PAGES = [
   { href: '/agency', label: 'Sub-Accounts', icon: Building2 },
   { href: '/agency/analytics', label: 'Analytics', icon: BarChart3 },
   { href: '/agency/activity', label: 'Activity & Logs', icon: Activity },
-  { href: '/agency/emails', label: 'Email Templates', icon: Mail },
-  { href: '/agency/billing', label: 'Billing', icon: CreditCard },
   { href: '/agency/broadcasts', label: 'Broadcasts', icon: Megaphone },
-  { href: '/agency/tools', label: 'System & Tools', icon: Wrench },
+  { href: '/agency/billing', label: 'Billing & GST Invoices', icon: CreditCard },
   { href: '/agency/settings', label: 'Settings', icon: Settings },
+  { href: '/agency/settings?tab=snapshots', label: 'Snapshots (Settings)', icon: Building2 },
+  { href: '/agency/settings?tab=emails', label: 'Email Templates (Settings)', icon: Mail },
+  { href: '/agency/settings?tab=tools', label: 'System & Tools (Settings)', icon: Wrench },
 ]
 
 export function AgencyCommandPalette({

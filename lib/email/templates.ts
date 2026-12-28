@@ -322,3 +322,52 @@ export function bulkQrExportEmail(input: {
   )
   return { subject: `Your ${input.count} table QR codes for ${input.restaurantName} are ready`, html }
 }
+
+export function renewalReminderEmail(input: {
+  restaurantName: string
+  planName: string
+  amountInr: number
+  dueDateLabel: string
+  isTrial: boolean
+  supportEmail: string
+}): Email {
+  const headline = input.isTrial
+    ? `Trial ending on ${input.dueDateLabel}`
+    : `Renewal due on ${input.dueDateLabel}`
+  const html = shell(
+    `${heading(headline)}
+     ${p(`This is a friendly reminder that <strong>${escapeHtml(input.restaurantName)}</strong> (${escapeHtml(input.planName)}) ${input.isTrial ? 'trial period ends' : 'subscription renews'} on <strong>${escapeHtml(input.dueDateLabel)}</strong>.`)}
+     ${detailRows([
+       ['Outlet', input.restaurantName],
+       ['Plan', input.planName],
+       ['Due date', input.dueDateLabel],
+       ['Amount', formatInr(input.amountInr)],
+     ])}
+     ${p(`<span style="color:${MUTED};">Questions or ready to upgrade? Reply or write to ${escapeHtml(input.supportEmail)}.</span>`)}`,
+    `${input.restaurantName}: ${headline}`,
+  )
+  return { subject: `${headline} — ${input.restaurantName}`, html }
+}
+
+export function agencyInvoiceEmail(input: {
+  invoiceNumber: string
+  restaurantName: string
+  periodLabel: string
+  totalInr: number
+  invoiceUrl: string
+  supportEmail: string
+}): Email {
+  const html = shell(
+    `${heading(`Invoice ${input.invoiceNumber}`)}
+     ${p(`Your GST invoice for <strong>${escapeHtml(input.restaurantName)}</strong> (${escapeHtml(input.periodLabel)}) is ready.`)}
+     ${detailRows([
+       ['Invoice', input.invoiceNumber],
+       ['Period', input.periodLabel],
+       ['Total (incl. GST)', formatInr(input.totalInr)],
+     ])}
+     <div style="margin:20px 0;">${button('View / Print Invoice', input.invoiceUrl)}</div>
+     ${p(`<span style="color:${MUTED};">Billing support: ${escapeHtml(input.supportEmail)}.</span>`)}`,
+    `Invoice ${input.invoiceNumber} — ${formatInr(input.totalInr)}`,
+  )
+  return { subject: `Invoice ${input.invoiceNumber} — ${input.restaurantName} (${formatInr(input.totalInr)})`, html }
+}

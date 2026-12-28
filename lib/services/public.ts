@@ -11,8 +11,10 @@ import {
   trackingEvents,
   trackingLinks,
   type BookingSettingsRow,
+  type ModifierGroup,
   type Restaurant,
 } from '@/lib/db/schema'
+import { istDateString, istTimeString } from '@/lib/format'
 import {
   ACTIVE_BOOKING_STATUSES,
   BOOKING_ERROR_COPY,
@@ -48,6 +50,9 @@ export type PublicMenuCategory = {
     allergens: string[]
     isAvailable: boolean
     isSignature: boolean
+    modifierGroups?: ModifierGroup[]
+    dailyStock?: number | null
+    stockRemaining?: number | null
   }>
 }
 
@@ -110,25 +115,56 @@ export async function getPublicMenu(restaurantId: string): Promise<PublicMenuCat
       .orderBy(asc(menuItems.sortOrder), asc(menuItems.createdAt)),
   ])
 
+  const nowIst = new Date(Date.now() + 5.5 * 60 * 60 * 1000)
+  const istDayOfWeek = nowIst.getUTCDay() // 0 = Sun ... 6 = Sat
+  const istTime = istTimeString() // "HH:MM"
+  const todayIst = istDateString()
+
   return categories
+    .filter((category) => {
+      // Combo / Happy Hour time-based visibility
+      if (category.availableDays && category.availableDays.length > 0) {
+        if (!category.availableDays.includes(istDayOfWeek)) return false
+      }
+      if (category.availableStart && category.availableEnd) {
+        if (category.availableStart <= category.availableEnd) {
+          if (istTime < category.availableStart || istTime > category.availableEnd) return false
+        } else {
+          // Overnight window (e.g. 22:00 - 02:00)
+          if (istTime < category.availableStart && istTime > category.availableEnd) return false
+        }
+      }
+      return true
+    })
     .map((category) => ({
       id: category.id,
       name: category.name,
       description: category.description,
       items: items
         .filter((item) => item.categoryId === category.id)
-        .map((item) => ({
-          id: item.id,
-          name: item.name,
-          description: item.description,
-          priceInr: item.priceInr,
-          diet: item.diet,
-          isJain: item.isJain,
-          spiceLevel: item.spiceLevel,
-          allergens: item.allergens ?? [],
-          isAvailable: item.isAvailable,
-          isSignature: item.isSignature,
-        })),
+        .map((item) => {
+          const remaining =
+            item.dailyStock !== null && item.dailyStock > 0
+              ? item.stockResetDate === todayIst
+                ? (item.stockRemaining ?? item.dailyStock)
+                : item.dailyStock
+              : null
+          return {
+            id: item.id,
+            name: item.name,
+            description: item.description,
+            priceInr: item.priceInr,
+            diet: item.diet,
+            isJain: item.isJain,
+            spiceLevel: item.spiceLevel,
+            allergens: item.allergens ?? [],
+            isAvailable: item.isAvailable && (remaining === null || remaining > 0),
+            isSignature: item.isSignature,
+            modifierGroups: item.modifierGroups ?? [],
+            dailyStock: item.dailyStock,
+            stockRemaining: remaining,
+          }
+        }),
     }))
     .filter((category) => category.items.length > 0)
 }

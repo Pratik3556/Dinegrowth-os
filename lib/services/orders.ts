@@ -14,7 +14,9 @@ import {
   type KitchenStation,
   type OrderStatus,
   type Restaurant,
+  type SelectedModifier,
 } from '@/lib/db/schema'
+import { istDateString } from '@/lib/format'
 import { resolveOrderConfig } from '@/lib/branding'
 import { randomToken } from '@/lib/security'
 import { countActiveFloorStaff, pickSmartAssignee } from '@/lib/services/shifts'
@@ -92,7 +94,13 @@ export async function createOrder(input: {
   guestPhone?: string | null
   notes?: string | null
   source: 'qr' | 'waiter'
-  items: Array<{ menuItemId: string; quantity: number; isJain?: boolean; notes?: string }>
+  items: Array<{
+    menuItemId: string
+    quantity: number
+    isJain?: boolean
+    notes?: string
+    selectedModifiers?: SelectedModifier[]
+  }>
   actorUserId?: string | null
 }): Promise<{ ok: true; order: OrderWithItems } | { ok: false; error: string; status: number }> {
   const config = resolveOrderConfig(input.restaurant.orderConfig)
@@ -120,12 +128,17 @@ export async function createOrder(input: {
       diet: menuItems.diet,
       isJain: menuItems.isJain,
       isAvailable: menuItems.isAvailable,
+      modifierGroups: menuItems.modifierGroups,
+      dailyStock: menuItems.dailyStock,
+      stockRemaining: menuItems.stockRemaining,
+      stockResetDate: menuItems.stockResetDate,
       station: menuCategories.station,
     })
     .from(menuItems)
     .innerJoin(menuCategories, eq(menuCategories.id, menuItems.categoryId))
     .where(and(eq(menuItems.restaurantId, input.restaurant.id), inArray(menuItems.id, ids)))
 
+  const todayIst = istDateString()
   const itemMap = new Map(menuRows.map((m) => [m.id, m]))
   const resolvedLines: Array<{
     menuItemId: string
@@ -136,8 +149,10 @@ export async function createOrder(input: {
     station: KitchenStation
     quantity: number
     isJain: boolean
+    selectedModifiers: SelectedModifier[]
     notes: string | null
   }> = []
+  const stockDecrements: Array<{ id: string; qty: number; dailyStock: number; currentRemaining: number }> = []
 
   let subtotalInr = 0
   for (const line of input.items) {
@@ -147,16 +162,46 @@ export async function createOrder(input: {
       return { ok: false, error: `${item.name} is currently sold out.`, status: 409 }
     }
     const qty = Math.max(1, Math.min(30, Math.floor(line.quantity)))
-    subtotalInr += item.priceInr * qty
+
+    // Low-stock / Auto-86 daily counter check
+    if (item.dailyStock !== null && item.dailyStock > 0) {
+      const resetNeeded = item.stockResetDate !== todayIst
+      const effectiveRemaining = resetNeeded ? item.dailyStock : (item.stockRemaining ?? item.dailyStock)
+      if (effectiveRemaining <= 0) {
+        return { ok: false, error: `${item.name} is sold out for today.`, status: 409 }
+      }
+      if (qty > effectiveRemaining) {
+        return { ok: false, error: `Only ${effectiveRemaining} left of ${item.name} today.`, status: 409 }
+      }
+      stockDecrements.push({ id: item.id, qty, dailyStock: item.dailyStock, currentRemaining: effectiveRemaining })
+    }
+
+    // Validate & price modifiers strictly server-side
+    const verifiedModifiers: SelectedModifier[] = []
+    let modifierExtra = 0
+    if (Array.isArray(line.selectedModifiers) && item.modifierGroups?.length) {
+      for (const pick of line.selectedModifiers) {
+        const grp = item.modifierGroups.find((g) => g.name === pick.group)
+        const opt = grp?.options.find((o) => o.name === pick.option)
+        if (grp && opt) {
+          verifiedModifiers.push({ group: grp.name, option: opt.name, priceInr: opt.priceInr })
+          modifierExtra += Math.max(0, Number(opt.priceInr) || 0)
+        }
+      }
+    }
+
+    const unitPrice = item.priceInr + modifierExtra
+    subtotalInr += unitPrice * qty
     resolvedLines.push({
       menuItemId: item.id,
       nameSnapshot: item.name,
-      priceInrSnapshot: item.priceInr,
+      priceInrSnapshot: unitPrice,
       dietSnapshot: item.diet,
       isJainSnapshot: item.isJain,
       station: item.station,
       quantity: qty,
       isJain: Boolean(line.isJain),
+      selectedModifiers: verifiedModifiers,
       notes: line.notes?.trim().slice(0, 200) || null,
     })
   }
@@ -311,6 +356,20 @@ export async function createOrder(input: {
         })),
       )
       .returning()
+
+    // Decrement daily stock & auto-86 items reaching 0!
+    for (const dec of stockDecrements) {
+      const nextRemaining = Math.max(0, dec.currentRemaining - dec.qty)
+      await tx
+        .update(menuItems)
+        .set({
+          stockRemaining: nextRemaining,
+          stockResetDate: todayIst,
+          ...(nextRemaining === 0 ? { isAvailable: false } : {}),
+          updatedAt: new Date(),
+        })
+        .where(eq(menuItems.id, dec.id))
+    }
 
     await tx
       .update(restaurants)
@@ -571,7 +630,12 @@ export async function getTableSessionBill(restaurantId: string, sessionId: strin
   const subtotalInr = validOrders.reduce((s, o) => s + o.subtotalInr, 0)
   const taxInr = validOrders.reduce((s, o) => s + o.taxInr, 0)
   const serviceChargeInr = validOrders.reduce((s, o) => s + o.serviceChargeInr, 0)
-  const totalInr = validOrders.reduce((s, o) => s + o.totalInr, 0)
+  const rawTotalInr = validOrders.reduce((s, o) => s + o.totalInr, 0)
+  const discountInr = Math.min(rawTotalInr, Math.max(0, session.discountInr ?? 0))
+  const tipInr = Math.max(0, session.tipInr ?? 0)
+  const splitCount = Math.max(1, Math.min(30, session.splitCount ?? 1))
+  const totalInr = Math.max(0, rawTotalInr - discountInr + tipInr)
+  const perPersonInr = Math.ceil(totalInr / splitCount)
 
   const incompleteCount = validOrders.filter((o) => o.status !== 'served' && o.status !== 'completed').length
   const canMarkPaid = validOrders.length > 0 && incompleteCount === 0
@@ -583,6 +647,10 @@ export async function getTableSessionBill(restaurantId: string, sessionId: strin
       guestName: session.guestName,
       guestPhone: session.guestPhone,
       status: session.status,
+      discountInr,
+      discountLabel: session.discountLabel,
+      tipInr,
+      splitCount,
       openedAt: session.openedAt.toISOString(),
       closedAt: session.closedAt?.toISOString() ?? null,
     },
@@ -601,10 +669,17 @@ export async function getTableSessionBill(restaurantId: string, sessionId: strin
       priceInrSnapshot: i.priceInrSnapshot,
       isJain: i.isJain,
       notes: i.notes,
+      selectedModifiers: i.selectedModifiers ?? [],
     })),
     subtotalInr,
     taxInr,
     serviceChargeInr,
+    rawTotalInr,
+    discountInr,
+    discountLabel: session.discountLabel,
+    tipInr,
+    splitCount,
     totalInr,
+    perPersonInr,
   }
 }

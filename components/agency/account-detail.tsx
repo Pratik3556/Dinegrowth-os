@@ -493,6 +493,24 @@ export function AgencyAccountDetail({
               <Mail className="size-3.5 text-muted" aria-hidden="true" />
               {sendingWelcome ? 'Sending…' : 'Send / resend welcome email'}
             </button>
+            <button
+              type="button"
+              onClick={async () => {
+                setMessage(null)
+                const res = await fetch(`/api/agency/accounts/${account.id}/onboarding-link`, { method: 'POST' })
+                const json = (await res.json()) as { ok?: boolean; url?: string; error?: string }
+                if (res.ok && json.url) {
+                  await navigator.clipboard.writeText(json.url).catch(() => undefined)
+                  setMessage({ kind: 'ok', text: `Copied onboarding link: ${json.url}` })
+                } else {
+                  setMessage({ kind: 'err', text: json.error ?? 'Could not create onboarding link.' })
+                }
+              }}
+              className="mt-2 inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-white text-[12px] font-medium text-ink transition-colors hover:border-ink/30"
+            >
+              <Copy className="size-3.5 text-muted" aria-hidden="true" />
+              Copy onboarding checklist link
+            </button>
           </section>
 
           <section className="min-w-0 rounded-xl border border-line bg-white p-4 sm:p-5">

@@ -2,24 +2,76 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { CheckCircle2, Printer } from 'lucide-react'
+import { CheckCircle2, Printer, Users } from 'lucide-react'
+import { formatInr } from '@/lib/format'
 
 export function TableBillActions({
   sessionId,
   alreadyClosed,
   canMarkPaid = true,
   incompleteCount = 0,
+  rawTotalInr = 0,
+  initialDiscountInr = 0,
+  initialDiscountLabel = '',
+  initialTipInr = 0,
+  initialSplitCount = 1,
 }: {
   sessionId: string
   alreadyClosed: boolean
   canMarkPaid?: boolean
   incompleteCount?: number
+  rawTotalInr?: number
+  initialDiscountInr?: number
+  initialDiscountLabel?: string
+  initialTipInr?: number
+  initialSplitCount?: number
 }) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
+  const [savingAdj, setSavingAdj] = useState(false)
   const [done, setDone] = useState(alreadyClosed)
   const [paymentMethod, setPaymentMethod] = useState<'upi' | 'cash' | 'card'>('upi')
+  const [discountInr, setDiscountInr] = useState(initialDiscountInr)
+  const [discountLabel, setDiscountLabel] = useState(initialDiscountLabel)
+  const [tipInr, setTipInr] = useState(initialTipInr)
+  const [splitCount, setSplitCount] = useState(initialSplitCount)
   const [error, setError] = useState('')
+  const [savedMsg, setSavedMsg] = useState('')
+
+  const adjustedTotal = Math.max(0, rawTotalInr - Math.min(rawTotalInr, discountInr) + tipInr)
+  const perPerson = Math.ceil(adjustedTotal / Math.max(1, splitCount))
+
+  async function saveAdjustments() {
+    setSavingAdj(true)
+    setError('')
+    setSavedMsg('')
+    try {
+      const res = await fetch(`/api/orders/${sessionId}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          updateSessionBill: {
+            sessionId,
+            discountInr,
+            discountLabel: discountLabel.trim() || null,
+            tipInr,
+            splitCount,
+          },
+        }),
+      })
+      if (!res.ok) {
+        setError('Could not update bill adjustments.')
+        return
+      }
+      setSavedMsg('Bill updated')
+      setTimeout(() => setSavedMsg(''), 1800)
+      router.refresh()
+    } catch {
+      setError('Network error.')
+    } finally {
+      setSavingAdj(false)
+    }
+  }
 
   async function markPaid() {
     setBusy(true)
@@ -45,7 +97,102 @@ export function TableBillActions({
   }
 
   return (
-    <div className="mt-6 grid gap-2.5 print:hidden">
+    <div className="mt-5 grid gap-3 font-sans print:hidden">
+      {/* Discount / Tip / Split Controls */}
+      {!done ? (
+        <div className="grid gap-2.5 rounded-xl border border-line bg-paper/60 p-3 text-[11.5px]">
+          <div className="grid grid-cols-2 gap-2">
+            <label className="grid gap-1">
+              <span className="font-semibold text-muted">Discount (₹)</span>
+              <input
+                type="number"
+                min={0}
+                max={rawTotalInr}
+                value={discountInr || ''}
+                onChange={(e) => setDiscountInr(Math.max(0, Number(e.target.value) || 0))}
+                placeholder="0"
+                className="h-8 rounded-lg border border-line bg-white px-2 font-mono text-[12px] text-ink outline-none"
+              />
+            </label>
+            <label className="grid gap-1">
+              <span className="font-semibold text-muted">Reason</span>
+              <input
+                value={discountLabel}
+                onChange={(e) => setDiscountLabel(e.target.value)}
+                placeholder="VIP / 10%"
+                maxLength={40}
+                className="h-8 rounded-lg border border-line bg-white px-2 text-[12px] text-ink outline-none"
+              />
+            </label>
+          </div>
+
+          <div className="grid gap-1">
+            <span className="font-semibold text-muted">Tip / Gratuity</span>
+            <div className="flex flex-wrap items-center gap-1">
+              {[0, 50, 100, 200].map((amt) => (
+                <button
+                  key={amt}
+                  type="button"
+                  onClick={() => setTipInr(amt)}
+                  className={
+                    tipInr === amt
+                      ? 'rounded-md bg-ink px-2 py-1 text-[11px] font-semibold text-white'
+                      : 'rounded-md border border-line bg-white px-2 py-1 text-[11px] font-medium text-ink hover:border-ink/30'
+                  }
+                >
+                  {amt === 0 ? 'None' : `₹${amt}`}
+                </button>
+              ))}
+              <input
+                type="number"
+                min={0}
+                value={tipInr || ''}
+                onChange={(e) => setTipInr(Math.max(0, Number(e.target.value) || 0))}
+                placeholder="Custom"
+                className="h-7 w-16 rounded-md border border-line bg-white px-1.5 font-mono text-[11px] text-ink outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 border-t border-line/70 pt-2">
+            <span className="inline-flex items-center gap-1 font-semibold text-muted">
+              <Users className="size-3.5" /> Split bill
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSplitCount((n) => Math.max(1, n - 1))}
+                className="size-6 rounded border border-line bg-white font-bold text-ink"
+              >
+                −
+              </button>
+              <span className="w-6 text-center font-mono font-semibold text-ink">{splitCount}</span>
+              <button
+                type="button"
+                onClick={() => setSplitCount((n) => Math.min(30, n + 1))}
+                className="size-6 rounded border border-line bg-white font-bold text-ink"
+              >
+                +
+              </button>
+            </div>
+          </div>
+          {splitCount > 1 ? (
+            <p className="text-center text-[11.5px] font-semibold text-ink">
+              {formatInr(perPerson)} per person ({splitCount} guests)
+            </p>
+          ) : null}
+
+          <button
+            type="button"
+            disabled={savingAdj}
+            onClick={saveAdjustments}
+            className="h-7.5 w-full rounded-lg border border-line bg-white text-[11.5px] font-semibold text-ink hover:border-ink/40 disabled:opacity-50"
+          >
+            {savingAdj ? 'Saving…' : savedMsg || 'Apply Discount / Tip / Split'}
+          </button>
+        </div>
+      ) : null}
+
       <button
         type="button"
         onClick={() => window.print()}
@@ -90,7 +237,7 @@ export function TableBillActions({
             className="flex w-full items-center justify-center gap-2 rounded-full border border-[#224d28] bg-[#224d28] px-5 py-2.5 text-[12.5px] font-bold text-white hover:bg-[#193b1e] disabled:opacity-50"
           >
             <CheckCircle2 className="size-4" />
-            {busy ? 'Closing table…' : `Mark Paid (${paymentMethod.toUpperCase()}) & Free Table`}
+            {busy ? 'Closing table…' : `Mark Paid (${formatInr(adjustedTotal)} · ${paymentMethod.toUpperCase()})`}
           </button>
         </div>
       )}

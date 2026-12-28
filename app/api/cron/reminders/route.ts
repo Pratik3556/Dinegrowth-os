@@ -1,11 +1,13 @@
 import { and, eq, gte, isNull, or } from 'drizzle-orm'
 import { headers } from 'next/headers'
 import { db } from '@/lib/db'
-import { bookings, guests, restaurants } from '@/lib/db/schema'
+import { bookings, guests, restaurants, subscriptions } from '@/lib/db/schema'
 import { verifyCronRequest } from '@/lib/cron'
 import { sendWhatsApp } from '@/lib/whatsapp'
 import { sendEmail } from '@/lib/email/brevo'
-import { reviewCheckinEmail } from '@/lib/email/templates'
+import { renewalReminderEmail, reviewCheckinEmail } from '@/lib/email/templates'
+import { getPlan } from '@/lib/billing'
+import { formatDateLabel } from '@/lib/format'
 import { addDaysToDateString, formatTimeLabel, istDateString } from '@/lib/format'
 import { resolveAppUrl } from '@/lib/urls'
 import { archiveOverflowEmailLogs } from '@/lib/agency/sheet-archive'
@@ -132,6 +134,47 @@ export async function GET(request: Request) {
     }
   }
 
+  // Trial expiry & renewal reminders (7 days before period end, sent once per cycle).
+  let renewalsSent = 0
+  try {
+    const sevenDaysMs = 7 * 86_400_000
+    const renewalRows = await db
+      .select({ restaurant: restaurants, sub: subscriptions })
+      .from(restaurants)
+      .innerJoin(subscriptions, eq(subscriptions.restaurantId, restaurants.id))
+      .where(isNull(restaurants.renewalRemindedAt))
+
+    for (const { restaurant, sub } of renewalRows) {
+      if (!sub.currentPeriodEnd || restaurant.accountStatus === 'suspended') continue
+      const diffMs = sub.currentPeriodEnd.getTime() - now
+      if (diffMs > 0 && diffMs <= sevenDaysMs) {
+        const dueDateLabel = formatDateLabel(istDateString(sub.currentPeriodEnd), { year: true })
+        const mail = renewalReminderEmail({
+          restaurantName: restaurant.name,
+          planName: getPlan(sub.plan).name,
+          amountInr: sub.amountInr,
+          dueDateLabel,
+          isTrial: restaurant.accountStatus === 'trial',
+          supportEmail: 'hello@dinegrowth.in',
+        })
+        await sendEmail({
+          to: restaurant.notificationEmail,
+          subject: mail.subject,
+          html: mail.html,
+          restaurantId: restaurant.id,
+          kind: 'renewal_reminder',
+        })
+        await db
+          .update(restaurants)
+          .set({ renewalRemindedAt: new Date() })
+          .where(eq(restaurants.id, restaurant.id))
+        renewalsSent += 1
+      }
+    }
+  } catch (err) {
+    console.log('[v0] renewal reminder check skipped:', (err as Error).message)
+  }
+
   // Keep Neon message_logs lean (latest 100 rows); archive older rows to Google Sheets if configured.
   const archiveResult = await archiveOverflowEmailLogs(100).catch((err) => ({
     ok: false,
@@ -145,6 +188,7 @@ export async function GET(request: Request) {
     checked: candidates.length,
     remindersSent: reminders,
     checkinsSent: checkins,
+    renewalsSent,
     archivedEmailLogs: archiveResult.archived,
   })
 }

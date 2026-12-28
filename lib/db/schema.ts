@@ -99,6 +99,38 @@ export const subscriptionStatusEnum = pgEnum('subscription_status', [
 ])
 
 export type ServiceWindow = { name: string; start: string; end: string }
+export type ModifierOption = { name: string; priceInr: number }
+export type ModifierGroup = {
+  name: string
+  required?: boolean
+  multi?: boolean
+  options: ModifierOption[]
+}
+export type SelectedModifier = { group: string; option: string; priceInr: number }
+export type SnapshotPayload = {
+  branding?: Partial<RestaurantBranding>
+  orderConfig?: Partial<RestaurantOrderConfig>
+  serviceWindows?: ServiceWindow[]
+  categories: Array<{
+    name: string
+    description?: string | null
+    station: 'kitchen' | 'tandoor' | 'bar' | 'bakery' | 'dessert'
+    sortOrder: number
+    availableDays?: number[]
+    availableStart?: string | null
+    availableEnd?: string | null
+    items: Array<{
+      name: string
+      description?: string | null
+      priceInr: number
+      diet: 'veg' | 'non_veg' | 'egg' | 'jain'
+      isJain: boolean
+      spiceLevel: number
+      isSignature: boolean
+      modifierGroups?: ModifierGroup[]
+    }>
+  }>
+}
 
 /* ------------------------------------------------------------------ */
 /* Identity                                                            */
@@ -192,6 +224,8 @@ export const restaurants = pgTable(
     ordersVersion: integer('orders_version').notNull().default(1),
     accountStatus: accountStatusEnum('account_status').notNull().default('active'),
     agencyNotes: text('agency_notes'),
+    onboardingToken: text('onboarding_token'),
+    renewalRemindedAt: timestamp('renewal_reminded_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -257,6 +291,9 @@ export const menuCategories = pgTable(
     sortOrder: integer('sort_order').notNull().default(0),
     station: kitchenStationEnum('station').notNull().default('kitchen'),
     isActive: boolean('is_active').notNull().default(true),
+    availableDays: jsonb('available_days').$type<number[]>().notNull().default([]),
+    availableStart: text('available_start'),
+    availableEnd: text('available_end'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('menu_categories_restaurant_idx').on(t.restaurantId, t.sortOrder)],
@@ -282,6 +319,10 @@ export const menuItems = pgTable(
     isAvailable: boolean('is_available').notNull().default(true),
     isSignature: boolean('is_signature').notNull().default(false),
     imageUrl: text('image_url'),
+    modifierGroups: jsonb('modifier_groups').$type<ModifierGroup[]>().notNull().default([]),
+    dailyStock: integer('daily_stock'),
+    stockRemaining: integer('stock_remaining'),
+    stockResetDate: date('stock_reset_date'),
     sortOrder: integer('sort_order').notNull().default(0),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -612,6 +653,10 @@ export const tableSessions = pgTable(
     guestPhone: text('guest_phone'),
     status: tableSessionStatusEnum('status').notNull().default('open'),
     paymentMethod: paymentModeEnum('payment_method'),
+    discountInr: integer('discount_inr').notNull().default(0),
+    discountLabel: text('discount_label'),
+    tipInr: integer('tip_inr').notNull().default(0),
+    splitCount: integer('split_count').notNull().default(1),
     openedAt: timestamp('opened_at', { withTimezone: true }).notNull().defaultNow(),
     closedAt: timestamp('closed_at', { withTimezone: true }),
   },
@@ -677,6 +722,7 @@ export const orderItems = pgTable(
     station: kitchenStationEnum('station').notNull().default('kitchen'),
     quantity: integer('quantity').notNull().default(1),
     isJain: boolean('is_jain').notNull().default(false),
+    selectedModifiers: jsonb('selected_modifiers').$type<SelectedModifier[]>().notNull().default([]),
     notes: text('notes'),
     prepared: boolean('prepared').notNull().default(false),
   },
@@ -761,6 +807,10 @@ export const agencySettings = pgTable('agency_settings', {
   agencyDomain: text('agency_domain').notNull().default('agency.dinegrowth.in'),
   defaultPlan: planEnum('default_plan').notNull().default('digital_setup'),
   defaultTrialDays: integer('default_trial_days').notNull().default(14),
+  legalName: text('legal_name'),
+  gstin: text('gstin'),
+  address: text('address'),
+  invoicePrefix: text('invoice_prefix').notNull().default('DG-INV'),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 })
 
@@ -828,6 +878,43 @@ export const agencyBroadcasts = pgTable(
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index('agency_broadcasts_active_idx').on(t.isActive, t.createdAt)],
+)
+
+export const agencySnapshots = pgTable('agency_snapshots', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  name: text('name').notNull(),
+  description: text('description'),
+  category: text('category').notNull().default('General'),
+  sourceRestaurantId: uuid('source_restaurant_id').references(() => restaurants.id, {
+    onDelete: 'set null',
+  }),
+  payload: jsonb('payload').$type<SnapshotPayload>().notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const agencyInvoices = pgTable(
+  'agency_invoices',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    invoiceNumber: text('invoice_number').notNull(),
+    restaurantId: uuid('restaurant_id')
+      .notNull()
+      .references(() => restaurants.id, { onDelete: 'cascade' }),
+    amountInr: integer('amount_inr').notNull(),
+    gstPercent: integer('gst_percent').notNull().default(18),
+    gstInr: integer('gst_inr').notNull().default(0),
+    totalInr: integer('total_inr').notNull(),
+    sacCode: text('sac_code').notNull().default('998314'),
+    periodLabel: text('period_label').notNull(),
+    status: text('status').notNull().default('unpaid'),
+    notes: text('notes'),
+    issuedAt: timestamp('issued_at', { withTimezone: true }).notNull().defaultNow(),
+    paidAt: timestamp('paid_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('agency_invoices_number_key').on(t.invoiceNumber),
+    index('agency_invoices_restaurant_idx').on(t.restaurantId),
+  ],
 )
 
 export type User = typeof users.$inferSelect

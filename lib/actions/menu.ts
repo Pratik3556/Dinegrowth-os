@@ -3,8 +3,9 @@
 import { revalidatePath } from 'next/cache'
 import { and, asc, eq, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
-import { menuCategories, menuItems } from '@/lib/db/schema'
+import { menuCategories, menuItems, type ModifierGroup } from '@/lib/db/schema'
 import { authorize } from '@/lib/auth/context'
+import { istDateString } from '@/lib/format'
 import { menuCategorySchema, menuItemSchema } from '@/lib/validation'
 
 export type MenuResult = { ok: true } | { ok: false; error: string }
@@ -19,7 +20,15 @@ function revalidateMenu(slug: string) {
   revalidatePath(`/r/${slug}`)
 }
 
-export async function createCategory(input: unknown): Promise<MenuResult> {
+export type MenuCategoryInput = {
+  name: string
+  description?: string
+  availableDays?: number[]
+  availableStart?: string | null
+  availableEnd?: string | null
+}
+
+export async function createCategory(input: MenuCategoryInput): Promise<MenuResult> {
   let context
   try {
     context = await guard()
@@ -34,17 +43,26 @@ export async function createCategory(input: unknown): Promise<MenuResult> {
     .from(menuCategories)
     .where(eq(menuCategories.restaurantId, context.restaurant.id))
 
+  const cleanDays = Array.isArray(input.availableDays)
+    ? input.availableDays.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+    : []
+
   await db.insert(menuCategories).values({
     restaurantId: context.restaurant.id,
     name: parsed.data.name,
     description: parsed.data.description || null,
+    availableDays: cleanDays,
+    availableStart: input.availableStart || null,
+    availableEnd: input.availableEnd || null,
     sortOrder: Number(max) + 1,
   })
   revalidateMenu(context.restaurant.slug)
   return { ok: true }
 }
 
-export async function updateCategory(input: { id: string; name: string; description?: string }): Promise<MenuResult> {
+export async function updateCategory(
+  input: MenuCategoryInput & { id: string },
+): Promise<MenuResult> {
   let context
   try {
     context = await guard()
@@ -54,9 +72,19 @@ export async function updateCategory(input: { id: string; name: string; descript
   const parsed = menuCategorySchema.safeParse({ name: input.name, description: input.description })
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? 'Check the category.' }
 
+  const cleanDays = Array.isArray(input.availableDays)
+    ? input.availableDays.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+    : []
+
   await db
     .update(menuCategories)
-    .set({ name: parsed.data.name, description: parsed.data.description || null })
+    .set({
+      name: parsed.data.name,
+      description: parsed.data.description || null,
+      availableDays: cleanDays,
+      availableStart: input.availableStart || null,
+      availableEnd: input.availableEnd || null,
+    })
     .where(and(eq(menuCategories.id, input.id), eq(menuCategories.restaurantId, context.restaurant.id)))
   revalidateMenu(context.restaurant.slug)
   return { ok: true }
@@ -119,6 +147,8 @@ export type MenuItemInput = {
   spiceLevel?: number
   isSignature?: boolean
   allergens?: string[]
+  modifierGroups?: ModifierGroup[]
+  dailyStock?: number | null
 }
 
 async function assertOwnedCategory(restaurantId: string, categoryId: string): Promise<boolean> {
@@ -145,6 +175,28 @@ export async function saveMenuItem(input: MenuItemInput): Promise<MenuResult> {
     return { ok: false, error: 'That category does not belong to this outlet.' }
   }
 
+  const cleanModifiers: ModifierGroup[] = Array.isArray(input.modifierGroups)
+    ? input.modifierGroups
+        .filter((g) => g.name.trim().length > 0 && g.options.some((o) => o.name.trim().length > 0))
+        .map((g) => ({
+          name: g.name.trim().slice(0, 40),
+          required: Boolean(g.required),
+          multi: Boolean(g.multi),
+          options: g.options
+            .filter((o) => o.name.trim().length > 0)
+            .map((o) => ({
+              name: o.name.trim().slice(0, 40),
+              priceInr: Math.max(0, Math.round(Number(o.priceInr) || 0)),
+            })),
+        }))
+    : []
+
+  const cleanDailyStock =
+    typeof input.dailyStock === 'number' && Number.isFinite(input.dailyStock) && input.dailyStock > 0
+      ? Math.round(input.dailyStock)
+      : null
+  const todayIst = istDateString()
+
   if (input.id) {
     const updated = await db
       .update(menuItems)
@@ -158,6 +210,10 @@ export async function saveMenuItem(input: MenuItemInput): Promise<MenuResult> {
         spiceLevel: parsed.data.spiceLevel ?? 0,
         isSignature: parsed.data.isSignature ?? false,
         allergens: parsed.data.allergens ?? [],
+        modifierGroups: cleanModifiers,
+        dailyStock: cleanDailyStock,
+        stockRemaining: cleanDailyStock,
+        stockResetDate: cleanDailyStock ? todayIst : null,
         updatedAt: new Date(),
       })
       .where(and(eq(menuItems.id, input.id), eq(menuItems.restaurantId, restaurantId)))
@@ -179,6 +235,10 @@ export async function saveMenuItem(input: MenuItemInput): Promise<MenuResult> {
       spiceLevel: parsed.data.spiceLevel ?? 0,
       isSignature: parsed.data.isSignature ?? false,
       allergens: parsed.data.allergens ?? [],
+      modifierGroups: cleanModifiers,
+      dailyStock: cleanDailyStock,
+      stockRemaining: cleanDailyStock,
+      stockResetDate: cleanDailyStock ? todayIst : null,
       sortOrder: Number(max) + 1,
     })
   }

@@ -32,6 +32,13 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     resolveRequestId?: string
     closeSessionId?: string
     paymentMethod?: 'upi' | 'cash' | 'card' | 'bank_transfer' | 'other'
+    updateSessionBill?: {
+      sessionId: string
+      discountInr?: number
+      discountLabel?: string | null
+      tipInr?: number
+      splitCount?: number
+    }
     toggleMenuItemId?: string
     isAvailable?: boolean
   }
@@ -39,6 +46,27 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     body = (await request.json()) as typeof body
   } catch {
     return Response.json({ error: 'Invalid request body.' }, { status: 400 })
+  }
+
+  // Save discount / tip / split bill adjustments on a table session
+  if (body.updateSessionBill) {
+    if (!can(context.role, 'orders:write') && !can(context.role, 'bookings:write')) {
+      return Response.json({ error: 'Forbidden' }, { status: 403 })
+    }
+    const u = body.updateSessionBill
+    await db
+      .update(tableSessions)
+      .set({
+        ...(u.discountInr !== undefined ? { discountInr: Math.max(0, Math.round(u.discountInr)) } : {}),
+        ...(u.discountLabel !== undefined ? { discountLabel: u.discountLabel?.slice(0, 60) || null } : {}),
+        ...(u.tipInr !== undefined ? { tipInr: Math.max(0, Math.round(u.tipInr)) } : {}),
+        ...(u.splitCount !== undefined
+          ? { splitCount: Math.max(1, Math.min(30, Math.round(u.splitCount))) }
+          : {}),
+      })
+      .where(and(eq(tableSessions.id, u.sessionId), eq(tableSessions.restaurantId, context.restaurant.id)))
+    await bumpOrdersVersion(context.restaurant.id)
+    return Response.json({ ok: true })
   }
 
   // Mark a reserved table bill as Paid & release the table for the next guests

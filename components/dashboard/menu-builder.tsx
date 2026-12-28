@@ -2,11 +2,13 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, Search } from 'lucide-react'
+import { Plus, Search, Trash2 } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
 import { DietBadge, type DietValue } from '@/components/ui/diet-badge'
 import { SelectMenu } from '@/components/ui/select-menu'
+import { TimePicker } from '@/components/ui/time-picker'
 import { ActionButton } from '@/components/dashboard/action-button'
+import type { ModifierGroup } from '@/lib/db/schema'
 import {
   createCategory,
   deleteCategory,
@@ -31,14 +33,30 @@ export type BuilderItem = {
   allergens: string[]
   isAvailable: boolean
   isSignature: boolean
+  modifierGroups?: ModifierGroup[]
+  dailyStock?: number | null
+  stockRemaining?: number | null
 }
 
 export type BuilderCategory = {
   id: string
   name: string
   description: string | null
+  availableDays?: number[]
+  availableStart?: string | null
+  availableEnd?: string | null
   items: BuilderItem[]
 }
+
+const WEEKDAY_PILLS = [
+  { d: 1, label: 'Mon' },
+  { d: 2, label: 'Tue' },
+  { d: 3, label: 'Wed' },
+  { d: 4, label: 'Thu' },
+  { d: 5, label: 'Fri' },
+  { d: 6, label: 'Sat' },
+  { d: 0, label: 'Sun' },
+]
 
 const DIET_OPTIONS = [
   { value: 'veg', label: 'Veg' },
@@ -85,8 +103,15 @@ function CategoryDialog({
   const router = useRouter()
   const [name, setName] = useState(category?.name ?? '')
   const [description, setDescription] = useState(category?.description ?? '')
+  const [availableDays, setAvailableDays] = useState<number[]>(category?.availableDays ?? [])
+  const [availableStart, setAvailableStart] = useState(category?.availableStart ?? '')
+  const [availableEnd, setAvailableEnd] = useState(category?.availableEnd ?? '')
   const [error, setError] = useState('')
   const [pending, startTransition] = useTransition()
+
+  function toggleDay(day: number) {
+    setAvailableDays((prev) => (prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]))
+  }
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
@@ -96,9 +121,16 @@ function CategoryDialog({
       return
     }
     startTransition(async () => {
+      const payload = {
+        name,
+        description,
+        availableDays,
+        availableStart: availableStart || null,
+        availableEnd: availableEnd || null,
+      }
       const result = category
-        ? await updateCategory({ id: category.id, name, description })
-        : await createCategory({ name, description })
+        ? await updateCategory({ id: category.id, ...payload })
+        : await createCategory(payload)
       if (!result.ok) {
         setError(result.error)
         return
@@ -138,6 +170,61 @@ function CategoryDialog({
             maxLength={160}
           />
         </label>
+
+        {/* Timed / Happy Hour Schedule */}
+        <div className="grid gap-2.5 rounded-xl border border-line bg-paper/45 p-3.5">
+          <div>
+            <p className="text-[12.5px] font-semibold text-ink">
+              Schedule / Happy Hour <span className="font-normal text-muted">(optional)</span>
+            </p>
+            <p className="text-[11px] text-muted">
+              Leave empty to show all day. Restrict days or hours for breakfast, lunch thali, or happy hour.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {WEEKDAY_PILLS.map((w) => {
+              const active = availableDays.includes(w.d)
+              return (
+                <button
+                  key={w.d}
+                  type="button"
+                  onClick={() => toggleDay(w.d)}
+                  className={
+                    active
+                      ? 'rounded-full bg-red px-2.5 py-1 text-[11px] font-semibold text-white'
+                      : 'rounded-full border border-line bg-white px-2.5 py-1 text-[11px] font-medium text-muted hover:text-ink'
+                  }
+                >
+                  {w.label}
+                </button>
+              )
+            })}
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <TimePicker
+              label="From"
+              value={availableStart || '12:00'}
+              onChange={setAvailableStart}
+            />
+            <TimePicker
+              label="Until"
+              value={availableEnd || '15:00'}
+              onChange={setAvailableEnd}
+            />
+          </div>
+          {availableStart || availableEnd ? (
+            <button
+              type="button"
+              onClick={() => {
+                setAvailableStart('')
+                setAvailableEnd('')
+              }}
+              className="self-start text-[11px] font-medium text-muted hover:text-ink hover:underline"
+            >
+              Clear time window (show all day)
+            </button>
+          ) : null}
+        </div>
         {error ? (
           <p role="alert" className="rounded-xl border border-pink-line bg-pink px-3.5 py-2.5 text-[13px] font-medium">
             {error}
@@ -177,6 +264,8 @@ function ItemDialog({
   const [allergens, setAllergens] = useState((item?.allergens ?? []).join(', '))
   const [isJain, setIsJain] = useState(item?.isJain ?? false)
   const [isSignature, setIsSignature] = useState(item?.isSignature ?? false)
+  const [dailyStock, setDailyStock] = useState(item?.dailyStock ? String(item.dailyStock) : '')
+  const [modifierGroups, setModifierGroups] = useState<ModifierGroup[]>(item?.modifierGroups ?? [])
   const [error, setError] = useState('')
   const [pending, startTransition] = useTransition()
 
@@ -210,6 +299,8 @@ function ItemDialog({
         spiceLevel: Number(spice),
         isSignature,
         allergens: allergenList,
+        dailyStock: dailyStock.trim() ? Number(dailyStock) : null,
+        modifierGroups,
       })
       if (!result.ok) {
         setError(result.error)
@@ -298,6 +389,146 @@ function ItemDialog({
             <input type="checkbox" checked={isSignature} onChange={(e) => setIsSignature(e.target.checked)} className="size-4 accent-[#880e16]" />
             Chef&apos;s signature
           </label>
+        </div>
+
+        {/* Auto-86 Daily Limit */}
+        <div className="rounded-xl border border-line bg-paper/45 p-3">
+          <label className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="block text-[12.5px] font-semibold text-ink">
+                Daily stock limit / Auto-86 <span className="font-normal text-muted">(optional)</span>
+              </span>
+              <span className="block text-[11px] text-muted">
+                Auto-marks Sold Out once ordered down to 0. Resets every day.
+              </span>
+            </div>
+            <input
+              type="number"
+              min={1}
+              max={999}
+              value={dailyStock}
+              onChange={(e) => setDailyStock(e.target.value)}
+              placeholder="Unlimited"
+              className="dg-input w-28 font-mono text-[13px]"
+            />
+          </label>
+        </div>
+
+        {/* Modifiers & Add-ons */}
+        <div className="grid gap-2.5 rounded-xl border border-line bg-paper/45 p-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-[12.5px] font-semibold text-ink">Modifiers &amp; Add-ons</p>
+              <p className="text-[11px] text-muted">e.g. Portion (Half / Full), Extra Cheese (+₹40)</p>
+            </div>
+            <button
+              type="button"
+              onClick={() =>
+                setModifierGroups((prev) => [
+                  ...prev,
+                  { name: '', multi: false, required: false, options: [{ name: '', priceInr: 0 }] },
+                ])
+              }
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-line bg-white px-2 text-[11px] font-semibold text-ink hover:border-ink/30"
+            >
+              <Plus className="size-3" /> Add group
+            </button>
+          </div>
+          {modifierGroups.map((grp, gIdx) => (
+            <div key={gIdx} className="grid gap-2 rounded-lg border border-line bg-white p-2.5">
+              <div className="flex items-center gap-2">
+                <input
+                  value={grp.name}
+                  onChange={(e) =>
+                    setModifierGroups((prev) =>
+                      prev.map((g, i) => (i === gIdx ? { ...g, name: e.target.value } : g)),
+                    )
+                  }
+                  placeholder="Group name (e.g. Size / Extras)"
+                  className="h-8 flex-1 rounded-md border border-line px-2 text-[12px] outline-none"
+                />
+                <label className="flex items-center gap-1 text-[11px] text-muted">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(grp.multi)}
+                    onChange={(e) =>
+                      setModifierGroups((prev) =>
+                        prev.map((g, i) => (i === gIdx ? { ...g, multi: e.target.checked } : g)),
+                      )
+                    }
+                  />
+                  Multi
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setModifierGroups((prev) => prev.filter((_, i) => i !== gIdx))}
+                  className="text-muted hover:text-red"
+                  aria-label="Remove group"
+                >
+                  <Trash2 className="size-3.5" />
+                </button>
+              </div>
+              {grp.options.map((opt, oIdx) => (
+                <div key={oIdx} className="flex items-center gap-2">
+                  <input
+                    value={opt.name}
+                    onChange={(e) =>
+                      setModifierGroups((prev) =>
+                        prev.map((g, i) =>
+                          i === gIdx
+                            ? {
+                                ...g,
+                                options: g.options.map((o, j) =>
+                                  j === oIdx ? { ...o, name: e.target.value } : o,
+                                ),
+                              }
+                            : g,
+                        ),
+                      )
+                    }
+                    placeholder="Option (e.g. Full / Extra Cheese)"
+                    className="h-7.5 flex-1 rounded-md border border-line px-2 text-[12px] outline-none"
+                  />
+                  <input
+                    type="number"
+                    min={0}
+                    value={opt.priceInr}
+                    onChange={(e) =>
+                      setModifierGroups((prev) =>
+                        prev.map((g, i) =>
+                          i === gIdx
+                            ? {
+                                ...g,
+                                options: g.options.map((o, j) =>
+                                  j === oIdx
+                                    ? { ...o, priceInr: Math.max(0, Number(e.target.value) || 0) }
+                                    : o,
+                                ),
+                              }
+                            : g,
+                        ),
+                      )
+                    }
+                    placeholder="+₹"
+                    className="h-7.5 w-20 rounded-md border border-line px-2 font-mono text-[12px] outline-none"
+                  />
+                </div>
+              ))}
+              <button
+                type="button"
+                onClick={() =>
+                  setModifierGroups((prev) =>
+                    prev.map((g, i) =>
+                      i === gIdx ? { ...g, options: [...g.options, { name: '', priceInr: 0 }] } : g,
+                    ),
+                  )
+                }
+                className="self-start text-[11px] font-semibold text-red hover:underline"
+              >
+                + Add option
+              </button>
+            </div>
+          ))}
         </div>
 
         {error ? (

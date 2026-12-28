@@ -1,19 +1,44 @@
 import Link from 'next/link'
+import { desc, eq } from 'drizzle-orm'
+import { AgencyInvoicesSection } from '@/components/agency/billing-invoices'
+import { getAgencySettings } from '@/lib/agency/auth'
 import { getAgencyBillingOverview } from '@/lib/agency/service'
+import { db } from '@/lib/db'
+import { agencyInvoices, restaurants } from '@/lib/db/schema'
 import { formatInr } from '@/lib/format'
 
 export const dynamic = 'force-dynamic'
 
 export default async function AgencyBillingPage() {
-  const billing = await getAgencyBillingOverview()
+  const [billing, settings, invoiceRows] = await Promise.all([
+    getAgencyBillingOverview(),
+    getAgencySettings(),
+    db
+      .select({
+        id: agencyInvoices.id,
+        invoiceNumber: agencyInvoices.invoiceNumber,
+        restaurantId: agencyInvoices.restaurantId,
+        restaurantName: restaurants.name,
+        amountInr: agencyInvoices.amountInr,
+        gstPercent: agencyInvoices.gstPercent,
+        gstInr: agencyInvoices.gstInr,
+        totalInr: agencyInvoices.totalInr,
+        periodLabel: agencyInvoices.periodLabel,
+        status: agencyInvoices.status,
+        issuedAt: agencyInvoices.issuedAt,
+      })
+      .from(agencyInvoices)
+      .innerJoin(restaurants, eq(restaurants.id, agencyInvoices.restaurantId))
+      .orderBy(desc(agencyInvoices.issuedAt)),
+  ])
   const arrInr = billing.kpis.mrrInr * 12
 
   return (
-    <div className="grid gap-5">
+    <div className="grid w-full min-w-0 gap-5">
       <div>
         <h1 className="text-[20px] font-semibold tracking-tight text-ink">Billing</h1>
         <p className="mt-0.5 text-[13px] text-muted">
-          Monthly recurring revenue across active sub-accounts.
+          Recurring revenue, subscriptions, and printable GST invoices.
         </p>
       </div>
 
@@ -48,7 +73,22 @@ export default async function AgencyBillingPage() {
         ))}
       </div>
 
+      {/* GST Invoices */}
+      <AgencyInvoicesSection
+        initialInvoices={invoiceRows.map((i) => ({ ...i, issuedAt: i.issuedAt.toISOString() }))}
+        outlets={billing.accounts.map((a) => ({
+          id: a.id,
+          name: a.name,
+          defaultFee: a.subscription.amountInr,
+        }))}
+        primaryColor={settings.primaryColor}
+      />
+
+      {/* Subscriptions Ledger */}
       <div className="w-full min-w-0 overflow-hidden rounded-xl border border-line bg-white">
+        <div className="border-b border-line px-4 py-3">
+          <h2 className="text-[14px] font-semibold text-ink">Subscriptions</h2>
+        </div>
         <div className="w-full overflow-hidden">
           <table className="w-full table-fixed border-collapse text-left">
             <thead>
@@ -71,8 +111,12 @@ export default async function AgencyBillingPage() {
               ) : (
                 billing.accounts.map((a) => (
                   <tr key={a.id} className="h-11 bg-white hover:bg-paper/45">
-                    <td className="truncate px-4 py-2 font-medium text-ink" title={a.name}>{a.name}</td>
-                    <td className="hidden truncate px-2.5 py-2 text-muted md:table-cell">{a.subscription.planName}</td>
+                    <td className="truncate px-4 py-2 font-medium text-ink" title={a.name}>
+                      {a.name}
+                    </td>
+                    <td className="hidden truncate px-2.5 py-2 text-muted md:table-cell">
+                      {a.subscription.planName}
+                    </td>
                     <td className="truncate px-2.5 py-2 capitalize text-ink">{a.accountStatus}</td>
                     <td className="truncate px-2.5 py-2 text-right font-medium text-ink tabular-nums">
                       {formatInr(a.subscription.amountInr)}

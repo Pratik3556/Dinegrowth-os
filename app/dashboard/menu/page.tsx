@@ -31,6 +31,9 @@ export default async function MenuPage() {
     id: category.id,
     name: category.name,
     description: category.description,
+    availableDays: category.availableDays ?? [],
+    availableStart: category.availableStart,
+    availableEnd: category.availableEnd,
     items: items
       .filter((item) => item.categoryId === category.id)
       .map((item) => ({
@@ -45,6 +48,9 @@ export default async function MenuPage() {
         allergens: item.allergens ?? [],
         isAvailable: item.isAvailable,
         isSignature: item.isSignature,
+        modifierGroups: item.modifierGroups ?? [],
+        dailyStock: item.dailyStock,
+        stockRemaining: item.stockRemaining,
       })),
   }))
 

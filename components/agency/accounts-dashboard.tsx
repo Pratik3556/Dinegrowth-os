@@ -15,9 +15,16 @@ const STATUS_FILTERS = [
   { key: 'all', label: 'All' },
   { key: 'active', label: 'Active' },
   { key: 'trial', label: 'Trial' },
+  { key: 'due_7d', label: 'Due in 7d' },
   { key: 'suspended', label: 'Paused' },
   { key: 'pending_otp', label: 'Pending OTP' },
 ] as const
+
+function isDueSoon(endIso: string | null): boolean {
+  if (!endIso) return false
+  const ms = new Date(endIso).getTime() - Date.now()
+  return ms >= -86_400_000 && ms <= 7 * 86_400_000
+}
 
 type StatusFilter = (typeof STATUS_FILTERS)[number]['key']
 
@@ -74,9 +81,11 @@ export function AgencyAccountsDashboard({
     const q = search.trim().toLowerCase()
     return data.accounts.filter((a) => {
       if (statusFilter === 'pending_otp' && a.owner?.emailVerifiedAt) return false
+      if (statusFilter === 'due_7d' && !isDueSoon(a.subscription.currentPeriodEnd)) return false
       if (
         statusFilter !== 'all' &&
         statusFilter !== 'pending_otp' &&
+        statusFilter !== 'due_7d' &&
         a.accountStatus !== statusFilter
       ) {
         return false
@@ -238,7 +247,9 @@ export function AgencyAccountsDashboard({
                 ? data.accounts.length
                 : f.key === 'pending_otp'
                   ? data.accounts.filter((a) => !a.owner?.emailVerifiedAt).length
-                  : data.accounts.filter((a) => a.accountStatus === f.key).length
+                  : f.key === 'due_7d'
+                    ? data.accounts.filter((a) => isDueSoon(a.subscription.currentPeriodEnd)).length
+                    : data.accounts.filter((a) => a.accountStatus === f.key).length
             return (
               <button
                 key={f.key}

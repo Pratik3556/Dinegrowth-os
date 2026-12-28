@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react'
 import { ShiftBreakBar } from '@/components/dashboard/shift-break-bar'
+import { TableFloorMap } from '@/components/dashboard/table-floor-map'
 import type { ActiveShiftView } from '@/lib/services/shifts'
 import { formatInr } from '@/lib/format'
 import type { ActiveTableSessionView, OrderWithItems } from '@/lib/services/orders'
@@ -350,6 +351,9 @@ export function WaiterPortal({
           </button>
         </div>
       </div>
+
+      {/* Live Table Floor Map */}
+      <TableFloorMap tables={initialTables} sessions={sessions} orders={orders} />
 
       {/* 1. UNIFIED URGENT PRIORITY QUEUE (ALWAYS ON TOP — MOBILE FIRST) */}
       <section className="grid gap-3">

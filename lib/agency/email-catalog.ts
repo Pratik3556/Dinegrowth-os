@@ -1,4 +1,5 @@
 import {
+  agencyInvoiceEmail,
   agencyPinResetEmail,
   bookingConfirmationEmail,
   bookingNotificationEmail,
@@ -8,6 +9,7 @@ import {
   enquiryNotificationEmail,
   feedbackAlertEmail,
   otpEmail,
+  renewalReminderEmail,
   reviewCheckinEmail,
   teamInviteEmail,
   weeklyDigestEmail,
@@ -147,6 +149,24 @@ export function getCodebaseEmailCatalog(): CodeEmailTemplate[] {
     downloadUrl: `${sampleBaseUrl}/dashboard/qr`,
   })
 
+  const renewalReminder = renewalReminderEmail({
+    restaurantName: sampleRestaurant,
+    planName: 'Growth partnership',
+    amountInr: 3499,
+    dueDateLabel: 'Sun, 4 Jan 2027',
+    isTrial: true,
+    supportEmail: 'hello@dinegrowth.in',
+  })
+
+  const agencyInvoice = agencyInvoiceEmail({
+    invoiceNumber: 'DG-INV-2026-001',
+    restaurantName: sampleRestaurant,
+    periodLabel: 'January 2027',
+    totalInr: 4129,
+    invoiceUrl: 'https://agency.dinegrowth.in/agency/billing',
+    supportEmail: 'hello@dinegrowth.in',
+  })
+
   return [
     {
       id: 'otp',
@@ -279,6 +299,28 @@ export function getCodebaseEmailCatalog(): CodeEmailTemplate[] {
       sourceFile: 'bulkQrExportEmail()',
       subject: bulkQr.subject,
       html: bulkQr.html,
+    },
+    {
+      id: 'renewal_reminder',
+      kind: 'renewal_reminder',
+      name: 'Trial / Renewal Reminder',
+      category: 'Agency & Team',
+      trigger: '7 days before trial end or subscription renewal',
+      recipient: 'Agency & outlet owner',
+      sourceFile: 'renewalReminderEmail()',
+      subject: renewalReminder.subject,
+      html: renewalReminder.html,
+    },
+    {
+      id: 'agency_invoice',
+      kind: 'agency_invoice',
+      name: 'Agency GST Invoice',
+      category: 'Reports & Exports',
+      trigger: 'Agency issues or emails a GST invoice',
+      recipient: 'Client billing email',
+      sourceFile: 'agencyInvoiceEmail()',
+      subject: agencyInvoice.subject,
+      html: agencyInvoice.html,
     },
   ]
 }

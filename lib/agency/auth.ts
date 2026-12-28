@@ -143,6 +143,10 @@ export async function getAgencySettings(): Promise<AgencySettings> {
       agencyDomain: 'agency.dinegrowth.in',
       defaultPlan: 'digital_setup',
       defaultTrialDays: 14,
+      legalName: null,
+      gstin: null,
+      address: null,
+      invoicePrefix: 'DG-INV',
       updatedAt: new Date(),
     }
   )

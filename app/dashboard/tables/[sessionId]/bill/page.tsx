@@ -92,6 +92,11 @@ export default async function TableBillPage({
                 <td className="py-1 pr-1">
                   {item.nameSnapshot}
                   {item.isJain ? ' (Jain)' : ''}
+                  {item.selectedModifiers?.length ? (
+                    <span className="block text-[9.5px] text-neutral-600">
+                      {item.selectedModifiers.map((m) => m.option).join(', ')}
+                    </span>
+                  ) : null}
                 </td>
                 <td className="py-1 text-center">{item.quantity}</td>
                 <td className="py-1 text-right">{formatInr(item.priceInrSnapshot * item.quantity)}</td>
@@ -117,10 +122,28 @@ export default async function TableBillPage({
               <span>{formatInr(bill.taxInr)}</span>
             </div>
           ) : null}
+          {bill.discountInr > 0 ? (
+            <div className="flex justify-between text-[#1f6a32]">
+              <span>Discount{bill.discountLabel ? ` (${bill.discountLabel})` : ''}</span>
+              <span>−{formatInr(bill.discountInr)}</span>
+            </div>
+          ) : null}
+          {bill.tipInr > 0 ? (
+            <div className="flex justify-between">
+              <span>Tip / Gratuity</span>
+              <span>+{formatInr(bill.tipInr)}</span>
+            </div>
+          ) : null}
           <div className="mt-1.5 flex justify-between border-t border-dashed border-black pt-2 text-[15px] font-bold">
             <span>TOTAL PAYABLE</span>
             <span>{formatInr(bill.totalInr)}</span>
           </div>
+          {bill.splitCount > 1 ? (
+            <div className="flex justify-between text-[11px] font-semibold">
+              <span>Split ({bill.splitCount} guests)</span>
+              <span>{formatInr(bill.perPersonInr)} / each</span>
+            </div>
+          ) : null}
         </div>
 
         <p className="mt-4 text-center text-[10.5px]">Thank you for dining with us!</p>
@@ -130,6 +153,11 @@ export default async function TableBillPage({
           alreadyClosed={bill.session.status === 'closed'}
           canMarkPaid={bill.canMarkPaid}
           incompleteCount={bill.incompleteCount}
+          rawTotalInr={bill.rawTotalInr}
+          initialDiscountInr={bill.discountInr}
+          initialDiscountLabel={bill.discountLabel ?? ''}
+          initialTipInr={bill.tipInr}
+          initialSplitCount={bill.splitCount}
         />
       </div>
     </div>

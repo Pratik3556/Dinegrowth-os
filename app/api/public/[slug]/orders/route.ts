@@ -135,7 +135,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     guestName?: string
     guestPhone?: string
     notes?: string
-    items?: Array<{ menuItemId: string; quantity: number; isJain?: boolean; notes?: string }>
+    items?: Array<{
+      menuItemId: string
+      quantity: number
+      isJain?: boolean
+      notes?: string
+      selectedModifiers?: Array<{ group: string; option: string; priceInr: number }>
+    }>
   }
   try {
     body = (await request.json()) as typeof body

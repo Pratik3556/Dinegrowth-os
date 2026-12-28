@@ -15,6 +15,10 @@ const updateSchema = z.object({
   agencyDomain: z.string().trim().min(3).max(120),
   defaultPlan: z.enum(planValues),
   defaultTrialDays: z.number().int().min(1).max(90),
+  legalName: z.string().trim().max(120).nullable().optional(),
+  gstin: z.string().trim().max(24).nullable().optional(),
+  address: z.string().trim().max(300).nullable().optional(),
+  invoicePrefix: z.string().trim().min(2).max(16).optional(),
 })
 
 export async function GET() {
@@ -48,6 +52,10 @@ export async function PATCH(request: Request) {
       agencyDomain: parsed.data.agencyDomain,
       defaultPlan: parsed.data.defaultPlan,
       defaultTrialDays: parsed.data.defaultTrialDays,
+      legalName: parsed.data.legalName || null,
+      gstin: parsed.data.gstin || null,
+      address: parsed.data.address || null,
+      invoicePrefix: parsed.data.invoicePrefix?.toUpperCase() || 'DG-INV',
       updatedAt: new Date(),
     })
     .where(eq(agencySettings.id, 'default'))

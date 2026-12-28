@@ -46,6 +46,7 @@ export type AgencySubAccountSummary = {
     planName: string
     status: string
     amountInr: number
+    currentPeriodEnd: string | null
   }
   stats: {
     orders30d: number
@@ -177,6 +178,7 @@ export async function listAgencySubAccounts(): Promise<AgencyOverviewData> {
         planName: planInfo.name,
         status: sub?.status ?? 'trialing',
         amountInr: sub?.amountInr ?? 0,
+        currentPeriodEnd: sub?.currentPeriodEnd ? sub.currentPeriodEnd.toISOString() : null,
       },
       stats: {
         orders30d: recent.cnt,
@@ -236,6 +238,7 @@ export type AgencySubAccountDetail = {
     planName: string
     status: string
     amountInr: number
+    currentPeriodEnd: string | null
   }
   stats: {
     ordersAll: number
@@ -349,6 +352,7 @@ export async function getAgencySubAccountDetail(restaurantId: string): Promise<A
       planName: getPlan(plan).name,
       status: sub?.status ?? 'trialing',
       amountInr: sub?.amountInr ?? 0,
+      currentPeriodEnd: sub?.currentPeriodEnd ? sub.currentPeriodEnd.toISOString() : null,
     },
     stats: {
       ordersAll: ordersAllRows[0]?.cnt ?? 0,
