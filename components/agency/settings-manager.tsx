@@ -281,26 +281,26 @@ export function AgencySettingsManager({
             {authorizedEmails.length} allowed emails
           </span>
         </div>
-        <div className="no-scrollbar overflow-x-auto">
-          <table className="w-full min-w-[560px] border-collapse text-left">
+        <div className="w-full overflow-hidden">
+          <table className="w-full table-fixed border-collapse text-left">
             <thead>
               <tr className="border-b border-line bg-paper/50 text-[11px] font-medium text-muted">
-                <th className="px-5 py-2.5">Email</th>
-                <th className="px-3 py-2.5">PIN status</th>
-                <th className="px-3 py-2.5">PIN updated</th>
-                <th className="px-5 py-2.5">Last unlocked</th>
+                <th className="w-[44%] px-4 py-2.5 sm:w-[36%]">Email</th>
+                <th className="w-[26%] px-2.5 py-2.5 sm:w-[18%]">PIN status</th>
+                <th className="hidden w-[23%] px-2.5 py-2.5 md:table-cell">PIN updated</th>
+                <th className="w-[30%] px-4 py-2.5 text-right sm:w-[23%]">Last unlocked</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-line/70 text-[13px]">
+            <tbody className="divide-y divide-line/70 text-[12.5px]">
               {authorizedEmails.map((row) => (
                 <tr key={row.email} className="h-11 bg-white">
-                  <td className="px-5 py-2 font-medium text-ink">
+                  <td className="truncate px-4 py-2 font-medium text-ink" title={row.email}>
                     {row.email}
                     {row.isCurrent ? (
-                      <span className="ml-2 text-[11px] font-normal text-muted">(you)</span>
+                      <span className="ml-1.5 text-[10.5px] font-normal text-muted">(you)</span>
                     ) : null}
                   </td>
-                  <td className="px-3 py-2">
+                  <td className="truncate px-2.5 py-2">
                     <span
                       className={`text-[12px] font-medium ${
                         row.hasPin ? 'text-[#1f6a32]' : 'text-amber-700'
@@ -309,8 +309,12 @@ export function AgencySettingsManager({
                       {row.hasPin ? 'PIN active' : 'Not set yet'}
                     </span>
                   </td>
-                  <td className="px-3 py-2 text-muted">{formatDateTimeIST(row.pinUpdatedAt)}</td>
-                  <td className="px-5 py-2 text-muted">{formatDateTimeIST(row.lastLoginAt)}</td>
+                  <td className="hidden truncate px-2.5 py-2 text-muted md:table-cell">
+                    {formatDateTimeIST(row.pinUpdatedAt)}
+                  </td>
+                  <td className="truncate px-4 py-2 text-right text-muted">
+                    {formatDateTimeIST(row.lastLoginAt)}
+                  </td>
                 </tr>
               ))}
             </tbody>

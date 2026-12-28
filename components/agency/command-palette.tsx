@@ -23,7 +23,13 @@ const PAGES = [
   { href: '/agency/settings', label: 'Settings', icon: Settings },
 ]
 
-export function AgencyCommandPalette({ accounts }: { accounts: SwitcherAccount[] }) {
+export function AgencyCommandPalette({
+  accounts,
+  collapsed = false,
+}: {
+  accounts: SwitcherAccount[]
+  collapsed?: boolean
+}) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -83,15 +89,22 @@ export function AgencyCommandPalette({ accounts }: { accounts: SwitcherAccount[]
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex h-8 w-full items-center justify-between gap-2 rounded-lg border border-line bg-paper/50 px-2.5 text-[12px] text-muted transition-colors hover:border-ink/25 hover:text-ink"
+        title="Search (Ctrl K)"
+        className={
+          collapsed
+            ? 'flex h-9 w-full items-center justify-center rounded-lg border border-line bg-paper/50 text-muted transition-colors hover:border-ink/25 hover:text-ink'
+            : 'flex h-8 w-full min-w-0 items-center justify-between gap-2 overflow-hidden rounded-lg border border-line bg-paper/50 px-2.5 text-[12px] text-muted transition-colors hover:border-ink/25 hover:text-ink'
+        }
       >
-        <span className="flex items-center gap-1.5 truncate">
+        <span className="flex min-w-0 items-center gap-1.5 truncate">
           <Search className="size-3.5 shrink-0" aria-hidden="true" />
-          Search
+          {!collapsed ? <span className="truncate">Search</span> : null}
         </span>
-        <kbd className="rounded border border-line bg-white px-1 py-0.5 font-mono text-[9.5px] text-muted">
-          Ctrl K
-        </kbd>
+        {!collapsed ? (
+          <kbd className="shrink-0 rounded border border-line bg-white px-1 py-0.5 font-mono text-[9.5px] text-muted">
+            Ctrl K
+          </kbd>
+        ) : null}
       </button>
 
       {open ? (

@@ -17,11 +17,13 @@ export function SubAccountSwitcher({
   agencyName,
   accounts,
   activeAccount,
+  collapsed = false,
 }: {
   mode: 'agency' | 'subaccount'
   agencyName: string
   accounts: SwitcherAccount[]
   activeAccount?: { id: string; name: string; subtitle: string; logoUrl?: string | null }
+  collapsed?: boolean
 }) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
@@ -98,19 +100,21 @@ export function SubAccountSwitcher({
       : `${accounts.length} sub-account${accounts.length === 1 ? '' : 's'}`
 
   return (
-    <div ref={rootRef} className="relative">
+    <div ref={rootRef} className="relative w-full min-w-0">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
+        title={collapsed ? `${triggerTitle} — switch account` : undefined}
         className={cn(
-          'flex w-full items-center justify-between gap-2.5 rounded-lg border px-2.5 py-2 text-left transition-colors',
+          'flex w-full min-w-0 items-center overflow-hidden rounded-lg border transition-colors',
+          collapsed ? 'justify-center p-1.5' : 'justify-between gap-2 px-2 py-2 text-left',
           open
             ? 'border-ink/40 bg-paper'
             : 'border-line bg-paper/55 hover:border-ink/25 hover:bg-paper',
         )}
       >
-        <div className="flex min-w-0 items-center gap-2.5">
+        <div className={cn('flex min-w-0 items-center', collapsed ? 'justify-center' : 'flex-1 gap-2')}>
           {mode === 'subaccount' && activeAccount?.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
@@ -127,14 +131,18 @@ export function SubAccountSwitcher({
               )}
             </span>
           )}
-          <div className="min-w-0">
-            <p className="truncate text-[12.5px] font-semibold leading-tight text-ink">
-              {triggerTitle}
-            </p>
-            <p className="mt-0.5 truncate text-[11px] leading-tight text-muted">{triggerSub}</p>
-          </div>
+          {!collapsed ? (
+            <div className="min-w-0 flex-1 overflow-hidden">
+              <p className="truncate text-[12.5px] font-semibold leading-tight text-ink">
+                {triggerTitle}
+              </p>
+              <p className="mt-0.5 truncate text-[11px] leading-tight text-muted">{triggerSub}</p>
+            </div>
+          ) : null}
         </div>
-        <ChevronsUpDown className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
+        {!collapsed ? (
+          <ChevronsUpDown className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
+        ) : null}
       </button>
 
       {open ? (

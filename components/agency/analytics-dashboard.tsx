@@ -214,15 +214,15 @@ function DonutChart({
 }) {
   const [hovered, setHovered] = useState<string | null>(null)
   const total = segments.reduce((s, seg) => s + seg.value, 0)
-  const r = 54
+  const r = 52
   const c = 2 * Math.PI * r
   let offset = 0
 
   const activeSeg = segments.find((s) => s.key === hovered)
 
   return (
-    <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-center">
-      <div className="relative size-36 shrink-0">
+    <div className="flex w-full min-w-0 flex-col items-center gap-4">
+      <div className="relative size-32 shrink-0">
         <svg viewBox="0 0 140 140" className="size-full -rotate-90">
           <circle cx="70" cy="70" r={r} fill="none" stroke="#f0ebe4" strokeWidth="18" />
           {total > 0
@@ -251,17 +251,17 @@ function DonutChart({
               })
             : null}
         </svg>
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-          <span className="text-[19px] font-semibold leading-none text-ink tabular-nums">
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-3 text-center">
+          <span className="truncate text-[17px] font-semibold leading-none text-ink tabular-nums">
             {activeSeg ? (activeSeg.sub ?? activeSeg.value) : centerValue}
           </span>
-          <span className="mt-1 text-[10.5px] text-muted">
+          <span className="mt-1 truncate text-[10px] text-muted">
             {activeSeg ? activeSeg.label : centerLabel}
           </span>
         </div>
       </div>
 
-      <div className="grid w-full flex-1 gap-2">
+      <div className="grid w-full min-w-0 gap-1">
         {segments.map((seg) => {
           const pct = total > 0 ? Math.round((seg.value / total) * 100) : 0
           return (
@@ -271,19 +271,22 @@ function DonutChart({
               onMouseEnter={() => setHovered(seg.key)}
               onMouseLeave={() => setHovered(null)}
               className={cn(
-                'flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] transition-colors',
+                'flex w-full min-w-0 items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] transition-colors',
                 hovered === seg.key ? 'bg-paper' : 'hover:bg-paper/60',
               )}
             >
-              <span className="flex min-w-0 items-center gap-2">
+              <span className="flex min-w-0 flex-1 items-center gap-2">
                 <span
                   className="size-2.5 shrink-0 rounded-full"
                   style={{ backgroundColor: seg.color }}
                 />
-                <span className="truncate font-medium text-ink">{seg.label}</span>
+                <span className="truncate font-medium text-ink" title={seg.label}>
+                  {seg.label}
+                </span>
               </span>
-              <span className="shrink-0 tabular-nums text-muted">
-                <span className="font-semibold text-ink">{seg.sub ?? seg.value}</span> ({pct}%)
+              <span className="shrink-0 whitespace-nowrap tabular-nums text-[11.5px] text-muted">
+                <span className="font-semibold text-ink">{seg.sub ?? seg.value}</span>{' '}
+                <span>({pct}%)</span>
               </span>
             </button>
           )
@@ -380,7 +383,7 @@ export function AgencyAnalyticsDashboard({
   }))
 
   return (
-    <div className={cn('grid gap-4 transition-opacity', loading && 'opacity-70')}>
+    <div className={cn('grid w-full min-w-0 gap-4 transition-opacity', loading && 'opacity-70')}>
       {/* Header + Time Range */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
@@ -450,8 +453,8 @@ export function AgencyAnalyticsDashboard({
       </div>
 
       {/* Main Row: Smooth Area Trend Chart + Donut Breakdown */}
-      <div className="grid gap-4 lg:grid-cols-3">
-        <section className="rounded-xl border border-line bg-white p-4 lg:col-span-2">
+      <div className="grid min-w-0 gap-4 xl:grid-cols-3">
+        <section className="min-w-0 rounded-xl border border-line bg-white p-4 xl:col-span-2">
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-[13.5px] font-semibold text-ink">
@@ -489,7 +492,7 @@ export function AgencyAnalyticsDashboard({
           />
         </section>
 
-        <section className="flex flex-col justify-between rounded-xl border border-line bg-white p-4">
+        <section className="flex min-w-0 flex-col justify-between rounded-xl border border-line bg-white p-4">
           <div className="mb-3 flex items-center justify-between gap-2">
             <h2 className="text-[13.5px] font-semibold text-ink">
               {donutMode === 'status' ? 'Account Health' : 'MRR by Plan'}
@@ -530,9 +533,9 @@ export function AgencyAnalyticsDashboard({
       </div>
 
       {/* Bottom Row: Top Outlets Bar Chart + Operational Health Ratios + Quiet Outlets */}
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid min-w-0 gap-4 xl:grid-cols-3">
         {/* Ranked Horizontal Bar Chart */}
-        <section className="rounded-xl border border-line bg-white p-4">
+        <section className="min-w-0 rounded-xl border border-line bg-white p-4">
           <h2 className="text-[13.5px] font-semibold text-ink">Top Outlets ({range})</h2>
           <p className="text-[11.5px] text-muted">Ranked by settled dine-in revenue.</p>
           <div className="mt-4 grid gap-3">
@@ -572,7 +575,7 @@ export function AgencyAnalyticsDashboard({
         </section>
 
         {/* Segmented Operational Ratios */}
-        <section className="grid content-start gap-5 rounded-xl border border-line bg-white p-4">
+        <section className="grid min-w-0 content-start gap-5 rounded-xl border border-line bg-white p-4">
           <div>
             <h2 className="text-[13.5px] font-semibold text-ink">Operational Mix</h2>
             <p className="text-[11.5px] text-muted">Channels, retention, and booking outcomes.</p>
@@ -605,7 +608,7 @@ export function AgencyAnalyticsDashboard({
         </section>
 
         {/* At-Risk / Quiet Outlets */}
-        <section className="rounded-xl border border-line bg-white p-4">
+        <section className="min-w-0 rounded-xl border border-line bg-white p-4">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="text-[13.5px] font-semibold text-ink">Quiet Outlets (14d)</h2>

@@ -17,6 +17,8 @@ import {
   Link2,
   LogOut,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   QrCode,
   Settings,
   Star,
@@ -96,7 +98,8 @@ export function DashboardShell({
   const [open, setOpen] = useState(false)
   const [confirmSignOut, setConfirmSignOut] = useState(false)
   const [switching, startSwitching] = useTransition()
-  const { width, dragging, startResize, resetWidth } = useResizableSidebar(248)
+  const { width, collapsed, toggleCollapsed, dragging, startResize, resetWidth } =
+    useResizableSidebar(248)
 
   const groups: Array<NavItem['group']> = ['Desk', 'Grow', 'Account']
 
@@ -129,179 +132,220 @@ export function DashboardShell({
     })
   }
 
-  const sidebar = (
-    <div className="flex h-full flex-col bg-white">
-      <div className="flex h-16 items-center justify-between border-b border-line px-5">
-        <Link href="/dashboard" aria-label="DineGrowth dashboard" className="transition-opacity hover:opacity-80">
-          <BrandMark size="md" />
-        </Link>
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          className="flex size-8 items-center justify-center rounded-full border border-line text-muted transition-colors hover:border-ink hover:text-ink lg:hidden"
-          aria-label="Close navigation"
+  function renderSidebar(isMobileDrawer = false) {
+    const isRail = collapsed && !isMobileDrawer
+    return (
+      <div className="flex h-full w-full min-w-0 flex-col bg-white">
+        <div
+          className={cn(
+            'flex h-16 shrink-0 items-center border-b border-line',
+            isRail ? 'justify-center px-2' : 'justify-between gap-2 px-4',
+          )}
         >
-          <X className="size-4" aria-hidden="true" />
-        </button>
-      </div>
+          {!isRail ? (
+            <Link
+              href="/dashboard"
+              aria-label="DineGrowth dashboard"
+              className="min-w-0 truncate transition-opacity hover:opacity-80"
+            >
+              <BrandMark size="md" />
+            </Link>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => (isMobileDrawer ? setOpen(false) : toggleCollapsed())}
+            title={isRail ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="flex size-8 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-paper hover:text-ink"
+            aria-label={isRail ? 'Expand sidebar' : 'Collapse sidebar'}
+          >
+            {isMobileDrawer ? (
+              <X className="size-4" aria-hidden="true" />
+            ) : isRail ? (
+              <PanelLeftOpen className="size-4" aria-hidden="true" />
+            ) : (
+              <PanelLeftClose className="size-4" aria-hidden="true" />
+            )}
+          </button>
+        </div>
 
-      {/* Slim outlet & role strip (or GHL-style Agency switcher when entered from Agency View) */}
-      <div className="border-b border-line/80 px-3 py-2.5">
-        {agencyView ? (
-          <SubAccountSwitcher
-            mode="subaccount"
-            agencyName={agencyView.agencyName}
-            accounts={agencyView.accounts}
-            activeAccount={{
-              id: restaurant.id,
-              name: restaurant.name,
-              subtitle: restaurant.locality ? `${restaurant.locality}, ${restaurant.city}` : restaurant.city,
-              logoUrl: restaurant.logoUrl,
-            }}
-          />
-        ) : memberships.length > 1 ? (
-          <div className="grid gap-1.5 px-1">
-            <div className="flex items-center justify-between gap-2">
-              <span className="truncate text-[10px] font-semibold uppercase tracking-[0.09em] text-muted">
-                Active outlet
+        {/* Slim outlet & role strip (or GHL-style Agency switcher when entered from Agency View) */}
+        <div className={cn('min-w-0 border-b border-line/80 py-2.5', isRail ? 'px-2' : 'px-3')}>
+          {agencyView ? (
+            <SubAccountSwitcher
+              mode="subaccount"
+              agencyName={agencyView.agencyName}
+              accounts={agencyView.accounts}
+              collapsed={isRail}
+              activeAccount={{
+                id: restaurant.id,
+                name: restaurant.name,
+                subtitle: restaurant.locality ? `${restaurant.locality}, ${restaurant.city}` : restaurant.city,
+                logoUrl: restaurant.logoUrl,
+              }}
+            />
+          ) : isRail ? (
+            <div className="flex justify-center">
+              <span
+                title={`${restaurant.name} · ${roleLabel}`}
+                className="flex size-8 items-center justify-center rounded-md border border-line bg-paper text-[10.5px] font-bold text-ink"
+              >
+                {restaurant.name.slice(0, 2).toUpperCase()}
               </span>
+            </div>
+          ) : memberships.length > 1 ? (
+            <div className="grid gap-1.5 px-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="truncate text-[10px] font-semibold uppercase tracking-[0.09em] text-muted">
+                  Active outlet
+                </span>
+                <span className="shrink-0 rounded-full bg-red/[0.08] px-2 py-0.5 text-[10px] font-semibold text-red">
+                  {roleLabel}
+                </span>
+              </div>
+              <SelectMenu
+                options={memberships.map((m) => ({ value: m.id, label: m.label }))}
+                defaultValue={restaurant.id}
+                onChange={switchOutlet}
+                disabled={switching}
+                placeholder="Choose outlet"
+              />
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-2 px-1">
+              <div className="min-w-0 flex-1 overflow-hidden">
+                <p className="truncate text-[13px] font-semibold leading-tight text-ink">
+                  {restaurant.name}
+                </p>
+                <p className="mt-0.5 truncate text-[11px] leading-tight text-muted">
+                  {restaurant.city} · {restaurant.planName}
+                </p>
+              </div>
               <span className="shrink-0 rounded-full bg-red/[0.08] px-2 py-0.5 text-[10px] font-semibold text-red">
                 {roleLabel}
               </span>
             </div>
-            <SelectMenu
-              options={memberships.map((m) => ({ value: m.id, label: m.label }))}
-              defaultValue={restaurant.id}
-              onChange={switchOutlet}
-              disabled={switching}
-              placeholder="Choose outlet"
-            />
-          </div>
-        ) : (
-          <div className="flex items-center justify-between gap-2.5 px-1">
-            <div className="min-w-0">
-              <p className="truncate text-[13px] font-semibold leading-tight text-ink">
-                {restaurant.name}
-              </p>
-              <p className="mt-0.5 truncate text-[11px] leading-tight text-muted">
-                {restaurant.city} · {restaurant.planName}
-              </p>
-            </div>
-            <span className="shrink-0 rounded-full bg-red/[0.08] px-2 py-0.5 text-[10px] font-semibold text-red">
-              {roleLabel}
-            </span>
-          </div>
-        )}
-      </div>
-
-      <nav aria-label="Dashboard" className="no-scrollbar flex-1 overflow-y-auto px-3 py-3">
-        {groups.map((group) => {
-          const items = navItems.filter((item) => item.group === group)
-          if (items.length === 0) return null
-          return (
-            <div key={group} className="mb-5 last:mb-0">
-              <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.11em] text-muted/80">
-                {group}
-              </p>
-              <ul className="grid gap-0.5">
-                {items.map((item) => {
-                  const active = isActive(item.href)
-                  const Icon = NAV_ICONS[item.href] ?? LayoutDashboard
-                  return (
-                    <li key={item.href}>
-                      <Link
-                        href={item.href}
-                        onClick={() => setOpen(false)}
-                        aria-current={active ? 'page' : undefined}
-                        className={cn(
-                          'relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13.5px] font-medium transition-colors duration-150',
-                          active
-                            ? 'bg-red/[0.07] font-semibold text-red'
-                            : 'text-ink/75 hover:bg-stone/70 hover:text-ink',
-                        )}
-                      >
-                        {active ? (
-                          <span
-                            aria-hidden="true"
-                            className="absolute inset-y-1.5 left-0 w-[2.5px] rounded-full bg-red"
-                          />
-                        ) : null}
-                        <Icon
-                          className={cn(
-                            'size-[15px] shrink-0 transition-colors',
-                            active ? 'text-red' : 'text-muted',
-                          )}
-                          strokeWidth={active ? 2.1 : 1.75}
-                          aria-hidden="true"
-                        />
-                        <span className="truncate">{item.label}</span>
-                      </Link>
-                    </li>
-                  )
-                })}
-              </ul>
-            </div>
-          )
-        })}
-      </nav>
-
-      <div className="border-t border-line p-4">
-        <a
-          href={`/r/${restaurant.slug}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center justify-between rounded-lg border border-line bg-paper/60 px-3 py-2 text-[12.5px] font-semibold text-ink transition-colors hover:border-ink/40 hover:bg-white"
-        >
-          <span>View live menu</span>
-          <ExternalLink className="size-3.5 text-muted" aria-hidden="true" />
-        </a>
-        <div className="mt-3 flex items-center gap-2.5 px-0.5">
-          <span
-            aria-hidden="true"
-            className="flex size-8 shrink-0 items-center justify-center rounded-full bg-stone text-[11px] font-bold tracking-tight text-ink ring-1 ring-line"
-          >
-            {getInitials(userName, userEmail)}
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[12.5px] font-semibold leading-tight text-ink">
-              {userName || 'Signed in'}
-            </p>
-            <p className="truncate text-[11px] text-muted">{userEmail}</p>
-          </div>
-          {agencyView ? (
-            <button
-              type="button"
-              onClick={exitToAgencyView}
-              title="Back to Agency View"
-              className="inline-flex size-8 items-center justify-center rounded-full border border-transparent text-muted transition-colors hover:border-line hover:bg-paper hover:text-ink"
-              aria-label="Back to Agency View"
-            >
-              <ArrowLeft className="size-3.5" aria-hidden="true" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setConfirmSignOut(true)}
-              title="Sign out"
-              className="inline-flex size-8 items-center justify-center rounded-full border border-transparent text-muted transition-colors hover:border-line hover:bg-paper hover:text-red"
-              aria-label="Sign out"
-            >
-              <LogOut className="size-3.5" aria-hidden="true" />
-            </button>
           )}
         </div>
+
+        <nav aria-label="Dashboard" className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-2 py-3">
+          {groups.map((group) => {
+            const items = navItems.filter((item) => item.group === group)
+            if (items.length === 0) return null
+            return (
+              <div key={group} className="mb-4 last:mb-0">
+                {!isRail ? (
+                  <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.11em] text-muted/80">
+                    {group}
+                  </p>
+                ) : null}
+                <ul className="grid gap-0.5">
+                  {items.map((item) => {
+                    const active = isActive(item.href)
+                    const Icon = NAV_ICONS[item.href] ?? LayoutDashboard
+                    return (
+                      <li key={item.href}>
+                        <Link
+                          href={item.href}
+                          onClick={() => setOpen(false)}
+                          title={isRail ? item.label : undefined}
+                          aria-current={active ? 'page' : undefined}
+                          className={cn(
+                            'relative flex items-center rounded-lg py-2 text-[13.5px] font-medium transition-colors duration-150',
+                            isRail ? 'justify-center px-2' : 'gap-2.5 px-3',
+                            active
+                              ? 'bg-red/[0.07] font-semibold text-red'
+                              : 'text-ink/75 hover:bg-stone/70 hover:text-ink',
+                          )}
+                        >
+                          {active && !isRail ? (
+                            <span
+                              aria-hidden="true"
+                              className="absolute inset-y-1.5 left-0 w-[2.5px] rounded-full bg-red"
+                            />
+                          ) : null}
+                          <Icon
+                            className={cn(
+                              'size-[16px] shrink-0 transition-colors',
+                              active ? 'text-red' : 'text-muted',
+                            )}
+                            strokeWidth={active ? 2.1 : 1.75}
+                            aria-hidden="true"
+                          />
+                          {!isRail ? <span className="truncate">{item.label}</span> : null}
+                        </Link>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            )
+          })}
+        </nav>
+
+        <div className={cn('shrink-0 border-t border-line', isRail ? 'p-2' : 'p-4')}>
+          {!isRail ? (
+            <a
+              href={`/r/${restaurant.slug}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex min-w-0 items-center justify-between overflow-hidden rounded-lg border border-line bg-paper/60 px-3 py-2 text-[12.5px] font-semibold text-ink transition-colors hover:border-ink/40 hover:bg-white"
+            >
+              <span className="truncate">View live menu</span>
+              <ExternalLink className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
+            </a>
+          ) : null}
+          <div className={cn('flex items-center gap-2', isRail ? 'flex-col' : 'mt-3 px-0.5')}>
+            <span
+              aria-hidden="true"
+              title={userEmail}
+              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-stone text-[11px] font-bold tracking-tight text-ink ring-1 ring-line"
+            >
+              {getInitials(userName, userEmail)}
+            </span>
+            {!isRail ? (
+              <div className="min-w-0 flex-1 overflow-hidden">
+                <p className="truncate text-[12.5px] font-semibold leading-tight text-ink">
+                  {userName || 'Signed in'}
+                </p>
+                <p className="truncate text-[11px] text-muted">{userEmail}</p>
+              </div>
+            ) : null}
+            {agencyView ? (
+              <button
+                type="button"
+                onClick={exitToAgencyView}
+                title="Back to Agency View"
+                className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-transparent text-muted transition-colors hover:border-line hover:bg-paper hover:text-ink"
+                aria-label="Back to Agency View"
+              >
+                <ArrowLeft className="size-3.5" aria-hidden="true" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setConfirmSignOut(true)}
+                title="Sign out"
+                className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-transparent text-muted transition-colors hover:border-line hover:bg-paper hover:text-red"
+                aria-label="Sign out"
+              >
+                <LogOut className="size-3.5" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        </div>
       </div>
-    </div>
-  )
+    )
+  }
 
   return (
     <div
-      className="min-h-screen bg-paper"
+      className="min-h-screen overflow-x-clip bg-paper"
       style={{ '--dg-sidebar-w': `${width}px` } as React.CSSProperties}
     >
       <aside className="dg-sidebar-fixed fixed inset-y-0 left-0 z-30 hidden border-r border-line bg-white lg:block">
-        {sidebar}
+        {renderSidebar(false)}
         <SidebarResizeHandle
+          collapsed={collapsed}
           dragging={dragging}
           onPointerDown={startResize}
           onDoubleClick={resetWidth}
@@ -317,7 +361,7 @@ export function DashboardShell({
             onClick={() => setOpen(false)}
           />
           <aside className="absolute inset-y-0 left-0 w-[276px] max-w-[85vw] border-r border-line bg-white shadow-[0_24px_60px_rgba(36,21,20,0.22)]">
-            {sidebar}
+            {renderSidebar(true)}
           </aside>
         </div>
       ) : null}

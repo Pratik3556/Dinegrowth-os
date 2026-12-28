@@ -207,7 +207,7 @@ export function AgencyAccountDetail({
   }
 
   return (
-    <div className="grid gap-5">
+    <div className="grid w-full min-w-0 gap-5">
       <div>
         <Link
           href="/agency"
@@ -279,11 +279,11 @@ export function AgencyAccountDetail({
         ))}
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div className="grid min-w-0 gap-5 xl:grid-cols-3">
         {/* Left 2 columns: Controls */}
-        <div className="grid gap-5 lg:col-span-2">
+        <div className="grid min-w-0 gap-5 xl:col-span-2">
           {/* Status & Billing */}
-          <section className="rounded-xl border border-line bg-white p-5">
+          <section className="min-w-0 rounded-xl border border-line bg-white p-4 sm:p-5">
             <h2 className="text-[14.5px] font-semibold text-ink">Status &amp; Plan</h2>
             <p className="mt-0.5 text-[12px] text-muted">
               Suspending pauses dashboard access on {appDomain} without exposing agency info.
@@ -319,7 +319,7 @@ export function AgencyAccountDetail({
           </section>
 
           {/* SaaS Feature Flags */}
-          <section className="rounded-xl border border-line bg-white p-5">
+          <section className="min-w-0 rounded-xl border border-line bg-white p-4 sm:p-5">
             <h2 className="text-[14.5px] font-semibold text-ink">Enabled Modules</h2>
             <p className="mt-0.5 text-[12px] text-muted">
               Toggle which portals this client outlet can access.
@@ -351,7 +351,7 @@ export function AgencyAccountDetail({
           </section>
 
           {/* Private Agency Notes */}
-          <section className="rounded-xl border border-line bg-white p-5">
+          <section className="min-w-0 rounded-xl border border-line bg-white p-4 sm:p-5">
             <h2 className="text-[14.5px] font-semibold text-ink">Private Agency Notes</h2>
             <p className="mt-0.5 text-[12px] text-muted">
               Visible only inside {agencyDomainLabel()}. Clients never see this.
@@ -366,27 +366,29 @@ export function AgencyAccountDetail({
           </section>
 
           {/* Recent Orders & Emails */}
-          <section className="overflow-hidden rounded-xl border border-line bg-white">
-            <div className="border-b border-line px-5 py-3.5">
+          <section className="min-w-0 overflow-hidden rounded-xl border border-line bg-white">
+            <div className="border-b border-line px-4 py-3 sm:px-5">
               <h2 className="text-[14.5px] font-semibold text-ink">Recent Orders</h2>
             </div>
-            <div className="no-scrollbar overflow-x-auto">
-              <table className="w-full min-w-[460px] border-collapse text-left text-[12.5px]">
+            <div className="w-full overflow-hidden">
+              <table className="w-full table-fixed border-collapse text-left text-[12px]">
                 <tbody className="divide-y divide-line/70">
                   {extras.recentOrders.length === 0 ? (
                     <tr>
-                      <td className="px-5 py-6 text-center text-muted">No orders yet.</td>
+                      <td className="px-4 py-6 text-center text-muted">No orders yet.</td>
                     </tr>
                   ) : (
                     extras.recentOrders.map((o) => (
                       <tr key={o.id} className="h-10">
-                        <td className="px-5 font-mono text-[11.5px] text-ink">#{o.orderNumber}</td>
-                        <td className="px-3 text-muted">{o.tableLabel}</td>
-                        <td className="px-3 capitalize text-muted">{o.status.replace(/_/g, ' ')}</td>
-                        <td className="px-3 text-right font-medium tabular-nums text-ink">
+                        <td className="w-[20%] truncate px-4 font-mono text-[11px] text-ink">#{o.orderNumber}</td>
+                        <td className="w-[14%] truncate px-2 text-muted">{o.tableLabel}</td>
+                        <td className="w-[24%] truncate px-2 capitalize text-muted">{o.status.replace(/_/g, ' ')}</td>
+                        <td className="w-[18%] truncate px-2 text-right font-medium tabular-nums text-ink">
                           {formatInr(o.totalInr)}
                         </td>
-                        <td className="px-5 text-right text-muted">{formatDateTimeIST(o.createdAt)}</td>
+                        <td className="hidden w-[24%] truncate px-4 text-right text-muted sm:table-cell">
+                          {formatDateTimeIST(o.createdAt)}
+                        </td>
                       </tr>
                     ))
                   )}
@@ -395,24 +397,28 @@ export function AgencyAccountDetail({
             </div>
           </section>
 
-          <section className="overflow-hidden rounded-xl border border-line bg-white">
-            <div className="border-b border-line px-5 py-3.5">
+          <section className="min-w-0 overflow-hidden rounded-xl border border-line bg-white">
+            <div className="border-b border-line px-4 py-3 sm:px-5">
               <h2 className="text-[14.5px] font-semibold text-ink">Recent Emails</h2>
             </div>
-            <div className="no-scrollbar overflow-x-auto">
-              <table className="w-full min-w-[460px] border-collapse text-left text-[12.5px]">
+            <div className="w-full overflow-hidden">
+              <table className="w-full table-fixed border-collapse text-left text-[12px]">
                 <tbody className="divide-y divide-line/70">
                   {extras.recentEmails.length === 0 ? (
                     <tr>
-                      <td className="px-5 py-6 text-center text-muted">No emails logged yet.</td>
+                      <td className="px-4 py-6 text-center text-muted">No emails logged yet.</td>
                     </tr>
                   ) : (
                     extras.recentEmails.map((m) => (
                       <tr key={m.id} className="h-10">
-                        <td className="px-5 font-mono text-[11px] text-muted">{m.kind}</td>
-                        <td className="px-3 text-ink">{m.toAddress}</td>
+                        <td className="w-[24%] truncate px-4 font-mono text-[11px] text-muted" title={m.kind}>
+                          {m.kind}
+                        </td>
+                        <td className="w-[38%] truncate px-2 text-ink" title={m.toAddress}>
+                          {m.toAddress}
+                        </td>
                         <td
-                          className={`px-3 text-[11.5px] font-medium ${
+                          className={`w-[14%] truncate px-2 text-[11.5px] font-medium ${
                             m.status === 'sent'
                               ? 'text-[#1f6a32]'
                               : m.status === 'failed'
@@ -422,7 +428,9 @@ export function AgencyAccountDetail({
                         >
                           {m.status}
                         </td>
-                        <td className="px-5 text-right text-muted">{formatDateTimeIST(m.createdAt)}</td>
+                        <td className="hidden w-[24%] truncate px-4 text-right text-muted sm:table-cell">
+                          {formatDateTimeIST(m.createdAt)}
+                        </td>
                       </tr>
                     ))
                   )}
@@ -433,8 +441,8 @@ export function AgencyAccountDetail({
         </div>
 
         {/* Right Column: Owner, Links & Danger Zone */}
-        <div className="grid gap-5 content-start">
-          <section className="rounded-xl border border-line bg-white p-5">
+        <div className="grid min-w-0 content-start gap-5">
+          <section className="min-w-0 rounded-xl border border-line bg-white p-4 sm:p-5">
             <h2 className="text-[14.5px] font-semibold text-ink">Launch Checklist</h2>
             <ul className="mt-3 grid gap-2">
               {extras.checklist.map((item) => (
@@ -450,27 +458,29 @@ export function AgencyAccountDetail({
             </ul>
           </section>
 
-          <section className="rounded-xl border border-line bg-white p-5">
+          <section className="min-w-0 rounded-xl border border-line bg-white p-4 sm:p-5">
             <h2 className="text-[14.5px] font-semibold text-ink">Client Owner</h2>
-            <div className="mt-3 grid gap-2 text-[13px]">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-muted">Name</span>
-                <span className="font-semibold text-ink">{account.owner?.name ?? '—'}</span>
+            <div className="mt-3 grid min-w-0 gap-2 text-[12.5px]">
+              <div className="flex min-w-0 items-center justify-between gap-2">
+                <span className="shrink-0 text-muted">Name</span>
+                <span className="truncate font-semibold text-ink">{account.owner?.name ?? '—'}</span>
               </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-muted">Email</span>
-                <span className="truncate font-medium text-ink">{account.owner?.email ?? '—'}</span>
+              <div className="flex min-w-0 items-center justify-between gap-2">
+                <span className="shrink-0 text-muted">Email</span>
+                <span className="truncate font-medium text-ink" title={account.owner?.email ?? ''}>
+                  {account.owner?.email ?? '—'}
+                </span>
               </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-muted">Phone</span>
-                <span className="font-medium text-ink">{account.phone}</span>
+              <div className="flex min-w-0 items-center justify-between gap-2">
+                <span className="shrink-0 text-muted">Phone</span>
+                <span className="truncate font-medium text-ink">{account.phone}</span>
               </div>
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-muted">Email OTP</span>
+              <div className="flex min-w-0 items-center justify-between gap-2">
+                <span className="shrink-0 text-muted">Email OTP</span>
                 {account.owner?.emailVerifiedAt ? (
-                  <span className="text-[12px] font-medium text-[#1f6a32]">Verified</span>
+                  <span className="shrink-0 text-[12px] font-medium text-[#1f6a32]">Verified</span>
                 ) : (
-                  <span className="text-[12px] font-medium text-amber-700">Pending login</span>
+                  <span className="shrink-0 text-[12px] font-medium text-amber-700">Pending login</span>
                 )}
               </div>
             </div>
@@ -485,7 +495,7 @@ export function AgencyAccountDetail({
             </button>
           </section>
 
-          <section className="rounded-xl border border-line bg-white p-5">
+          <section className="min-w-0 rounded-xl border border-line bg-white p-4 sm:p-5">
             <h2 className="text-[14.5px] font-semibold text-ink">Quick Links</h2>
             <div className="mt-3 grid gap-2">
               {publicLinks.map((link) => (

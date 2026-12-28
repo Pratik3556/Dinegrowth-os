@@ -48,20 +48,20 @@ export default async function AgencyBillingPage() {
         ))}
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-line bg-white">
-        <div className="no-scrollbar overflow-x-auto">
-          <table className="w-full min-w-[640px] border-collapse text-left">
+      <div className="w-full min-w-0 overflow-hidden rounded-xl border border-line bg-white">
+        <div className="w-full overflow-hidden">
+          <table className="w-full table-fixed border-collapse text-left">
             <thead>
               <tr className="border-b border-line bg-paper/50 text-[11px] font-medium text-muted">
-                <th className="px-4 py-2.5">Outlet</th>
-                <th className="px-3 py-2.5">Plan</th>
-                <th className="px-3 py-2.5">Status</th>
-                <th className="px-3 py-2.5 text-right">Fee / mo</th>
-                <th className="px-3 py-2.5 text-right">Revenue (30d)</th>
-                <th className="px-4 py-2.5 text-right">Action</th>
+                <th className="w-[34%] px-4 py-2.5 sm:w-[26%]">Outlet</th>
+                <th className="hidden w-[20%] px-2.5 py-2.5 md:table-cell">Plan</th>
+                <th className="w-[18%] px-2.5 py-2.5 sm:w-[14%]">Status</th>
+                <th className="w-[24%] px-2.5 py-2.5 text-right sm:w-[16%]">Fee / mo</th>
+                <th className="hidden w-[14%] px-2.5 py-2.5 text-right sm:table-cell">Rev (30d)</th>
+                <th className="w-[24%] px-4 py-2.5 text-right sm:w-[10%]">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-line/70 text-[13px]">
+            <tbody className="divide-y divide-line/70 text-[12.5px]">
               {billing.accounts.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-10 text-center text-muted">
@@ -71,13 +71,13 @@ export default async function AgencyBillingPage() {
               ) : (
                 billing.accounts.map((a) => (
                   <tr key={a.id} className="h-11 bg-white hover:bg-paper/45">
-                    <td className="px-4 py-2 font-medium text-ink">{a.name}</td>
-                    <td className="px-3 py-2 text-muted">{a.subscription.planName}</td>
-                    <td className="px-3 py-2 capitalize text-ink">{a.accountStatus}</td>
-                    <td className="px-3 py-2 text-right font-medium text-ink tabular-nums">
+                    <td className="truncate px-4 py-2 font-medium text-ink" title={a.name}>{a.name}</td>
+                    <td className="hidden truncate px-2.5 py-2 text-muted md:table-cell">{a.subscription.planName}</td>
+                    <td className="truncate px-2.5 py-2 capitalize text-ink">{a.accountStatus}</td>
+                    <td className="truncate px-2.5 py-2 text-right font-medium text-ink tabular-nums">
                       {formatInr(a.subscription.amountInr)}
                     </td>
-                    <td className="px-3 py-2 text-right text-muted tabular-nums">
+                    <td className="hidden truncate px-2.5 py-2 text-right text-muted tabular-nums sm:table-cell">
                       {formatInr(a.stats.revenue30dInr)}
                     </td>
                     <td className="px-4 py-2 text-right">

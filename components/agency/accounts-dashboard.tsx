@@ -285,21 +285,21 @@ export function AgencyAccountsDashboard({
       </div>
 
       {/* Flat Clean Table */}
-      <div className="overflow-hidden rounded-xl border border-line bg-white">
-        <div className="no-scrollbar overflow-x-auto">
-          <table className="w-full min-w-[820px] border-collapse text-left">
+      <div className="w-full min-w-0 overflow-hidden rounded-xl border border-line bg-white">
+        <div className="w-full overflow-x-auto no-scrollbar">
+          <table className="w-full table-fixed border-collapse text-left">
             <thead>
               <tr className="border-b border-line bg-paper/50 text-[11px] font-medium text-muted">
-                <th className="px-4 py-2.5">Outlet</th>
-                <th className="px-3 py-2.5">Owner</th>
-                <th className="px-3 py-2.5">Plan</th>
-                <th className="px-3 py-2.5">Status</th>
-                <th className="px-3 py-2.5 text-right">Orders</th>
-                <th className="px-3 py-2.5 text-right">Revenue</th>
-                <th className="px-4 py-2.5 text-right">Actions</th>
+                <th className="w-[28%] px-3.5 py-2.5 sm:w-[24%]">Outlet</th>
+                <th className="hidden w-[22%] px-2.5 py-2.5 lg:table-cell">Owner</th>
+                <th className="hidden w-[14%] px-2.5 py-2.5 md:table-cell">Plan</th>
+                <th className="w-[14%] px-2.5 py-2.5 sm:w-[10%]">Status</th>
+                <th className="hidden w-[9%] px-2.5 py-2.5 text-right sm:table-cell">Orders</th>
+                <th className="hidden w-[11%] px-2.5 py-2.5 text-right sm:table-cell">Revenue</th>
+                <th className="w-[34%] px-3.5 py-2.5 text-right sm:w-[16%]">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-line/70 text-[13px]">
+            <tbody className="divide-y divide-line/70 text-[12.5px]">
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-10 text-center text-[13px] text-muted">
@@ -312,8 +312,8 @@ export function AgencyAccountsDashboard({
                     key={acct.id}
                     className="h-12 bg-white transition-colors hover:bg-paper/45"
                   >
-                    <td className="px-4 py-2">
-                      <div className="flex items-center gap-2.5">
+                    <td className="px-3.5 py-2">
+                      <div className="flex min-w-0 items-center gap-2">
                         {acct.logoUrl ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img
@@ -326,47 +326,41 @@ export function AgencyAccountsDashboard({
                             {acct.name.slice(0, 2).toUpperCase()}
                           </span>
                         )}
-                        <div className="min-w-0">
-                          <p className="truncate font-medium text-ink">{acct.name}</p>
+                        <div className="min-w-0 flex-1 overflow-hidden">
+                          <p className="truncate font-medium text-ink" title={acct.name}>{acct.name}</p>
                           <p className="truncate text-[11px] text-muted">
                             {acct.city} · /{acct.slug}
                           </p>
                         </div>
                       </div>
                     </td>
-                    <td className="px-3 py-2">
-                      <div className="flex items-center gap-1.5">
-                        <span className="max-w-[175px] truncate text-ink/85">
-                          {acct.owner?.email ?? '—'}
-                        </span>
-                        {!acct.owner?.emailVerifiedAt ? (
-                          <span className="shrink-0 text-[10.5px] font-medium text-amber-700">
-                            · Unverified
-                          </span>
-                        ) : null}
-                      </div>
+                    <td className="hidden truncate px-2.5 py-2 lg:table-cell" title={acct.owner?.email ?? ''}>
+                      <span className="text-ink/85">{acct.owner?.email ?? '—'}</span>
+                      {!acct.owner?.emailVerifiedAt ? (
+                        <span className="ml-1 text-[10px] font-medium text-amber-700">· OTP</span>
+                      ) : null}
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap text-muted">
+                    <td className="hidden truncate px-2.5 py-2 text-muted md:table-cell">
                       {acct.subscription.planName}
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap">
+                    <td className="truncate px-2.5 py-2">
                       <StatusText status={acct.accountStatus} />
                     </td>
-                    <td className="px-3 py-2 text-right text-ink tabular-nums">
+                    <td className="hidden truncate px-2.5 py-2 text-right text-ink tabular-nums sm:table-cell">
                       {acct.stats.orders30d}
                     </td>
-                    <td className="px-3 py-2 text-right text-ink tabular-nums">
+                    <td className="hidden truncate px-2.5 py-2 text-right text-ink tabular-nums sm:table-cell">
                       {formatInr(acct.stats.revenue30dInr)}
                     </td>
-                    <td className="px-4 py-2 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1.5">
+                    <td className="px-3.5 py-2 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1">
                         <Link
                           href={`/agency/accounts/${acct.id}`}
                           className="inline-flex h-7 items-center gap-1 rounded-md border border-line bg-white px-2 text-[11.5px] font-medium text-muted transition-colors hover:border-ink/30 hover:text-ink"
                           title="Manage settings"
                         >
                           <Settings2 className="size-3" aria-hidden="true" />
-                          Manage
+                          <span className="hidden xl:inline">Manage</span>
                         </Link>
                         <button
                           type="button"
@@ -374,7 +368,7 @@ export function AgencyAccountsDashboard({
                           onClick={() => switchIntoAccount(acct.id)}
                           className="inline-flex h-7 items-center gap-1 rounded-md bg-ink px-2.5 text-[11.5px] font-medium text-white transition-opacity hover:opacity-85 disabled:opacity-50"
                         >
-                          {switchingId === acct.id ? 'Opening…' : 'Open'}
+                          {switchingId === acct.id ? '…' : 'Open'}
                           <ArrowRight className="size-3" aria-hidden="true" />
                         </button>
                       </div>
