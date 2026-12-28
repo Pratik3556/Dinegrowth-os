@@ -497,15 +497,17 @@ export function AgencyAccountDetail({
 
           <section className="min-w-0 rounded-xl border border-line bg-white p-4 sm:p-5">
             <h2 className="text-[14.5px] font-semibold text-ink">Quick Links</h2>
-            <div className="mt-3 grid gap-2">
+            <div className="mt-3 grid min-w-0 gap-2">
               {publicLinks.map((link) => (
                 <div
                   key={link.url}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-line bg-paper/45 px-3 py-2"
+                  className="flex w-full min-w-0 items-center justify-between gap-2 overflow-hidden rounded-lg border border-line bg-paper/45 px-3 py-2"
                 >
-                  <div className="min-w-0">
-                    <p className="text-[12px] font-semibold text-ink">{link.label}</p>
-                    <p className="truncate text-[11px] text-muted">{link.url}</p>
+                  <div className="min-w-0 flex-1 overflow-hidden">
+                    <p className="truncate text-[12px] font-semibold text-ink">{link.label}</p>
+                    <p className="truncate text-[11px] text-muted" title={link.url}>
+                      {link.url}
+                    </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
                     <button

@@ -550,8 +550,8 @@ export function AgencyAnalyticsDashboard({
                     href={`/agency/accounts/${o.id}`}
                     className="group grid gap-1"
                   >
-                    <div className="flex items-center justify-between gap-2 text-[12px]">
-                      <span className="truncate font-medium text-ink group-hover:underline">
+                    <div className="flex min-w-0 items-center justify-between gap-2 text-[12px]">
+                      <span className="min-w-0 flex-1 truncate font-medium text-ink group-hover:underline">
                         {o.name}
                       </span>
                       <span className="shrink-0 tabular-nums text-muted">
@@ -626,9 +626,9 @@ export function AgencyAnalyticsDashboard({
                 <Link
                   key={q.id}
                   href={`/agency/accounts/${q.id}`}
-                  className="flex items-center justify-between gap-2 py-2 text-[12.5px] transition-colors hover:text-red"
+                  className="flex min-w-0 items-center justify-between gap-2 overflow-hidden py-2 text-[12.5px] transition-colors hover:text-red"
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1 overflow-hidden">
                     <p className="truncate font-medium text-ink">{q.name}</p>
                     <p className="text-[11px] text-muted">
                       {q.city} · {q.accountStatus} · {q.daysSinceCreated}d old

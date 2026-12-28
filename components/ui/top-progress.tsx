@@ -3,10 +3,45 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
 
+function isNextInternalFetch(input: RequestInfo | URL, init?: RequestInit): boolean {
+  try {
+    const urlStr =
+      typeof input === 'string'
+        ? input
+        : input instanceof URL
+          ? input.toString()
+          : input.url
+    const url = new URL(urlStr, window.location.href)
+    if (url.searchParams.has('_rsc')) return true
+    if (!url.pathname.startsWith('/api/')) return true
+    if (url.pathname.includes('/orders/version') || url.pathname.includes('/health')) return true
+
+    const headers = init?.headers
+    if (headers) {
+      const hasHeader = (name: string) => {
+        if (headers instanceof Headers) return headers.has(name)
+        if (Array.isArray(headers)) return headers.some(([k]) => k.toLowerCase() === name)
+        return Object.keys(headers).some((k) => k.toLowerCase() === name)
+      }
+      if (
+        hasHeader('rsc') ||
+        hasHeader('next-router-prefetch') ||
+        hasHeader('next-router-state-tree')
+      ) {
+        return true
+      }
+    }
+    return false
+  } catch {
+    return true
+  }
+}
+
 /**
- * Global browser-top progress bar automatically themed with `var(--red)` (matches each
- * restaurant's custom brand color AND Agency primaryColor).
- * Triggers on every internal Link navigation AND every in-flight `fetch()` call.
+ * Single smooth brand-themed top progress bar:
+ * - Starts ONCE when an internal link is clicked and stays active until the route renders.
+ * - Ignores Next.js internal RSC / prefetch fetches so it never flashes 3–4 times.
+ * - Also tracks user-triggered `/api/*` requests with a small debounce.
  */
 function TopProgressInner() {
   const pathname = usePathname()
@@ -14,64 +49,99 @@ function TopProgressInner() {
   const [progress, setProgress] = useState(0)
   const [visible, setVisible] = useState(false)
 
-  const activeCountRef = useRef(0)
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const navPendingRef = useRef(false)
+  const apiCountRef = useRef(0)
+  const tickTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const finishTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const safetyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  function clearTimers() {
-    if (timerRef.current) {
-      clearInterval(timerRef.current)
-      timerRef.current = null
+  function clearAllTimers() {
+    if (tickTimerRef.current) {
+      clearInterval(tickTimerRef.current)
+      tickTimerRef.current = null
+    }
+    if (finishTimerRef.current) {
+      clearTimeout(finishTimerRef.current)
+      finishTimerRef.current = null
     }
     if (hideTimerRef.current) {
       clearTimeout(hideTimerRef.current)
       hideTimerRef.current = null
+    }
+    if (safetyTimerRef.current) {
+      clearTimeout(safetyTimerRef.current)
+      safetyTimerRef.current = null
     }
   }
 
-  function startBar() {
-    activeCountRef.current += 1
+  function ensureRunning() {
+    if (finishTimerRef.current) {
+      clearTimeout(finishTimerRef.current)
+      finishTimerRef.current = null
+    }
     if (hideTimerRef.current) {
       clearTimeout(hideTimerRef.current)
       hideTimerRef.current = null
     }
-    if (!visible) {
-      setVisible(true)
-      setProgress((p) => (p > 10 && p < 90 ? p : 16))
-    }
-    if (!timerRef.current) {
-      timerRef.current = setInterval(() => {
+
+    setVisible(true)
+    setProgress((p) => (p > 8 && p < 88 ? p : 14))
+
+    if (!tickTimerRef.current) {
+      tickTimerRef.current = setInterval(() => {
         setProgress((prev) => {
           if (prev >= 90) return prev
-          const step = prev < 45 ? 10 : prev < 75 ? 4 : 1.5
+          const step = prev < 40 ? 9 : prev < 70 ? 4 : 1.2
           return Math.min(90, prev + step)
         })
-      }, 180)
+      }, 200)
     }
+
+    if (safetyTimerRef.current) clearTimeout(safetyTimerRef.current)
+    safetyTimerRef.current = setTimeout(() => {
+      navPendingRef.current = false
+      apiCountRef.current = 0
+      completeNow()
+    }, 10_000)
   }
 
-  function doneBar(force = false) {
-    activeCountRef.current = force ? 0 : Math.max(0, activeCountRef.current - 1)
-    if (activeCountRef.current > 0) return
-    if (timerRef.current) {
-      clearInterval(timerRef.current)
-      timerRef.current = null
+  function completeNow() {
+    if (tickTimerRef.current) {
+      clearInterval(tickTimerRef.current)
+      tickTimerRef.current = null
+    }
+    if (safetyTimerRef.current) {
+      clearTimeout(safetyTimerRef.current)
+      safetyTimerRef.current = null
     }
     setProgress(100)
     hideTimerRef.current = setTimeout(() => {
       setVisible(false)
       setProgress(0)
-    }, 220)
+    }, 240)
   }
 
-  // Finish loading bar on route transition complete
+  function maybeFinish() {
+    if (navPendingRef.current || apiCountRef.current > 0) return
+    if (finishTimerRef.current) clearTimeout(finishTimerRef.current)
+    finishTimerRef.current = setTimeout(() => {
+      if (!navPendingRef.current && apiCountRef.current === 0) {
+        completeNow()
+      }
+    }, 180)
+  }
+
+  // Route finished rendering → finish the single navigation bar!
   useEffect(() => {
-    doneBar(true)
+    if (navPendingRef.current || visible) {
+      navPendingRef.current = false
+      maybeFinish()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname, searchParams?.toString()])
 
   useEffect(() => {
-    // 1. Trigger on internal link clicks
     function onClick(e: MouseEvent) {
       if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
         return
@@ -96,43 +166,38 @@ function TopProgressInner() {
         if (dest.pathname === window.location.pathname && dest.search === window.location.search) {
           return
         }
-        startBar()
+        // Start ONCE per navigation click!
+        if (!navPendingRef.current) {
+          navPendingRef.current = true
+          ensureRunning()
+        }
       } catch {
         // ignore invalid href
       }
     }
 
-    // 2. Trigger on same-origin fetch() requests (OTP verify, saves, pagination, PIN unlock, etc.)
     const origFetch = window.fetch.bind(window)
     window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-      let track = false
-      try {
-        const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url
-        const url = new URL(urlStr, window.location.href)
-        if (
-          url.origin === window.location.origin &&
-          !url.pathname.includes('/orders/version') &&
-          !url.pathname.includes('/health')
-        ) {
-          track = true
-        }
-      } catch {
-        // ignore
+      const shouldTrack = !isNextInternalFetch(input, init)
+      if (shouldTrack) {
+        apiCountRef.current += 1
+        if (!navPendingRef.current) ensureRunning()
       }
-      if (track) startBar()
       try {
         return await origFetch(input, init)
       } finally {
-        if (track) doneBar(false)
+        if (shouldTrack) {
+          apiCountRef.current = Math.max(0, apiCountRef.current - 1)
+          maybeFinish()
+        }
       }
     }
 
-    // 3. Safety fallback so bar never hangs forever
     document.addEventListener('click', onClick, true)
     return () => {
       document.removeEventListener('click', onClick, true)
       window.fetch = origFetch
-      clearTimers()
+      clearAllTimers()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -149,7 +214,8 @@ function TopProgressInner() {
         style={{
           width: `${progress}%`,
           backgroundColor: 'var(--dg-brand-color, var(--red, #800e16))',
-          boxShadow: '0 0 10px color-mix(in srgb, var(--dg-brand-color, var(--red, #800e16)) 55%, transparent)',
+          boxShadow:
+            '0 0 10px color-mix(in srgb, var(--dg-brand-color, var(--red, #800e16)) 55%, transparent)',
           opacity: visible ? 1 : 0,
         }}
       />
