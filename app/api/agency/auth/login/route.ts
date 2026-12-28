@@ -1,75 +1,62 @@
-import { cookies, headers } from 'next/headers'
+import { headers } from 'next/headers'
 import { NextResponse } from 'next/server'
-import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import {
+  clearPinLockout,
   createAgencySession,
   destroyAgencySession,
-  issueAgencyOtp,
-  verifyAgencyOtp,
-  verifyPassword,
+  ensureAgencyAdminByEmail,
+  getAgencyAdmin,
+  issueAgencyPinResetOtp,
+  setAgencyAdminPin,
+  verifyAgencyAdminPin,
+  verifyAgencyPinResetOtp,
 } from '@/lib/agency/auth'
-import { db } from '@/lib/db'
-import { agencyAdmins } from '@/lib/db/schema'
+import { getCfAccessLogoutUrl, verifyCfAccessIdentity } from '@/lib/agency/cf-access'
 import { checkRateLimit } from '@/lib/rate-limit'
-import { getClientIp, hashWithPepper, safeEqual } from '@/lib/security'
 
-const PENDING_COOKIE = 'dg_agency_pending'
-const PENDING_TTL_SECONDS = 10 * 60
+const pinRegex = /^\d{6}$/
 
-function isHttpsRequest(headerList: Headers): boolean {
-  const proto = headerList.get('x-forwarded-proto')
-  if (proto) return proto.split(',')[0]!.trim() === 'https'
-  const cfVisitor = headerList.get('cf-visitor')
-  if (cfVisitor) return cfVisitor.includes('"https"')
-  const host = headerList.get('host') ?? ''
-  if (host.startsWith('localhost') || host.startsWith('127.0.0.1')) return false
-  return process.env.NODE_ENV === 'production'
-}
-
-function signPendingToken(adminId: string): string {
-  const exp = Math.floor(Date.now() / 1000) + PENDING_TTL_SECONDS
-  const payload = `${adminId}.${exp}`
-  const sig = hashWithPepper(`agency-pending:${payload}`)
-  return `${payload}.${sig}`
-}
-
-function verifyPendingToken(token: string | undefined): string | null {
-  if (!token) return null
-  const parts = token.split('.')
-  if (parts.length !== 3) return null
-  const [adminId, expStr, sig] = parts as [string, string, string]
-  const exp = Number(expStr)
-  if (!adminId || !Number.isFinite(exp) || exp < Math.floor(Date.now() / 1000)) return null
-  const expected = hashWithPepper(`agency-pending:${adminId}.${expStr}`)
-  return safeEqual(sig, expected) ? adminId : null
-}
-
-const passwordSchema = z.object({
-  action: z.literal('password'),
-  email: z.string().trim().email(),
-  password: z.string().min(1),
+const setupPinSchema = z.object({
+  action: z.literal('setup_pin'),
+  pin: z.string().regex(pinRegex, 'PIN must be exactly 6 digits'),
 })
 
-const verifyOtpSchema = z.object({
-  action: z.literal('verify_otp'),
-  code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code'),
+const unlockPinSchema = z.object({
+  action: z.literal('unlock_pin'),
+  pin: z.string().regex(pinRegex, 'PIN must be exactly 6 digits'),
 })
 
-const logoutSchema = z.object({
-  action: z.literal('logout'),
+const forgotRequestSchema = z.object({
+  action: z.literal('forgot_request'),
 })
+
+const forgotResetSchema = z.object({
+  action: z.literal('forgot_reset'),
+  code: z.string().regex(pinRegex, 'Enter the 6-digit email code'),
+  newPin: z.string().regex(pinRegex, 'New PIN must be exactly 6 digits'),
+})
+
+const changePinSchema = z.object({
+  action: z.literal('change_pin'),
+  currentPin: z.string().regex(pinRegex, 'Current PIN must be 6 digits'),
+  newPin: z.string().regex(pinRegex, 'New PIN must be exactly 6 digits'),
+})
+
+const lockSchema = z.object({ action: z.literal('lock') })
+const logoutSchema = z.object({ action: z.literal('logout') })
 
 const bodySchema = z.discriminatedUnion('action', [
-  passwordSchema,
-  verifyOtpSchema,
+  setupPinSchema,
+  unlockPinSchema,
+  forgotRequestSchema,
+  forgotResetSchema,
+  changePinSchema,
+  lockSchema,
   logoutSchema,
 ])
 
 export async function POST(request: Request) {
-  const headerList = await headers()
-  const ip = getClientIp(headerList)
-
   const parsed = bodySchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) {
     return NextResponse.json(
@@ -80,76 +67,108 @@ export async function POST(request: Request) {
 
   const data = parsed.data
 
+  if (data.action === 'lock') {
+    // Keeps Zero Trust active; locks back to the 6-digit PIN screen immediately.
+    await destroyAgencySession(false)
+    return NextResponse.json({ ok: true, redirect: '/agency/login' })
+  }
+
   if (data.action === 'logout') {
-    await destroyAgencySession()
-    const jar = await cookies()
-    jar.delete(PENDING_COOKIE)
-    return NextResponse.json({ ok: true })
-  }
-
-  const rate = await checkRateLimit(`agency-auth:${ip}`, 15, 300)
-  if (!rate.allowed) {
-    return NextResponse.json(
-      { ok: false, error: 'Too many attempts. Please wait a few minutes.' },
-      { status: 429 },
-    )
-  }
-
-  if (data.action === 'password') {
-    const email = data.email.toLowerCase()
-    const [admin] = await db
-      .select()
-      .from(agencyAdmins)
-      .where(eq(agencyAdmins.email, email))
-      .limit(1)
-
-    if (!admin || !admin.isActive) {
-      return NextResponse.json({ ok: false, error: 'Invalid email or password.' }, { status: 401 })
-    }
-
-    const valid = await verifyPassword(data.password, admin.passwordHash)
-    if (!valid) {
-      return NextResponse.json({ ok: false, error: 'Invalid email or password.' }, { status: 401 })
-    }
-
-    const otp = await issueAgencyOtp(admin)
-    if (!otp.ok) {
-      return NextResponse.json({ ok: false, error: otp.error }, { status: 500 })
-    }
-
-    const jar = await cookies()
-    jar.set(PENDING_COOKIE, signPendingToken(admin.id), {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: isHttpsRequest(headerList),
-      path: '/',
-      maxAge: PENDING_TTL_SECONDS,
-    })
-
+    await destroyAgencySession(true)
+    const headerList = await headers()
+    const host = (headerList.get('x-forwarded-host') ?? headerList.get('host') ?? '')
+      .split(':')[0]!
+      .toLowerCase()
+    const isLocal = host === 'localhost' || host === '127.0.0.1'
     return NextResponse.json({
       ok: true,
-      step: 'otp',
-      emailHint: email,
-      ...(otp.devCode ? { devCode: otp.devCode } : {}),
+      redirect: isLocal ? '/agency/login' : getCfAccessLogoutUrl(),
     })
   }
 
-  // verify_otp
-  const jar = await cookies()
-  const adminId = verifyPendingToken(jar.get(PENDING_COOKIE)?.value)
-  if (!adminId) {
-    return NextResponse.json(
-      { ok: false, error: 'Your sign-in session expired. Please enter your password again.' },
-      { status: 401 },
-    )
+  // Every PIN operation strictly requires a cryptographically valid Cloudflare Zero Trust JWT.
+  const identity = await verifyCfAccessIdentity()
+  if (!identity.ok) {
+    return NextResponse.json({ ok: false, error: identity.reason }, { status: 403 })
   }
 
-  const check = await verifyAgencyOtp(adminId, data.code)
-  if (!check.ok) {
-    return NextResponse.json({ ok: false, error: check.error }, { status: 400 })
+  const admin = await ensureAgencyAdminByEmail(identity.email)
+  if (!admin.isActive) {
+    return NextResponse.json({ ok: false, error: 'This agency account is disabled.' }, { status: 403 })
   }
 
-  jar.delete(PENDING_COOKIE)
-  await createAgencySession(adminId)
-  return NextResponse.json({ ok: true, redirect: '/agency' })
+  if (data.action === 'setup_pin') {
+    if (admin.pinHash) {
+      return NextResponse.json(
+        { ok: false, error: 'PIN is already set for this email. Enter your PIN to unlock.' },
+        { status: 409 },
+      )
+    }
+    await setAgencyAdminPin(admin.id, data.pin)
+    await createAgencySession(admin.id)
+    return NextResponse.json({ ok: true, redirect: '/agency' })
+  }
+
+  if (data.action === 'unlock_pin') {
+    if (!admin.pinHash) {
+      return NextResponse.json({ ok: false, error: 'Set your 6-digit PIN first.' }, { status: 400 })
+    }
+    const rate = await checkRateLimit(`agency-pin:${admin.email}`, 5, 900)
+    if (!rate.allowed) {
+      const mins = Math.max(1, Math.ceil(rate.retryAfterSeconds / 60))
+      return NextResponse.json(
+        { ok: false, error: `Locked after 5 failed tries. Try again in ${mins} min or click Forgot PIN.` },
+        { status: 429 },
+      )
+    }
+    const valid = await verifyAgencyAdminPin(admin, data.pin)
+    if (!valid) {
+      return NextResponse.json({ ok: false, error: 'Incorrect PIN. Please try again.' }, { status: 401 })
+    }
+    await clearPinLockout(admin.email)
+    await createAgencySession(admin.id)
+    return NextResponse.json({ ok: true, redirect: '/agency' })
+  }
+
+  if (data.action === 'forgot_request') {
+    const rate = await checkRateLimit(`agency-reset:${admin.email}`, 3, 600)
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { ok: false, error: 'Reset code already sent recently. Check your inbox or wait a moment.' },
+        { status: 429 },
+      )
+    }
+    const mail = await issueAgencyPinResetOtp(admin)
+    if (!mail.ok) {
+      return NextResponse.json({ ok: false, error: mail.error }, { status: 500 })
+    }
+    return NextResponse.json({
+      ok: true,
+      email: admin.email,
+      ...(mail.devCode ? { devCode: mail.devCode } : {}),
+    })
+  }
+
+  if (data.action === 'forgot_reset') {
+    const check = await verifyAgencyPinResetOtp(admin.id, data.code)
+    if (!check.ok) {
+      return NextResponse.json({ ok: false, error: check.error }, { status: 400 })
+    }
+    await setAgencyAdminPin(admin.id, data.newPin)
+    await clearPinLockout(admin.email)
+    await createAgencySession(admin.id)
+    return NextResponse.json({ ok: true, redirect: '/agency' })
+  }
+
+  // change_pin — requires already-unlocked session!
+  const unlocked = await getAgencyAdmin()
+  if (!unlocked || unlocked.id !== admin.id) {
+    return NextResponse.json({ ok: false, error: 'Unlock your session first.' }, { status: 401 })
+  }
+  const okCurrent = await verifyAgencyAdminPin(unlocked, data.currentPin)
+  if (!okCurrent) {
+    return NextResponse.json({ ok: false, error: 'Current PIN is incorrect.' }, { status: 400 })
+  }
+  await setAgencyAdminPin(unlocked.id, data.newPin)
+  return NextResponse.json({ ok: true })
 }

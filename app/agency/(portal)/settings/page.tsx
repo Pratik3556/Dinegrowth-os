@@ -1,13 +1,14 @@
 import { desc } from 'drizzle-orm'
 import { AgencySettingsManager } from '@/components/agency/settings-manager'
 import { getAgencySettings, requireAgencyAdmin } from '@/lib/agency/auth'
+import { getCfAccessConfig } from '@/lib/agency/cf-access'
 import { db } from '@/lib/db'
 import { agencyAdmins } from '@/lib/db/schema'
 
 export const dynamic = 'force-dynamic'
 
 export default async function AgencySettingsPage() {
-  const [, settings, allAdmins] = await Promise.all([
+  const [admin, settings, allAdmins] = await Promise.all([
     requireAgencyAdmin(),
     getAgencySettings(),
     db
@@ -15,14 +16,27 @@ export default async function AgencySettingsPage() {
         id: agencyAdmins.id,
         email: agencyAdmins.email,
         name: agencyAdmins.name,
-        role: agencyAdmins.role,
-        isActive: agencyAdmins.isActive,
+        pinHash: agencyAdmins.pinHash,
+        pinUpdatedAt: agencyAdmins.pinUpdatedAt,
         lastLoginAt: agencyAdmins.lastLoginAt,
-        createdAt: agencyAdmins.createdAt,
       })
       .from(agencyAdmins)
       .orderBy(desc(agencyAdmins.createdAt)),
   ])
+
+  const { allowedEmails, teamDomain } = getCfAccessConfig()
+  const adminMap = new Map(allAdmins.map((a) => [a.email.toLowerCase(), a]))
+  const authorizedRows = allowedEmails.map((email) => {
+    const row = adminMap.get(email)
+    return {
+      email,
+      name: row?.name ?? email,
+      hasPin: Boolean(row?.pinHash),
+      pinUpdatedAt: row?.pinUpdatedAt ? row.pinUpdatedAt.toISOString() : null,
+      lastLoginAt: row?.lastLoginAt ? row.lastLoginAt.toISOString() : null,
+      isCurrent: email === admin.email.toLowerCase(),
+    }
+  })
 
   return (
     <AgencySettingsManager
@@ -37,11 +51,9 @@ export default async function AgencySettingsPage() {
         defaultPlan: settings.defaultPlan,
         defaultTrialDays: settings.defaultTrialDays,
       }}
-      initialAdmins={allAdmins.map((a) => ({
-        ...a,
-        lastLoginAt: a.lastLoginAt ? a.lastLoginAt.toISOString() : null,
-        createdAt: a.createdAt.toISOString(),
-      }))}
+      authorizedEmails={authorizedRows}
+      currentEmail={admin.email}
+      teamDomain={teamDomain}
     />
   )
 }

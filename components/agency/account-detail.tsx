@@ -7,8 +7,10 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  Circle,
   Copy,
   ExternalLink,
+  Mail,
   Save,
   Trash2,
 } from 'lucide-react'
@@ -40,13 +42,36 @@ const FEATURE_TOGGLES: Array<{
   { key: 'enablePrivateDining', label: 'Private Dining', description: 'Event & catering enquiry funnel' },
 ]
 
+type SubAccountExtras = {
+  checklist: Array<{ label: string; done: boolean }>
+  recentOrders: Array<{
+    id: string
+    orderNumber: string
+    tableLabel: string
+    totalInr: number
+    status: string
+    createdAt: string
+  }>
+  recentEmails: Array<{
+    id: string
+    kind: string
+    toAddress: string
+    status: string
+    subject: string | null
+    error: string | null
+    createdAt: string
+  }>
+}
+
 export function AgencyAccountDetail({
   initialAccount,
+  extras,
   primaryColor,
   appDomain,
   canDelete,
 }: {
   initialAccount: AgencySubAccountDetail
+  extras: SubAccountExtras
   primaryColor: string
   appDomain: string
   canDelete: boolean
@@ -67,6 +92,7 @@ export function AgencyAccountDetail({
   })
   const [saving, setSaving] = useState(false)
   const [switching, setSwitching] = useState(false)
+  const [sendingWelcome, setSendingWelcome] = useState(false)
   const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null)
 
@@ -144,6 +170,27 @@ export function AgencyAccountDetail({
     { label: 'Review Funnel', url: `https://${appDomain}/r/${account.slug}/review` },
     { label: 'Client Sign-In', url: `https://${appDomain}/login` },
   ]
+
+  async function resendWelcomeEmail() {
+    setSendingWelcome(true)
+    setMessage(null)
+    try {
+      const res = await fetch(`/api/agency/accounts/${account.id}/welcome`, { method: 'POST' })
+      const json = (await res.json()) as { ok?: boolean; error?: string; sentTo?: string; status?: string }
+      if (!res.ok || !json.ok) {
+        setMessage({ kind: 'err', text: json.error ?? 'Could not send welcome email.' })
+        return
+      }
+      setMessage({
+        kind: 'ok',
+        text: `Welcome email (${json.status}) sent to ${json.sentTo}.`,
+      })
+    } catch {
+      setMessage({ kind: 'err', text: 'Network error while sending email.' })
+    } finally {
+      setSendingWelcome(false)
+    }
+  }
 
   async function openSubAccount() {
     setSwitching(true)
@@ -236,11 +283,10 @@ export function AgencyAccountDetail({
         {/* Left 2 columns: Controls */}
         <div className="grid gap-5 lg:col-span-2">
           {/* Status & Billing */}
-          <section className="dg-card p-5">
-            <h2 className="font-display text-[22px] text-ink">Account Status &amp; Plan</h2>
-            <p className="mt-1 text-[12.5px] text-muted">
-              Suspending immediately pauses dashboard access on {appDomain} without exposing agency
-              information.
+          <section className="rounded-xl border border-line bg-white p-5">
+            <h2 className="text-[14.5px] font-semibold text-ink">Status &amp; Plan</h2>
+            <p className="mt-0.5 text-[12px] text-muted">
+              Suspending pauses dashboard access on {appDomain} without exposing agency info.
             </p>
             <div className="mt-4 grid gap-3 sm:grid-cols-3">
               <SelectMenu
@@ -273,10 +319,10 @@ export function AgencyAccountDetail({
           </section>
 
           {/* SaaS Feature Flags */}
-          <section className="dg-card p-5">
-            <h2 className="font-display text-[22px] text-ink">Module Access (SaaS Mode)</h2>
-            <p className="mt-1 text-[12.5px] text-muted">
-              Enable or lock individual portals for this client sub-account.
+          <section className="rounded-xl border border-line bg-white p-5">
+            <h2 className="text-[14.5px] font-semibold text-ink">Enabled Modules</h2>
+            <p className="mt-0.5 text-[12px] text-muted">
+              Toggle which portals this client outlet can access.
             </p>
             <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
               {FEATURE_TOGGLES.map((item) => {
@@ -305,10 +351,10 @@ export function AgencyAccountDetail({
           </section>
 
           {/* Private Agency Notes */}
-          <section className="dg-card p-5">
-            <h2 className="font-display text-[22px] text-ink">Private Agency Notes</h2>
-            <p className="mt-1 text-[12.5px] text-muted">
-              Strictly visible inside {agencyDomainLabel()} only. Clients never see these notes.
+          <section className="rounded-xl border border-line bg-white p-5">
+            <h2 className="text-[14.5px] font-semibold text-ink">Private Agency Notes</h2>
+            <p className="mt-0.5 text-[12px] text-muted">
+              Visible only inside {agencyDomainLabel()}. Clients never see this.
             </p>
             <textarea
               rows={4}
@@ -318,12 +364,94 @@ export function AgencyAccountDetail({
               className="dg-input mt-3 min-h-[100px] py-2.5"
             />
           </section>
+
+          {/* Recent Orders & Emails */}
+          <section className="overflow-hidden rounded-xl border border-line bg-white">
+            <div className="border-b border-line px-5 py-3.5">
+              <h2 className="text-[14.5px] font-semibold text-ink">Recent Orders</h2>
+            </div>
+            <div className="no-scrollbar overflow-x-auto">
+              <table className="w-full min-w-[460px] border-collapse text-left text-[12.5px]">
+                <tbody className="divide-y divide-line/70">
+                  {extras.recentOrders.length === 0 ? (
+                    <tr>
+                      <td className="px-5 py-6 text-center text-muted">No orders yet.</td>
+                    </tr>
+                  ) : (
+                    extras.recentOrders.map((o) => (
+                      <tr key={o.id} className="h-10">
+                        <td className="px-5 font-mono text-[11.5px] text-ink">#{o.orderNumber}</td>
+                        <td className="px-3 text-muted">{o.tableLabel}</td>
+                        <td className="px-3 capitalize text-muted">{o.status.replace(/_/g, ' ')}</td>
+                        <td className="px-3 text-right font-medium tabular-nums text-ink">
+                          {formatInr(o.totalInr)}
+                        </td>
+                        <td className="px-5 text-right text-muted">{formatDateTimeIST(o.createdAt)}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="overflow-hidden rounded-xl border border-line bg-white">
+            <div className="border-b border-line px-5 py-3.5">
+              <h2 className="text-[14.5px] font-semibold text-ink">Recent Emails</h2>
+            </div>
+            <div className="no-scrollbar overflow-x-auto">
+              <table className="w-full min-w-[460px] border-collapse text-left text-[12.5px]">
+                <tbody className="divide-y divide-line/70">
+                  {extras.recentEmails.length === 0 ? (
+                    <tr>
+                      <td className="px-5 py-6 text-center text-muted">No emails logged yet.</td>
+                    </tr>
+                  ) : (
+                    extras.recentEmails.map((m) => (
+                      <tr key={m.id} className="h-10">
+                        <td className="px-5 font-mono text-[11px] text-muted">{m.kind}</td>
+                        <td className="px-3 text-ink">{m.toAddress}</td>
+                        <td
+                          className={`px-3 text-[11.5px] font-medium ${
+                            m.status === 'sent'
+                              ? 'text-[#1f6a32]'
+                              : m.status === 'failed'
+                                ? 'text-red'
+                                : 'text-amber-700'
+                          }`}
+                        >
+                          {m.status}
+                        </td>
+                        <td className="px-5 text-right text-muted">{formatDateTimeIST(m.createdAt)}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
         </div>
 
         {/* Right Column: Owner, Links & Danger Zone */}
         <div className="grid gap-5 content-start">
-          <section className="dg-card p-5">
-            <h2 className="font-display text-[20px] text-ink">Client Owner</h2>
+          <section className="rounded-xl border border-line bg-white p-5">
+            <h2 className="text-[14.5px] font-semibold text-ink">Launch Checklist</h2>
+            <ul className="mt-3 grid gap-2">
+              {extras.checklist.map((item) => (
+                <li key={item.label} className="flex items-center gap-2 text-[12.5px]">
+                  {item.done ? (
+                    <CheckCircle2 className="size-4 shrink-0 text-[#1f6a32]" aria-hidden="true" />
+                  ) : (
+                    <Circle className="size-4 shrink-0 text-line" aria-hidden="true" />
+                  )}
+                  <span className={item.done ? 'text-ink' : 'text-muted'}>{item.label}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section className="rounded-xl border border-line bg-white p-5">
+            <h2 className="text-[14.5px] font-semibold text-ink">Client Owner</h2>
             <div className="mt-3 grid gap-2 text-[13px]">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-muted">Name</span>
@@ -340,20 +468,25 @@ export function AgencyAccountDetail({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-muted">Email OTP</span>
                 {account.owner?.emailVerifiedAt ? (
-                  <span className="rounded-full bg-[#e8f5eb] px-2 py-0.5 text-[11px] font-semibold text-[#1f6a32]">
-                    Verified
-                  </span>
+                  <span className="text-[12px] font-medium text-[#1f6a32]">Verified</span>
                 ) : (
-                  <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
-                    Pending first login
-                  </span>
+                  <span className="text-[12px] font-medium text-amber-700">Pending login</span>
                 )}
               </div>
             </div>
+            <button
+              type="button"
+              onClick={resendWelcomeEmail}
+              disabled={sendingWelcome}
+              className="mt-3 inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-paper/50 text-[12px] font-medium text-ink transition-colors hover:border-ink/30 hover:bg-white disabled:opacity-50"
+            >
+              <Mail className="size-3.5 text-muted" aria-hidden="true" />
+              {sendingWelcome ? 'Sending…' : 'Send / resend welcome email'}
+            </button>
           </section>
 
-          <section className="dg-card p-5">
-            <h2 className="font-display text-[20px] text-ink">Quick Links</h2>
+          <section className="rounded-xl border border-line bg-white p-5">
+            <h2 className="text-[14.5px] font-semibold text-ink">Quick Links</h2>
             <div className="mt-3 grid gap-2">
               {publicLinks.map((link) => (
                 <div

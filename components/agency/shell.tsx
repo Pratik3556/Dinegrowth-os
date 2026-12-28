@@ -4,9 +4,12 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import {
+  Activity,
+  BarChart3,
   Building2,
   CreditCard,
   ExternalLink,
+  Lock,
   LogOut,
   Menu,
   Settings,
@@ -23,6 +26,8 @@ type NavItem = { href: string; label: string; icon: LucideIcon }
 
 const AGENCY_NAV: NavItem[] = [
   { href: '/agency', label: 'Sub-Accounts', icon: Building2 },
+  { href: '/agency/analytics', label: 'Analytics', icon: BarChart3 },
+  { href: '/agency/activity', label: 'Activity & Logs', icon: Activity },
   { href: '/agency/billing', label: 'Billing', icon: CreditCard },
   { href: '/agency/settings', label: 'Settings', icon: Settings },
 ]
@@ -69,19 +74,29 @@ export function AgencyShell({
     return pathname === href || pathname.startsWith(`${href}/`)
   }
 
+  async function handleLock() {
+    await fetch('/api/agency/auth/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'lock' }),
+    })
+    router.replace('/agency/login')
+    router.refresh()
+  }
+
   async function handleSignOut() {
     setSigningOut(true)
     try {
-      await fetch('/api/agency/auth/login', {
+      const res = await fetch('/api/agency/auth/login', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ action: 'logout' }),
       })
+      const json = (await res.json().catch(() => ({}))) as { redirect?: string }
+      window.location.href = json.redirect ?? '/cdn-cgi/access/logout'
     } finally {
       setConfirmSignOut(false)
       setSigningOut(false)
-      router.replace('/agency/login')
-      router.refresh()
     }
   }
 
@@ -160,8 +175,17 @@ export function AgencyShell({
           </div>
           <button
             type="button"
+            onClick={handleLock}
+            title="Lock (PIN required)"
+            className="inline-flex size-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-paper hover:text-ink"
+            aria-label="Lock screen"
+          >
+            <Lock className="size-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
             onClick={() => setConfirmSignOut(true)}
-            title="Sign out"
+            title="Sign out of Zero Trust"
             className="inline-flex size-7 items-center justify-center rounded-md text-muted transition-colors hover:bg-paper hover:text-red"
             aria-label="Sign out"
           >
@@ -217,7 +241,7 @@ export function AgencyShell({
           widthClass="max-w-sm"
         >
           <p className="text-[13px] text-muted">
-            You will need your password and a 6-digit email OTP to sign back in as{' '}
+            This signs out of Cloudflare Zero Trust and locks your agency session for{' '}
             <span className="font-medium text-ink">{admin.email}</span>.
           </p>
           <div className="mt-5 flex items-center justify-end gap-2">

@@ -3,7 +3,7 @@
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, CheckCircle2, Plus, Search, Settings2 } from 'lucide-react'
+import { ArrowRight, CheckCircle2, Download, Plus, Search, Settings2 } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
 import { SelectMenu } from '@/components/ui/select-menu'
 import { formatInr } from '@/lib/format'
@@ -184,15 +184,24 @@ export function AgencyAccountsDashboard({
             Switch directly into any outlet dashboard or manage billing and access.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowCreate(true)}
-          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5 text-[13px] font-medium text-white transition-opacity hover:opacity-90"
-          style={{ backgroundColor: primaryColor }}
-        >
-          <Plus className="size-4" aria-hidden="true" />
-          New Sub-Account
-        </button>
+        <div className="flex items-center gap-2">
+          <a
+            href="/api/agency/export"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-[12.5px] font-medium text-ink transition-colors hover:border-ink/30"
+          >
+            <Download className="size-3.5 text-muted" aria-hidden="true" />
+            Export CSV
+          </a>
+          <button
+            type="button"
+            onClick={() => setShowCreate(true)}
+            className="inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3.5 text-[13px] font-medium text-white transition-opacity hover:opacity-90"
+            style={{ backgroundColor: primaryColor }}
+          >
+            <Plus className="size-4" aria-hidden="true" />
+            New Sub-Account
+          </button>
+        </div>
       </div>
 
       {toast ? (
