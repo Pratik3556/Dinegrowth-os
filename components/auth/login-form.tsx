@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { Loader2 } from 'lucide-react'
 
 type Step = 'email' | 'code'
 
@@ -18,6 +19,7 @@ export function LoginForm({
   const [email, setEmail] = useState(initialEmail)
   const [code, setCode] = useState('')
   const [pending, setPending] = useState(false)
+  const [redirecting, setRedirecting] = useState(false)
   const [error, setError] = useState(initialError)
   const [devCode, setDevCode] = useState('')
   const [notice, setNotice] = useState('')
@@ -74,13 +76,14 @@ export function LoginForm({
       const data = (await response.json()) as { error?: string; next?: string }
       if (!response.ok) {
         setError(data.error ?? 'Could not verify that code.')
+        setPending(false)
         return
       }
+      setRedirecting(true)
       router.replace(data.next ?? '/auth/continue')
       router.refresh()
     } catch {
       setError('Network error. Check your connection and try again.')
-    } finally {
       setPending(false)
     }
   }
@@ -124,7 +127,14 @@ export function LoginForm({
           ) : null}
 
           <button type="submit" disabled={pending} className="dg-btn dg-btn-primary mt-5 w-full">
-            {pending ? 'Sending code…' : 'Send login code'}
+            {pending ? (
+              <>
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                Sending code…
+              </>
+            ) : (
+              'Send login code'
+            )}
           </button>
 
           <p className="mt-5 text-center text-[13px] text-muted">
@@ -184,10 +194,22 @@ export function LoginForm({
 
           <button
             type="submit"
-            disabled={pending || code.length !== 6}
+            disabled={pending || redirecting || code.length !== 6}
             className="dg-btn dg-btn-primary mt-5 w-full"
           >
-            {pending ? 'Verifying…' : 'Verify & log in'}
+            {redirecting ? (
+              <>
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                Signing you in…
+              </>
+            ) : pending ? (
+              <>
+                <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                Verifying…
+              </>
+            ) : (
+              'Verify & log in'
+            )}
           </button>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-[13px]">

@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { ArrowLeft, KeyRound, Lock } from 'lucide-react'
+import { ArrowLeft, KeyRound, Loader2, Lock } from 'lucide-react'
 import { BrandMark } from '@/components/ui/brand'
 
 export function AgencyPinScreen({
@@ -42,13 +42,13 @@ export function AgencyPinScreen({
       if (!res.ok || !data.ok) {
         setError(data.error ?? 'Incorrect PIN.')
         setPin('')
+        setBusy(false)
         return
       }
       router.replace(data.redirect ?? '/agency')
       router.refresh()
     } catch {
       setError('Network error. Please try again.')
-    } finally {
       setBusy(false)
     }
   }
@@ -256,7 +256,11 @@ export function AgencyPinScreen({
                 className="mt-1 inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg text-[13px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
                 style={{ backgroundColor: primaryColor }}
               >
-                <Lock className="size-4" aria-hidden="true" />
+                {busy ? (
+                  <Loader2 className="size-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Lock className="size-4" aria-hidden="true" />
+                )}
                 {busy ? 'Unlocking…' : 'Unlock'}
               </button>
 

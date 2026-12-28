@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next'
+import { TopProgressBar } from '@/components/ui/top-progress'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -56,6 +57,7 @@ export default function RootLayout({
         suppressHydrationWarning
         className="bg-paper font-sans text-ink antialiased selection:bg-soft/70 selection:text-ink"
       >
+        <TopProgressBar />
         {children}
       </body>
     </html>

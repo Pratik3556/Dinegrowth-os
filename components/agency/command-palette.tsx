@@ -8,9 +8,11 @@ import {
   BarChart3,
   Building2,
   CreditCard,
+  Mail,
   Megaphone,
   Search,
   Settings,
+  Wrench,
 } from 'lucide-react'
 import type { SwitcherAccount } from '@/lib/agency/switcher'
 
@@ -18,8 +20,10 @@ const PAGES = [
   { href: '/agency', label: 'Sub-Accounts', icon: Building2 },
   { href: '/agency/analytics', label: 'Analytics', icon: BarChart3 },
   { href: '/agency/activity', label: 'Activity & Logs', icon: Activity },
+  { href: '/agency/emails', label: 'Email Templates', icon: Mail },
   { href: '/agency/billing', label: 'Billing', icon: CreditCard },
   { href: '/agency/broadcasts', label: 'Broadcasts', icon: Megaphone },
+  { href: '/agency/tools', label: 'System & Tools', icon: Wrench },
   { href: '/agency/settings', label: 'Settings', icon: Settings },
 ]
 

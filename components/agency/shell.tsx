@@ -11,11 +11,13 @@ import {
   ExternalLink,
   Lock,
   LogOut,
+  Mail,
   Megaphone,
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
+  Wrench,
   X,
   type LucideIcon,
 } from 'lucide-react'
@@ -33,8 +35,10 @@ const AGENCY_NAV: NavItem[] = [
   { href: '/agency', label: 'Sub-Accounts', icon: Building2 },
   { href: '/agency/analytics', label: 'Analytics', icon: BarChart3 },
   { href: '/agency/activity', label: 'Activity & Logs', icon: Activity },
+  { href: '/agency/emails', label: 'Email Templates', icon: Mail },
   { href: '/agency/broadcasts', label: 'Broadcasts', icon: Megaphone },
   { href: '/agency/billing', label: 'Billing', icon: CreditCard },
+  { href: '/agency/tools', label: 'System & Tools', icon: Wrench },
   { href: '/agency/settings', label: 'Settings', icon: Settings },
 ]
 
@@ -246,7 +250,12 @@ export function AgencyShell({
   return (
     <div
       className="flex min-h-screen flex-col overflow-x-clip bg-paper lg:h-dvh lg:overflow-hidden"
-      style={{ '--dg-sidebar-w': `${width}px` } as React.CSSProperties}
+      style={
+        {
+          '--dg-sidebar-w': `${width}px`,
+          '--dg-brand-color': primaryColor,
+        } as React.CSSProperties
+      }
     >
       <aside className="dg-sidebar-fixed fixed inset-y-0 left-0 z-30 hidden border-r border-line bg-white lg:block">
         {renderSidebar(false)}
