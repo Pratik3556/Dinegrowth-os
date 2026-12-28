@@ -8,6 +8,7 @@ import { sendEmail } from '@/lib/email/brevo'
 import { reviewCheckinEmail } from '@/lib/email/templates'
 import { addDaysToDateString, formatTimeLabel, istDateString } from '@/lib/format'
 import { resolveAppUrl } from '@/lib/urls'
+import { archiveOverflowEmailLogs } from '@/lib/agency/sheet-archive'
 
 const HOUR = 3_600_000
 
@@ -131,12 +132,20 @@ export async function GET(request: Request) {
     }
   }
 
+  // Keep Neon message_logs lean (latest 100 rows); archive older rows to Google Sheets if configured.
+  const archiveResult = await archiveOverflowEmailLogs(100).catch((err) => ({
+    ok: false,
+    archived: 0,
+    error: (err as Error).message,
+  }))
+
   return Response.json({
     ok: true,
     date: today,
     checked: candidates.length,
     remindersSent: reminders,
     checkinsSent: checkins,
+    archivedEmailLogs: archiveResult.archived,
   })
 }
 

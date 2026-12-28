@@ -19,6 +19,7 @@ import {
 import { BrandMark } from '@/components/ui/brand'
 import { Modal } from '@/components/ui/modal'
 import { SubAccountSwitcher } from '@/components/agency/sub-account-switcher'
+import { SidebarResizeHandle, useResizableSidebar } from '@/components/ui/resizable-sidebar'
 import type { SwitcherAccount } from '@/lib/agency/switcher'
 import { cn } from '@/lib/utils'
 
@@ -59,6 +60,7 @@ export function AgencyShell({
   const [open, setOpen] = useState(false)
   const [confirmSignOut, setConfirmSignOut] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
+  const { width, dragging, startResize, resetWidth } = useResizableSidebar(236)
 
   useEffect(() => {
     if (!open) return
@@ -197,9 +199,17 @@ export function AgencyShell({
   )
 
   return (
-    <div className="min-h-screen bg-paper">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[236px] border-r border-line bg-white lg:block">
+    <div
+      className="flex min-h-screen flex-col bg-paper lg:h-dvh lg:overflow-hidden"
+      style={{ '--dg-sidebar-w': `${width}px` } as React.CSSProperties}
+    >
+      <aside className="dg-sidebar-fixed fixed inset-y-0 left-0 z-30 hidden border-r border-line bg-white lg:block">
         {sidebar}
+        <SidebarResizeHandle
+          dragging={dragging}
+          onPointerDown={startResize}
+          onDoubleClick={resetWidth}
+        />
       </aside>
 
       {open ? (
@@ -216,8 +226,8 @@ export function AgencyShell({
         </div>
       ) : null}
 
-      <div className="lg:pl-[236px]">
-        <div className="sticky top-0 z-20 flex h-12 items-center justify-between gap-3 border-b border-line bg-white/95 px-4 backdrop-blur-sm lg:hidden">
+      <div className="dg-shell-offset flex min-h-screen min-w-0 flex-1 flex-col lg:h-dvh lg:min-h-0">
+        <div className="sticky top-0 z-20 flex h-12 shrink-0 items-center justify-between gap-3 border-b border-line bg-white/95 px-4 backdrop-blur-sm lg:hidden">
           <button
             type="button"
             onClick={() => setOpen(true)}
@@ -231,7 +241,9 @@ export function AgencyShell({
           <span className="w-10" aria-hidden="true" />
         </div>
 
-        <main className="w-full px-4 py-6 sm:px-6 lg:px-8 lg:py-7">{children}</main>
+        <main className="no-scrollbar min-h-0 w-full min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 lg:px-7 lg:py-6">
+          {children}
+        </main>
       </div>
 
       {confirmSignOut ? (

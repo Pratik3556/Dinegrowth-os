@@ -30,6 +30,7 @@ import {
 } from 'lucide-react'
 import { BrandMark } from '@/components/ui/brand'
 import { SelectMenu } from '@/components/ui/select-menu'
+import { SidebarResizeHandle, useResizableSidebar } from '@/components/ui/resizable-sidebar'
 import { SubAccountSwitcher } from '@/components/agency/sub-account-switcher'
 import type { SwitcherAccount } from '@/lib/agency/switcher'
 import { signOutAction, switchOutletAction } from '@/app/dashboard/actions'
@@ -95,6 +96,7 @@ export function DashboardShell({
   const [open, setOpen] = useState(false)
   const [confirmSignOut, setConfirmSignOut] = useState(false)
   const [switching, startSwitching] = useTransition()
+  const { width, dragging, startResize, resetWidth } = useResizableSidebar(248)
 
   const groups: Array<NavItem['group']> = ['Desk', 'Grow', 'Account']
 
@@ -293,9 +295,17 @@ export function DashboardShell({
   )
 
   return (
-    <div className="min-h-screen bg-paper">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[252px] border-r border-line bg-white lg:block">
+    <div
+      className="min-h-screen bg-paper"
+      style={{ '--dg-sidebar-w': `${width}px` } as React.CSSProperties}
+    >
+      <aside className="dg-sidebar-fixed fixed inset-y-0 left-0 z-30 hidden border-r border-line bg-white lg:block">
         {sidebar}
+        <SidebarResizeHandle
+          dragging={dragging}
+          onPointerDown={startResize}
+          onDoubleClick={resetWidth}
+        />
       </aside>
 
       {open ? (
@@ -312,7 +322,7 @@ export function DashboardShell({
         </div>
       ) : null}
 
-      <div className="lg:pl-[252px]">
+      <div className="dg-shell-offset min-w-0">
         {/* Mobile sticky bar */}
         <div className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-line bg-paper/92 px-4 backdrop-blur-md lg:hidden">
           <button

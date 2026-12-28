@@ -173,6 +173,16 @@
     display: none;
   }
 
+  .dg-sidebar-fixed {
+    width: var(--dg-sidebar-w, 240px);
+  }
+
+  @media (min-width: 1024px) {
+    .dg-shell-offset {
+      padding-left: var(--dg-sidebar-w, 240px);
+    }
+  }
+
   .dg-skeleton {
     border-radius: 14px;
     background: linear-gradient(90deg, #ede8e0 25%, #f5f2ec 50%, #ede8e0 75%);

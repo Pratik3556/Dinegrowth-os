@@ -13,6 +13,7 @@ import {
 } from '@/lib/db/schema'
 import { resolveOrderConfig } from '@/lib/branding'
 import { addDaysToDateString, istDateString } from '@/lib/format'
+import { HOT_LOG_LIMIT, isSheetArchiveConfigured } from './sheet-archive'
 
 function toIstDay(d: Date): string {
   return new Date(d.getTime() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10)
@@ -158,23 +159,31 @@ export async function getAgencyAnalytics() {
 }
 
 export async function getAgencyActivityLogs() {
-  const [emails, sessions, allRestaurants, owners, menuCounts, tableCounts] = await Promise.all([
-    db
-      .select({
-        id: messageLogs.id,
-        restaurantId: messageLogs.restaurantId,
-        restaurantName: restaurants.name,
-        kind: messageLogs.kind,
-        toAddress: messageLogs.toAddress,
-        status: messageLogs.status,
-        subject: messageLogs.subject,
-        error: messageLogs.error,
-        createdAt: messageLogs.createdAt,
-      })
-      .from(messageLogs)
-      .leftJoin(restaurants, eq(restaurants.id, messageLogs.restaurantId))
-      .orderBy(desc(messageLogs.createdAt))
-      .limit(80),
+  const [emailStatsRows, emails, sessions, allRestaurants, owners, menuCounts, tableCounts] =
+    await Promise.all([
+      db
+        .select({
+          status: messageLogs.status,
+          cnt: sql<number>`count(*)::int`,
+        })
+        .from(messageLogs)
+        .groupBy(messageLogs.status),
+      db
+        .select({
+          id: messageLogs.id,
+          restaurantId: messageLogs.restaurantId,
+          restaurantName: restaurants.name,
+          kind: messageLogs.kind,
+          toAddress: messageLogs.toAddress,
+          status: messageLogs.status,
+          subject: messageLogs.subject,
+          error: messageLogs.error,
+          createdAt: messageLogs.createdAt,
+        })
+        .from(messageLogs)
+        .leftJoin(restaurants, eq(restaurants.id, messageLogs.restaurantId))
+        .orderBy(desc(messageLogs.createdAt))
+        .limit(20),
     db
       .select({
         id: agencySessions.id,
@@ -232,14 +241,24 @@ export async function getAgencyActivityLogs() {
     })
     .filter((b) => b.missing.length > 0)
 
+  const statsMap = new Map(emailStatsRows.map((s) => [s.status, s.cnt]))
+  const sent = statsMap.get('sent') ?? 0
+  const failed = statsMap.get('failed') ?? 0
+  const dryRun = statsMap.get('dry_run') ?? 0
+  const hotTotal = sent + failed + dryRun
+  const sheetConfigured = isSheetArchiveConfigured()
+
   return {
     emails: emails.map((e) => ({ ...e, createdAt: e.createdAt.toISOString() })),
     emailStats: {
-      total: emails.length,
-      sent: emails.filter((e) => e.status === 'sent').length,
-      failed: emails.filter((e) => e.status === 'failed').length,
-      dryRun: emails.filter((e) => e.status === 'dry_run').length,
+      total: hotTotal,
+      sent,
+      failed,
+      dryRun,
     },
+    hotLimit: HOT_LOG_LIMIT,
+    sheetConfigured,
+    hasMoreInitial: hotTotal > 20 || sheetConfigured,
     sessions: sessions.map((s) => ({
       ...s,
       createdAt: s.createdAt.toISOString(),
