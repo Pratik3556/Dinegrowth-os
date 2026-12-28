@@ -20,6 +20,25 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const context = await requireContext()
   const { restaurant, role } = context
 
+  // Suspended by administrator: block dashboard access politely without leaking agency details.
+  if (restaurant.accountStatus === 'suspended') {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-paper p-6">
+        <div className="dg-card max-w-md p-8 text-center">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-red">Account paused</p>
+          <h1 className="mt-2 font-display text-[30px] leading-tight text-ink">{restaurant.name}</h1>
+          <p className="mt-3 text-[14px] leading-relaxed text-muted">
+            Access to this outlet is temporarily paused. Please reach out to{' '}
+            <a href="mailto:hello@dinegrowth.in" className="font-semibold text-red underline underline-offset-4">
+              hello@dinegrowth.in
+            </a>{' '}
+            to reactivate your account.
+          </p>
+        </div>
+      </div>
+    )
+  }
+
   // Mandatory profile completion gate: logo & cover photo must be uploaded before unlocking dashboard
   const needsProfileCompletion =
     role === 'owner' &&

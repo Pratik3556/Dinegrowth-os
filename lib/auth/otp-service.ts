@@ -72,17 +72,20 @@ export async function requestOtp(email: string, ip: string, appUrl: string): Pro
 async function upsertUserByEmail(email: string, profile?: { name?: string; phone?: string }) {
   const cleanName = profile?.name?.trim().slice(0, 120) || undefined
   const cleanPhone = profile?.phone?.trim().slice(0, 24) || undefined
+  const now = new Date()
   const [user] = await db
     .insert(users)
     .values({
       email,
+      emailVerifiedAt: now,
       ...(cleanName ? { name: cleanName } : {}),
       ...(cleanPhone ? { phone: cleanPhone } : {}),
     })
     .onConflictDoUpdate({
       target: users.email,
       set: {
-        updatedAt: new Date(),
+        updatedAt: now,
+        emailVerifiedAt: now,
         ...(cleanName ? { name: cleanName } : {}),
         ...(cleanPhone ? { phone: cleanPhone } : {}),
       },

@@ -1,0 +1,447 @@
+'use client'
+
+import { useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  Save,
+  ShieldAlert,
+  Trash2,
+} from 'lucide-react'
+import { PageHeader } from '@/components/ui/brand'
+import { Modal } from '@/components/ui/modal'
+import { SelectMenu } from '@/components/ui/select-menu'
+import { PLANS, type PlanKey } from '@/lib/billing'
+import type { AgencySubAccountDetail } from '@/lib/agency/service'
+import { formatDateTimeIST, formatInr } from '@/lib/format'
+import type { AccountStatus } from '@/lib/db/schema'
+
+const FEATURE_TOGGLES: Array<{
+  key: keyof Pick<
+    AgencySubAccountDetail['orderConfig'],
+    | 'enableTableBookings'
+    | 'enableDineInOrdering'
+    | 'enableWaiterPortal'
+    | 'enableKitchenPortal'
+    | 'enableVouchers'
+    | 'enablePrivateDining'
+  >
+  label: string
+  description: string
+}> = [
+  { key: 'enableTableBookings', label: 'Table Bookings', description: 'Direct online reservations & host stand' },
+  { key: 'enableDineInOrdering', label: 'Dine-in QR Ordering', description: 'PIN-gated table QR menu & cart checkout' },
+  { key: 'enableWaiterPortal', label: 'Waiter Portal', description: 'Order verification, alerts & bill desk' },
+  { key: 'enableKitchenPortal', label: 'Kitchen KDS', description: 'Real-time cooking queue & 86 stock toggles' },
+  { key: 'enableVouchers', label: 'Vouchers & Offers', description: 'Digital gift cards & redemption desk' },
+  { key: 'enablePrivateDining', label: 'Private Dining', description: 'Event & catering enquiry funnel' },
+]
+
+export function AgencyAccountDetail({
+  initialAccount,
+  primaryColor,
+  appDomain,
+  canDelete,
+}: {
+  initialAccount: AgencySubAccountDetail
+  primaryColor: string
+  appDomain: string
+  canDelete: boolean
+}) {
+  const router = useRouter()
+  const [account, setAccount] = useState(initialAccount)
+  const [status, setStatus] = useState<AccountStatus>(initialAccount.accountStatus)
+  const [plan, setPlan] = useState<PlanKey>(initialAccount.subscription.plan)
+  const [amountInr, setAmountInr] = useState(String(initialAccount.subscription.amountInr))
+  const [notes, setNotes] = useState(initialAccount.agencyNotes ?? '')
+  const [toggles, setToggles] = useState({
+    enableTableBookings: initialAccount.orderConfig.enableTableBookings,
+    enableDineInOrdering: initialAccount.orderConfig.enableDineInOrdering,
+    enableWaiterPortal: initialAccount.orderConfig.enableWaiterPortal,
+    enableKitchenPortal: initialAccount.orderConfig.enableKitchenPortal,
+    enableVouchers: initialAccount.orderConfig.enableVouchers,
+    enablePrivateDining: initialAccount.orderConfig.enablePrivateDining,
+  })
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+  const [copiedUrl, setCopiedUrl] = useState<string | null>(null)
+
+  const [showDelete, setShowDelete] = useState(false)
+  const [confirmSlug, setConfirmSlug] = useState('')
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+
+  async function saveChanges() {
+    setSaving(true)
+    setMessage(null)
+    try {
+      const res = await fetch(`/api/agency/accounts/${account.id}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          accountStatus: status,
+          plan,
+          amountInr: Number(amountInr) || 0,
+          agencyNotes: notes.trim() || null,
+          orderConfig: toggles,
+        }),
+      })
+      const json = (await res.json()) as {
+        ok?: boolean
+        error?: string
+        account?: AgencySubAccountDetail
+      }
+      if (!res.ok || !json.ok) {
+        setMessage({ kind: 'err', text: json.error ?? 'Could not save changes.' })
+        return
+      }
+      if (json.account) setAccount(json.account)
+      setMessage({ kind: 'ok', text: 'Sub-account configuration saved.' })
+      router.refresh()
+    } catch {
+      setMessage({ kind: 'err', text: 'Network error while saving.' })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleDelete() {
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      const res = await fetch(`/api/agency/accounts/${account.id}`, {
+        method: 'DELETE',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ confirmSlug }),
+      })
+      const json = (await res.json()) as { ok?: boolean; error?: string }
+      if (!res.ok || !json.ok) {
+        setDeleteError(json.error ?? 'Could not delete account.')
+        return
+      }
+      router.replace('/agency')
+      router.refresh()
+    } catch {
+      setDeleteError('Network error. Please try again.')
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  function copyLink(url: string) {
+    void navigator.clipboard.writeText(url)
+    setCopiedUrl(url)
+    setTimeout(() => setCopiedUrl(null), 1800)
+  }
+
+  const publicLinks = [
+    { label: 'Public Menu', url: `https://${appDomain}/r/${account.slug}` },
+    { label: 'Dine-In Table QR Hub', url: `https://${appDomain}/r/${account.slug}/dine` },
+    { label: 'Review Funnel', url: `https://${appDomain}/r/${account.slug}/review` },
+    { label: 'Client Sign-In', url: `https://${appDomain}/login` },
+  ]
+
+  return (
+    <div className="grid gap-6">
+      <div>
+        <Link
+          href="/agency"
+          className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-muted transition-colors hover:text-ink"
+        >
+          <ArrowLeft className="size-3.5" aria-hidden="true" />
+          Back to Sub-Accounts
+        </Link>
+      </div>
+
+      <PageHeader
+        eyebrow={`${account.city}${account.locality ? ` · ${account.locality}` : ''} · /${account.slug}`}
+        title={account.name}
+        description={`${account.cuisine} · ${account.format} · Created ${formatDateTimeIST(account.createdAt)}`}
+        actions={
+          <button
+            type="button"
+            onClick={saveChanges}
+            disabled={saving}
+            className="dg-btn dg-btn-primary dg-btn-sm"
+            style={{ backgroundColor: primaryColor }}
+          >
+            <Save className="size-3.5" aria-hidden="true" />
+            {saving ? 'Saving…' : 'Save changes'}
+          </button>
+        }
+      />
+
+      {message ? (
+        <div
+          className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-[13px] font-medium ${
+            message.kind === 'ok'
+              ? 'border-[#b9dfc1] bg-[#e8f5eb] text-[#1f6a32]'
+              : 'border-red/25 bg-red/[0.06] text-red'
+          }`}
+        >
+          <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+          {message.text}
+        </div>
+      ) : null}
+
+      {/* Snapshot Stats */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        {[
+          { label: 'Orders (30d)', value: String(account.stats.orders30d), sub: `${account.stats.ordersAll} all-time` },
+          { label: 'Revenue (30d)', value: formatInr(account.stats.revenue30dInr), sub: `${formatInr(account.stats.revenueAllInr)} total` },
+          { label: 'Guests CRM', value: String(account.stats.guestsCount), sub: `${account.stats.bookingsAll} bookings` },
+          { label: 'Staff Team', value: String(account.stats.staffCount), sub: `${account.stats.activeTablesCount} tables active` },
+          { label: 'Open Tables', value: String(account.stats.openSessionsCount), sub: 'Right now' },
+        ].map((s) => (
+          <div key={s.label} className="dg-card p-4">
+            <p className="text-[10.5px] font-semibold uppercase tracking-[0.09em] text-muted">
+              {s.label}
+            </p>
+            <p className="mt-1.5 font-display text-[26px] leading-none text-ink tabular-nums">
+              {s.value}
+            </p>
+            <p className="mt-1 text-[11.5px] text-muted">{s.sub}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-3">
+        {/* Left 2 columns: Controls */}
+        <div className="grid gap-5 lg:col-span-2">
+          {/* Status & Billing */}
+          <section className="dg-card p-5">
+            <h2 className="font-display text-[22px] text-ink">Account Status &amp; Plan</h2>
+            <p className="mt-1 text-[12.5px] text-muted">
+              Suspending immediately pauses dashboard access on {appDomain} without exposing agency
+              information.
+            </p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              <SelectMenu
+                label="Account status"
+                defaultValue={status}
+                onChange={(v) => setStatus(v as AccountStatus)}
+                options={[
+                  { value: 'active', label: 'Active' },
+                  { value: 'trial', label: 'Trial' },
+                  { value: 'suspended', label: 'Suspended (paused)' },
+                ]}
+              />
+              <SelectMenu
+                label="Subscription plan"
+                defaultValue={plan}
+                onChange={(v) => setPlan(v as PlanKey)}
+                options={PLANS.map((p) => ({ value: p.key, label: p.name }))}
+              />
+              <label className="grid gap-1">
+                <span className="text-[13px] font-semibold text-ink">Monthly fee (₹)</span>
+                <input
+                  type="number"
+                  min={0}
+                  value={amountInr}
+                  onChange={(e) => setAmountInr(e.target.value)}
+                  className="dg-input"
+                />
+              </label>
+            </div>
+          </section>
+
+          {/* SaaS Feature Flags */}
+          <section className="dg-card p-5">
+            <h2 className="font-display text-[22px] text-ink">Module Access (SaaS Mode)</h2>
+            <p className="mt-1 text-[12.5px] text-muted">
+              Enable or lock individual portals for this client sub-account.
+            </p>
+            <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
+              {FEATURE_TOGGLES.map((item) => {
+                const checked = toggles[item.key]
+                return (
+                  <label
+                    key={item.key}
+                    className="flex cursor-pointer items-start justify-between gap-3 rounded-xl border border-line bg-paper/45 p-3.5 transition-colors hover:border-ink/30"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-[13px] font-semibold text-ink">{item.label}</p>
+                      <p className="mt-0.5 text-[11.5px] text-muted">{item.description}</p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={(e) =>
+                        setToggles((prev) => ({ ...prev, [item.key]: e.target.checked }))
+                      }
+                      className="mt-0.5 size-4 shrink-0 accent-red"
+                    />
+                  </label>
+                )
+              })}
+            </div>
+          </section>
+
+          {/* Private Agency Notes */}
+          <section className="dg-card p-5">
+            <h2 className="font-display text-[22px] text-ink">Private Agency Notes</h2>
+            <p className="mt-1 text-[12.5px] text-muted">
+              Strictly visible inside {agencyDomainLabel()} only. Clients never see these notes.
+            </p>
+            <textarea
+              rows={4}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Contract notes, renewal reminders, onboarding status, contact preferences…"
+              className="dg-input mt-3 min-h-[100px] py-2.5"
+            />
+          </section>
+        </div>
+
+        {/* Right Column: Owner, Links & Danger Zone */}
+        <div className="grid gap-5 content-start">
+          <section className="dg-card p-5">
+            <h2 className="font-display text-[20px] text-ink">Client Owner</h2>
+            <div className="mt-3 grid gap-2 text-[13px]">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted">Name</span>
+                <span className="font-semibold text-ink">{account.owner?.name ?? '—'}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted">Email</span>
+                <span className="truncate font-medium text-ink">{account.owner?.email ?? '—'}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted">Phone</span>
+                <span className="font-medium text-ink">{account.phone}</span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-muted">Email OTP</span>
+                {account.owner?.emailVerifiedAt ? (
+                  <span className="rounded-full bg-[#e8f5eb] px-2 py-0.5 text-[11px] font-semibold text-[#1f6a32]">
+                    Verified
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+                    Pending first login
+                  </span>
+                )}
+              </div>
+            </div>
+          </section>
+
+          <section className="dg-card p-5">
+            <h2 className="font-display text-[20px] text-ink">Quick Links</h2>
+            <div className="mt-3 grid gap-2">
+              {publicLinks.map((link) => (
+                <div
+                  key={link.url}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-line bg-paper/45 px-3 py-2"
+                >
+                  <div className="min-w-0">
+                    <p className="text-[12px] font-semibold text-ink">{link.label}</p>
+                    <p className="truncate text-[11px] text-muted">{link.url}</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => copyLink(link.url)}
+                      className="inline-flex size-7 items-center justify-center rounded-md border border-line bg-white text-muted hover:text-ink"
+                      title="Copy link"
+                    >
+                      {copiedUrl === link.url ? (
+                        <CheckCircle2 className="size-3.5 text-[#2a7a3b]" />
+                      ) : (
+                        <Copy className="size-3.5" />
+                      )}
+                    </button>
+                    <a
+                      href={link.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex size-7 items-center justify-center rounded-md border border-line bg-white text-muted hover:text-ink"
+                      title="Open"
+                    >
+                      <ExternalLink className="size-3.5" />
+                    </a>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {canDelete ? (
+            <section className="dg-card border-red/25 bg-red/[0.03] p-5">
+              <div className="flex items-center gap-2 text-red">
+                <ShieldAlert className="size-4" aria-hidden="true" />
+                <h2 className="font-display text-[20px]">Danger Zone</h2>
+              </div>
+              <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted">
+                Permanently delete this restaurant sub-account and all of its menus, orders, guests,
+                tables, and bookings.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmSlug('')
+                  setDeleteError(null)
+                  setShowDelete(true)
+                }}
+                className="dg-btn dg-btn-outline dg-btn-sm mt-3 border-red/35 text-red hover:bg-red hover:text-white"
+              >
+                <Trash2 className="size-3.5" aria-hidden="true" />
+                Delete Sub-Account
+              </button>
+            </section>
+          ) : null}
+        </div>
+      </div>
+
+      {showDelete ? (
+        <Modal
+          eyebrow="Irreversible action"
+          title={`Delete ${account.name}?`}
+          onClose={() => setShowDelete(false)}
+          widthClass="max-w-md"
+        >
+          <p className="text-[13.5px] leading-relaxed text-muted">
+            Type <strong className="font-mono text-ink">{account.slug}</strong> below to confirm
+            permanent deletion of this client account and all linked data.
+          </p>
+          <input
+            value={confirmSlug}
+            onChange={(e) => setConfirmSlug(e.target.value)}
+            placeholder={account.slug}
+            className="dg-input mt-3 font-mono"
+          />
+          {deleteError ? (
+            <p className="mt-2 rounded-lg border border-red/25 bg-red/[0.06] px-3 py-2 text-[12.5px] font-medium text-red">
+              {deleteError}
+            </p>
+          ) : null}
+          <div className="mt-5 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setShowDelete(false)}
+              className="dg-btn dg-btn-outline dg-btn-sm"
+              disabled={deleting}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={deleting || confirmSlug.trim() !== account.slug}
+              onClick={handleDelete}
+              className="dg-btn dg-btn-primary dg-btn-sm"
+            >
+              {deleting ? 'Deleting…' : 'Permanently delete'}
+            </button>
+          </div>
+        </Modal>
+      ) : null}
+    </div>
+  )
+}
+
+function agencyDomainLabel() {
+  return 'the Agency portal'
+}

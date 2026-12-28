@@ -23,6 +23,8 @@ export const memberRoleEnum = pgEnum('member_role', ['owner', 'manager', 'host',
 export const shiftStatusEnum = pgEnum('shift_status', ['active', 'on_break', 'ended'])
 export const financeEntryTypeEnum = pgEnum('finance_entry_type', ['expense', 'income'])
 export const paymentModeEnum = pgEnum('payment_mode', ['upi', 'cash', 'card', 'bank_transfer', 'other'])
+export const agencyAdminRoleEnum = pgEnum('agency_admin_role', ['super_admin', 'member'])
+export const accountStatusEnum = pgEnum('account_status', ['active', 'trial', 'suspended'])
 export const orderFlowEnum = pgEnum('order_flow_mode', ['waiter_verified', 'direct_to_kitchen', 'waiter_only'])
 export const kitchenStationEnum = pgEnum('kitchen_station', ['kitchen', 'tandoor', 'bar', 'bakery', 'dessert'])
 export const tableSessionStatusEnum = pgEnum('table_session_status', ['open', 'bill_requested', 'closed'])
@@ -109,6 +111,7 @@ export const users = pgTable(
     email: text('email').notNull(),
     name: text('name'),
     phone: text('phone'),
+    emailVerifiedAt: timestamp('email_verified_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -187,6 +190,8 @@ export const restaurants = pgTable(
     socialLinks: jsonb('social_links').$type<RestaurantSocialLinks>().notNull().default({}),
     orderConfig: jsonb('order_config').$type<Partial<RestaurantOrderConfig>>().notNull().default({}),
     ordersVersion: integer('orders_version').notNull().default(1),
+    accountStatus: accountStatusEnum('account_status').notNull().default('active'),
+    agencyNotes: text('agency_notes'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
@@ -742,6 +747,72 @@ export const financeEntries = pgTable(
   ],
 )
 
+/* ------------------------------------------------------------------ */
+/* Agency Control Center (agency.dinegrowth.in — fully isolated!)      */
+/* ------------------------------------------------------------------ */
+
+export const agencySettings = pgTable('agency_settings', {
+  id: text('id').primaryKey().default('default'),
+  agencyName: text('agency_name').notNull().default('DineGrowth Agency'),
+  supportEmail: text('support_email').notNull().default('hello@dinegrowth.in'),
+  primaryColor: text('primary_color').notNull().default('#800e16'),
+  logoUrl: text('logo_url'),
+  appDomain: text('app_domain').notNull().default('app.dinegrowth.in'),
+  agencyDomain: text('agency_domain').notNull().default('agency.dinegrowth.in'),
+  defaultPlan: planEnum('default_plan').notNull().default('digital_setup'),
+  defaultTrialDays: integer('default_trial_days').notNull().default(14),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
+export const agencyAdmins = pgTable(
+  'agency_admins',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    email: text('email').notNull(),
+    name: text('name').notNull(),
+    role: agencyAdminRoleEnum('role').notNull().default('super_admin'),
+    passwordHash: text('password_hash').notNull(),
+    isActive: boolean('is_active').notNull().default(true),
+    lastLoginAt: timestamp('last_login_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex('agency_admins_email_key').on(t.email)],
+)
+
+export const agencySessions = pgTable(
+  'agency_sessions',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    adminId: uuid('admin_id')
+      .notNull()
+      .references(() => agencyAdmins.id, { onDelete: 'cascade' }),
+    tokenHash: text('token_hash').notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    userAgent: text('user_agent'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('agency_sessions_token_hash_key').on(t.tokenHash),
+    index('agency_sessions_admin_idx').on(t.adminId),
+  ],
+)
+
+export const agencyOtpChallenges = pgTable(
+  'agency_otp_challenges',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    adminId: uuid('admin_id')
+      .notNull()
+      .references(() => agencyAdmins.id, { onDelete: 'cascade' }),
+    codeHash: text('code_hash').notNull(),
+    attempts: integer('attempts').notNull().default(0),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    consumedAt: timestamp('consumed_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('agency_otp_admin_idx').on(t.adminId, t.createdAt)],
+)
+
 export type User = typeof users.$inferSelect
 export type Restaurant = typeof restaurants.$inferSelect
 export type MenuCategory = typeof menuCategories.$inferSelect
@@ -759,6 +830,10 @@ export type OrderItem = typeof orderItems.$inferSelect
 export type ServiceRequest = typeof serviceRequests.$inferSelect
 export type StaffShift = typeof staffShifts.$inferSelect
 export type FinanceEntry = typeof financeEntries.$inferSelect
+export type AgencySettings = typeof agencySettings.$inferSelect
+export type AgencyAdmin = typeof agencyAdmins.$inferSelect
+export type AccountStatus = (typeof accountStatusEnum.enumValues)[number]
+export type AgencyAdminRole = (typeof agencyAdminRoleEnum.enumValues)[number]
 export type MemberRole = (typeof memberRoleEnum.enumValues)[number]
 export type ShiftStatus = (typeof shiftStatusEnum.enumValues)[number]
 export type FinanceEntryType = (typeof financeEntryTypeEnum.enumValues)[number]
