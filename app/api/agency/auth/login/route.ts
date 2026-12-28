@@ -5,8 +5,6 @@ import { z } from 'zod'
 import {
   createAgencySession,
   destroyAgencySession,
-  hasAnyAgencyAdmin,
-  hashPassword,
   issueAgencyOtp,
   verifyAgencyOtp,
   verifyPassword,
@@ -47,14 +45,6 @@ function verifyPendingToken(token: string | undefined): string | null {
   return safeEqual(sig, expected) ? adminId : null
 }
 
-const setupSchema = z.object({
-  action: z.literal('setup'),
-  name: z.string().trim().min(2).max(80),
-  email: z.string().trim().email(),
-  password: z.string().min(10, 'Password must be at least 10 characters').max(128),
-  setupKey: z.string().optional(),
-})
-
 const passwordSchema = z.object({
   action: z.literal('password'),
   email: z.string().trim().email(),
@@ -71,7 +61,6 @@ const logoutSchema = z.object({
 })
 
 const bodySchema = z.discriminatedUnion('action', [
-  setupSchema,
   passwordSchema,
   verifyOtpSchema,
   logoutSchema,
@@ -104,35 +93,6 @@ export async function POST(request: Request) {
       { ok: false, error: 'Too many attempts. Please wait a few minutes.' },
       { status: 429 },
     )
-  }
-
-  if (data.action === 'setup') {
-    if (await hasAnyAgencyAdmin()) {
-      return NextResponse.json(
-        { ok: false, error: 'Agency super admin is already configured. Please sign in.' },
-        { status: 403 },
-      )
-    }
-    const requiredKey = process.env.AGENCY_SETUP_KEY?.trim()
-    if (requiredKey && !safeEqual(data.setupKey?.trim() ?? '', requiredKey)) {
-      return NextResponse.json({ ok: false, error: 'Invalid agency setup key.' }, { status: 403 })
-    }
-
-    const email = data.email.toLowerCase()
-    const passwordHash = await hashPassword(data.password)
-    const [admin] = await db
-      .insert(agencyAdmins)
-      .values({
-        email,
-        name: data.name,
-        role: 'super_admin',
-        passwordHash,
-        isActive: true,
-      })
-      .returning()
-
-    await createAgencySession(admin!.id)
-    return NextResponse.json({ ok: true, redirect: '/agency' })
   }
 
   if (data.action === 'password') {

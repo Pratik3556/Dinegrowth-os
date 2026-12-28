@@ -2,9 +2,8 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { CheckCircle2, Plus, Save, Trash2, UserPlus } from 'lucide-react'
+import { CheckCircle2, Save, ShieldCheck } from 'lucide-react'
 import { PageHeader } from '@/components/ui/brand'
-import { Modal } from '@/components/ui/modal'
 import { SelectMenu } from '@/components/ui/select-menu'
 import { PLANS, type PlanKey } from '@/lib/billing'
 import { formatDateTimeIST } from '@/lib/format'
@@ -23,29 +22,14 @@ type SafeAdmin = {
 export function AgencySettingsManager({
   initialSettings,
   initialAdmins,
-  currentAdminId,
-  isSuperAdmin,
 }: {
   initialSettings: Omit<AgencySettings, 'updatedAt'>
   initialAdmins: SafeAdmin[]
-  currentAdminId: string
-  isSuperAdmin: boolean
 }) {
   const router = useRouter()
   const [settings, setSettings] = useState(initialSettings)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
-
-  const [admins, setAdmins] = useState(initialAdmins)
-  const [showInvite, setShowInvite] = useState(false)
-  const [newAdmin, setNewAdmin] = useState({
-    name: '',
-    email: '',
-    password: '',
-    role: 'member' as AgencyAdminRole,
-  })
-  const [inviting, setInviting] = useState(false)
-  const [inviteError, setInviteError] = useState<string | null>(null)
 
   async function saveSettings(e: React.FormEvent) {
     e.preventDefault()
@@ -71,48 +55,12 @@ export function AgencySettingsManager({
     }
   }
 
-  async function addAdmin(e: React.FormEvent) {
-    e.preventDefault()
-    setInviting(true)
-    setInviteError(null)
-    try {
-      const res = await fetch('/api/agency/admins', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(newAdmin),
-      })
-      const json = (await res.json()) as { ok?: boolean; error?: string; admin?: SafeAdmin }
-      if (!res.ok || !json.ok || !json.admin) {
-        setInviteError(json.error ?? 'Could not add agency member.')
-        return
-      }
-      setAdmins((prev) => [json.admin!, ...prev])
-      setShowInvite(false)
-      setNewAdmin({ name: '', email: '', password: '', role: 'member' })
-    } catch {
-      setInviteError('Network error. Please try again.')
-    } finally {
-      setInviting(false)
-    }
-  }
-
-  async function removeAdmin(id: string) {
-    const res = await fetch('/api/agency/admins', {
-      method: 'DELETE',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ adminId: id }),
-    })
-    if (res.ok) {
-      setAdmins((prev) => prev.filter((a) => a.id !== id))
-    }
-  }
-
   return (
     <div className="grid gap-6">
       <PageHeader
         eyebrow="Agency configuration"
-        title="Settings & Team"
-        description="White-label agency branding, domains, default onboarding plan, and isolated agency administrator access."
+        title="Settings"
+        description="White-label agency branding, domains, default onboarding plan, and single-owner access status."
       />
 
       {message ? (
@@ -219,152 +167,48 @@ export function AgencySettingsManager({
         </div>
       </form>
 
-      {/* Isolated Agency Team */}
+      {/* Locked Single-Owner Account */}
       <section className="dg-card overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-line p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-2 border-b border-line p-5 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="font-display text-[22px] text-ink">Agency Admin Team</h2>
+            <h2 className="font-display text-[22px] text-ink">Agency Owner Account</h2>
             <p className="mt-0.5 text-[12.5px] text-muted">
-              Completely isolated from restaurant staff. Every admin signs in with password + Email
-              OTP.
+              Signup and extra admin creation are permanently disabled. Only this owner account can
+              access the Agency portal.
             </p>
           </div>
-          {isSuperAdmin ? (
-            <button
-              type="button"
-              onClick={() => {
-                setInviteError(null)
-                setShowInvite(true)
-              }}
-              className="dg-btn dg-btn-outline dg-btn-sm"
-            >
-              <Plus className="size-3.5" aria-hidden="true" />
-              Add Admin
-            </button>
-          ) : null}
+          <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#e8f5eb] px-3 py-1 text-[11px] font-semibold text-[#1f6a32]">
+            <ShieldCheck className="size-3.5" aria-hidden="true" />
+            Locked · 1 account
+          </span>
         </div>
         <div className="no-scrollbar overflow-x-auto">
-          <table className="w-full min-w-[600px] border-collapse text-left">
+          <table className="w-full min-w-[560px] border-collapse text-left">
             <thead>
               <tr className="border-b border-line bg-paper/70 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-muted">
                 <th className="px-5 py-2.5">Name</th>
                 <th className="px-3 py-2.5">Email</th>
                 <th className="px-3 py-2.5">Role</th>
-                <th className="px-3 py-2.5">Last login</th>
-                <th className="px-5 py-2.5 text-right">Action</th>
+                <th className="px-5 py-2.5">Last login</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line/80 text-[13px]">
-              {admins.map((a) => (
+              {initialAdmins.map((a) => (
                 <tr key={a.id} className="h-11 bg-white">
                   <td className="px-5 py-2 font-semibold text-ink">{a.name}</td>
                   <td className="px-3 py-2 text-muted">{a.email}</td>
                   <td className="px-3 py-2">
                     <span className="rounded-full bg-stone px-2 py-0.5 text-[11px] font-semibold text-ink">
-                      {a.role === 'super_admin' ? 'Super Admin' : 'Member'}
+                      Super Admin
                     </span>
                   </td>
-                  <td className="px-3 py-2 text-muted">{formatDateTimeIST(a.lastLoginAt)}</td>
-                  <td className="px-5 py-2 text-right">
-                    {isSuperAdmin && a.id !== currentAdminId ? (
-                      <button
-                        type="button"
-                        onClick={() => removeAdmin(a.id)}
-                        className="inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-1 text-[11px] font-semibold text-red hover:border-red/40 hover:bg-red/[0.05]"
-                      >
-                        <Trash2 className="size-3" aria-hidden="true" />
-                        Remove
-                      </button>
-                    ) : (
-                      <span className="text-[11px] text-muted">
-                        {a.id === currentAdminId ? 'You' : '—'}
-                      </span>
-                    )}
-                  </td>
+                  <td className="px-5 py-2 text-muted">{formatDateTimeIST(a.lastLoginAt)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       </section>
-
-      {showInvite ? (
-        <Modal
-          eyebrow="Agency access"
-          title="Add agency admin"
-          subtitle="Give a teammate access to this Agency Command Center. They will still verify a 6-digit email OTP on every login."
-          onClose={() => setShowInvite(false)}
-          widthClass="max-w-md"
-        >
-          <form onSubmit={addAdmin} className="grid gap-3.5">
-            <label className="grid gap-1">
-              <span className="text-[12.5px] font-semibold text-ink">Full name *</span>
-              <input
-                required
-                value={newAdmin.name}
-                onChange={(e) => setNewAdmin((a) => ({ ...a, name: e.target.value }))}
-                className="dg-input"
-              />
-            </label>
-            <label className="grid gap-1">
-              <span className="text-[12.5px] font-semibold text-ink">Email *</span>
-              <input
-                type="email"
-                required
-                value={newAdmin.email}
-                onChange={(e) => setNewAdmin((a) => ({ ...a, email: e.target.value }))}
-                className="dg-input"
-              />
-            </label>
-            <label className="grid gap-1">
-              <span className="text-[12.5px] font-semibold text-ink">
-                Initial password (min 10 chars) *
-              </span>
-              <input
-                type="password"
-                required
-                minLength={10}
-                value={newAdmin.password}
-                onChange={(e) => setNewAdmin((a) => ({ ...a, password: e.target.value }))}
-                className="dg-input"
-              />
-            </label>
-            <SelectMenu
-              label="Role"
-              defaultValue={newAdmin.role}
-              onChange={(v) => setNewAdmin((a) => ({ ...a, role: v as AgencyAdminRole }))}
-              options={[
-                { value: 'member', label: 'Team Member (manage clients)' },
-                { value: 'super_admin', label: 'Super Admin (full access + delete)' },
-              ]}
-            />
-            {inviteError ? (
-              <p className="rounded-lg border border-red/25 bg-red/[0.06] px-3 py-2 text-[12.5px] font-medium text-red">
-                {inviteError}
-              </p>
-            ) : null}
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowInvite(false)}
-                className="dg-btn dg-btn-outline dg-btn-sm"
-                disabled={inviting}
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={inviting}
-                className="dg-btn dg-btn-primary dg-btn-sm"
-                style={{ backgroundColor: settings.primaryColor }}
-              >
-                <UserPlus className="size-3.5" aria-hidden="true" />
-                {inviting ? 'Adding…' : 'Add Admin'}
-              </button>
-            </div>
-          </form>
-        </Modal>
-      ) : null}
     </div>
   )
 }

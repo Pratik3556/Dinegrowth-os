@@ -7,7 +7,7 @@ import { agencyAdmins } from '@/lib/db/schema'
 export const dynamic = 'force-dynamic'
 
 export default async function AgencySettingsPage() {
-  const [admin, settings, allAdmins] = await Promise.all([
+  const [, settings, allAdmins] = await Promise.all([
     requireAgencyAdmin(),
     getAgencySettings(),
     db
@@ -42,8 +42,6 @@ export default async function AgencySettingsPage() {
         lastLoginAt: a.lastLoginAt ? a.lastLoginAt.toISOString() : null,
         createdAt: a.createdAt.toISOString(),
       }))}
-      currentAdminId={admin.id}
-      isSuperAdmin={admin.role === 'super_admin'}
     />
   )
 }
