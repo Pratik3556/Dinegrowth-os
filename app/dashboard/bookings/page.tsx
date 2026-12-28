@@ -3,6 +3,7 @@ import { headers } from 'next/headers'
 import { and, asc, desc, eq } from 'drizzle-orm'
 import { BookOpen, MessageCircle, Phone } from 'lucide-react'
 import { PageHeader } from '@/components/ui/brand'
+import { DatePicker } from '@/components/ui/date-picker'
 import { TablePinBadge } from '@/components/dashboard/table-pin-badge'
 import { ShiftBreakBar } from '@/components/dashboard/shift-break-bar'
 import { getCurrentTablePin } from '@/lib/table-pin'
@@ -211,16 +212,15 @@ export default async function BookingsPage({
             <label htmlFor="host-date" className="sr-only">
               Choose service date
             </label>
-            <input
+            <DatePicker
               id="host-date"
-              type="date"
               name="date"
               defaultValue={date}
-              className="dg-input w-[160px] py-1.5 text-[13px]"
+              compact
+              clearable={false}
+              submitOnSelect
+              className="w-[155px]"
             />
-            <button type="submit" className="dg-btn dg-btn-outline dg-btn-sm">
-              Go
-            </button>
           </form>
           <Link
             href={`/dashboard/bookings?date=${nextDate}&tab=${tab}`}

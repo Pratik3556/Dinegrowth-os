@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Check, X } from 'lucide-react'
+import { DatePicker } from '@/components/ui/date-picker'
 import { SelectMenu } from '@/components/ui/select-menu'
 import { CopyButton } from '@/components/dashboard/copy-button'
 import { createVoucher, redeemVoucher } from '@/lib/actions/vouchers'
@@ -178,12 +179,12 @@ export function VoucherCreator({
           />
         </label>
         <div className="grid gap-3.5 sm:grid-cols-2">
-          <label className="block">
+          <div>
             <span className="mb-1.5 block text-[13px] font-semibold">
               Expires <span className="font-normal text-muted">(optional)</span>
             </span>
-            <input className="dg-input" type="date" value={expiresAt} onChange={(e) => setExpiresAt(e.target.value)} />
-          </label>
+            <DatePicker value={expiresAt} onChange={setExpiresAt} placeholder="No expiry" />
+          </div>
           <SelectMenu
             label="Attach to guest (optional)"
             options={[{ value: '', label: 'Any guest' }, ...guestOptions]}

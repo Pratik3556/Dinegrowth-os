@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { ArrowDownLeft, ArrowUpRight, Download, Plus, Search, Trash2, TrendingDown, TrendingUp, Wallet } from 'lucide-react'
+import { DatePicker } from '@/components/ui/date-picker'
 import { Modal } from '@/components/ui/modal'
 import { SelectMenu } from '@/components/ui/select-menu'
 import { formatDateLabel, formatInr } from '@/lib/format'
@@ -527,16 +528,13 @@ export function FinanceDashboard({ data }: { data: FinanceOverview }) {
                   placeholder="2500"
                 />
               </label>
-              <label className="block">
-                <span className="mb-1.5 block text-[13px] font-semibold">Date *</span>
-                <input
-                  type="date"
-                  required
-                  className="dg-input font-mono"
-                  value={entryDate}
-                  onChange={(e) => setEntryDate(e.target.value)}
-                />
-              </label>
+              <DatePicker
+                label="Date *"
+                required
+                clearable={false}
+                value={entryDate}
+                onChange={setEntryDate}
+              />
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">

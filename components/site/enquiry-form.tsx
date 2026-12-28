@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { DatePicker } from '@/components/ui/date-picker'
 import { SelectMenu } from '@/components/ui/select-menu'
 
 const KINDS = ['Private dining', 'Catering', 'Large party', 'Corporate event', 'Other']
@@ -145,12 +146,16 @@ export function EnquirySection({
                   defaultValue={kind}
                   onChange={setKind}
                 />
-                <label className="block">
+                <div>
                   <span className="mb-1.5 block text-[13px] font-semibold">
                     Preferred date <span className="font-normal text-muted">(optional)</span>
                   </span>
-                  <input className="dg-input" type="date" value={preferredDate} onChange={(e) => setPreferredDate(e.target.value)} />
-                </label>
+                  <DatePicker
+                    value={preferredDate}
+                    onChange={setPreferredDate}
+                    placeholder="Pick a date"
+                  />
+                </div>
                 <label className="block">
                   <span className="mb-1.5 block text-[13px] font-semibold">
                     Approx. guests <span className="font-normal text-muted">(optional)</span>

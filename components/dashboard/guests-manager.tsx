@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
+import { DatePicker } from '@/components/ui/date-picker'
 import { Modal } from '@/components/ui/modal'
 import { SelectMenu } from '@/components/ui/select-menu'
 import { ActionButton } from '@/components/dashboard/action-button'
@@ -152,18 +153,18 @@ function GuestDialog({ guest, onClose }: { guest?: GuestRow; onClose: () => void
             </span>
             <input className="dg-input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="guest@email.com" />
           </label>
-          <label className="block">
+          <div>
             <span className="mb-1.5 block text-[13px] font-semibold">
               Birthday <span className="font-normal text-muted">(optional)</span>
             </span>
-            <input className="dg-input" type="date" value={birthday} onChange={(e) => setBirthday(e.target.value)} />
-          </label>
-          <label className="block">
+            <DatePicker value={birthday} onChange={setBirthday} placeholder="Pick birthday" />
+          </div>
+          <div>
             <span className="mb-1.5 block text-[13px] font-semibold">
               Anniversary <span className="font-normal text-muted">(optional)</span>
             </span>
-            <input className="dg-input" type="date" value={anniversary} onChange={(e) => setAnniversary(e.target.value)} />
-          </label>
+            <DatePicker value={anniversary} onChange={setAnniversary} placeholder="Pick anniversary" />
+          </div>
         </div>
 
         <fieldset>

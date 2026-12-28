@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import useSWR from 'swr'
+import { DatePicker } from '@/components/ui/date-picker'
 import { formatTimeLabel } from '@/lib/format'
 
 export type BookingDateOption = { value: string; weekday: string; day: string; month: string }
@@ -391,19 +392,20 @@ export function BookingDialog({
                       </button>
                     ))}
                   </div>
-                  <label className="mt-2 flex items-center gap-2 text-[13px] text-muted">
+                  <div className="mt-2 flex items-center gap-2 text-[13px] text-muted">
                     <span className="font-semibold text-ink">Another date</span>
-                    <input
-                      type="date"
+                    <DatePicker
                       value={date}
                       min={minDate}
                       max={maxDate}
-                      onChange={(e) => {
-                        if (e.target.value) setDate(e.target.value)
+                      clearable={false}
+                      compact
+                      onChange={(next) => {
+                        if (next) setDate(next)
                       }}
-                      className="dg-input max-w-[190px] py-1.5 text-[13px]"
+                      className="w-[175px]"
                     />
-                  </label>
+                  </div>
 
                   {slotsError ? (
                     <p role="alert" className="mt-4 rounded-xl border border-pink-line bg-pink px-3.5 py-2.5 text-[13px] font-medium">

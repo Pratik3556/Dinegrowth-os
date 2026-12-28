@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { SelectMenu } from '@/components/ui/select-menu'
+import { TimePicker } from '@/components/ui/time-picker'
 import { updateBookingSettings } from '@/lib/actions/bookings'
 
 type Window = { name: string; start: string; end: string }
@@ -113,26 +114,18 @@ export function BookingRulesForm({
                   aria-label={`Service window ${index + 1} name`}
                 />
               </label>
-              <label className="block">
-                <span className="mb-1 block text-[12px] font-semibold text-muted">First slot</span>
-                <input
-                  className={inputClass}
-                  type="time"
-                  value={window.start}
-                  onChange={(e) => updateWindow(index, { start: e.target.value })}
-                  aria-label={`Service window ${index + 1} start`}
-                />
-              </label>
-              <label className="block">
-                <span className="mb-1 block text-[12px] font-semibold text-muted">Last seating</span>
-                <input
-                  className={inputClass}
-                  type="time"
-                  value={window.end}
-                  onChange={(e) => updateWindow(index, { end: e.target.value })}
-                  aria-label={`Service window ${index + 1} end`}
-                />
-              </label>
+              <TimePicker
+                label="First slot"
+                value={window.start}
+                onChange={(v) => updateWindow(index, { start: v })}
+                ariaLabel={`Service window ${index + 1} start`}
+              />
+              <TimePicker
+                label="Last seating"
+                value={window.end}
+                onChange={(v) => updateWindow(index, { end: v })}
+                ariaLabel={`Service window ${index + 1} end`}
+              />
               <button
                 type="button"
                 onClick={() => setWindows((current) => current.filter((_, i) => i !== index))}

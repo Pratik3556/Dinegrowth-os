@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { Megaphone, Plus, Trash2 } from 'lucide-react'
+import { DatePicker } from '@/components/ui/date-picker'
 import { Modal } from '@/components/ui/modal'
 import { SelectMenu } from '@/components/ui/select-menu'
 import { formatDateTimeIST } from '@/lib/format'
@@ -233,15 +234,13 @@ export function AgencyBroadcastsManager({
                   { value: 'trial', label: 'Trial only' },
                 ]}
               />
-              <label className="grid gap-1">
-                <span className="text-[13px] font-semibold text-ink">Expires</span>
-                <input
-                  type="date"
-                  value={form.expiresAt}
-                  onChange={(e) => setForm((f) => ({ ...f, expiresAt: e.target.value }))}
-                  className="dg-input"
-                />
-              </label>
+              <DatePicker
+                label="Expires"
+                compact
+                value={form.expiresAt}
+                onChange={(v) => setForm((f) => ({ ...f, expiresAt: v }))}
+                placeholder="No expiry"
+              />
             </div>
             {error ? <p className="text-[12px] text-red">{error}</p> : null}
             <div className="flex justify-end gap-2 pt-1">
