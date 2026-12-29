@@ -2,7 +2,6 @@ import { headers } from 'next/headers'
 import { asc, desc, eq } from 'drizzle-orm'
 import { PageHeader } from '@/components/ui/brand'
 import { QrStudio } from '@/components/dashboard/qr-studio'
-import { LinkForm } from '@/components/dashboard/link-form'
 import { db } from '@/lib/db'
 import { restaurantTables, trackingLinks } from '@/lib/db/schema'
 import { requireContext } from '@/lib/auth/context'
@@ -13,8 +12,12 @@ import { resolveAppUrl } from '@/lib/urls'
 export const metadata = { title: 'QR Studio' }
 export const dynamic = 'force-dynamic'
 
-export default async function QrPage() {
-  const context = await requireContext('links:write')
+export default async function QrPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ table?: string; tab?: string }>
+}) {
+  const [params, context] = await Promise.all([searchParams, requireContext('links:write')])
   const appUrl = resolveAppUrl(await headers())
   const restaurant = context.restaurant
   const branding = resolveBranding(restaurant.branding)
@@ -27,7 +30,13 @@ export default async function QrPage() {
       .where(eq(trackingLinks.restaurantId, restaurant.id))
       .orderBy(desc(trackingLinks.createdAt)),
     db
-      .select({ label: restaurantTables.label, zone: restaurantTables.zone, qrCode: restaurantTables.qrCode })
+      .select({
+        id: restaurantTables.id,
+        label: restaurantTables.label,
+        zone: restaurantTables.zone,
+        seats: restaurantTables.seats,
+        qrCode: restaurantTables.qrCode,
+      })
       .from(restaurantTables)
       .where(eq(restaurantTables.restaurantId, restaurant.id))
       .orderBy(asc(restaurantTables.zone), asc(restaurantTables.label)),
@@ -36,9 +45,8 @@ export default async function QrPage() {
   return (
     <div className="grid gap-4">
       <PageHeader
-        eyebrow="QR Studio"
-        title="Design custom QR codes for every table & channel"
-        description="Embed your restaurant logo or upload a custom mark, style every color, headline, and frame, then download print-ready SVGs, PNGs, or a bulk ZIP — zero storage wasted."
+        title="QR Studio & Tables"
+        description="Create tables, preview live QR codes, customize print-ready posters, and export bulk ZIPs."
       />
       <QrStudio
         restaurant={{
@@ -55,10 +63,11 @@ export default async function QrPage() {
           label: link.label,
           channelLabel: channelLabel(link.channel),
         }))}
-        tables={tables}
+        initialTables={tables}
         appUrl={appUrl}
+        initialSelectedTableCode={params.table ?? undefined}
+        initialTab={params.table ? 'designer' : params.tab === 'bulk' ? 'bulk' : undefined}
       />
-      <LinkForm />
     </div>
   )
 }

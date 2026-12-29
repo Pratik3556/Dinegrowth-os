@@ -111,8 +111,16 @@ export async function buildBulkQrZip(input: {
 
     const qrSvg = await generateQrSvg(target, design.qrColor ?? theme.ink, {
       lightColor: design.qrBgColor ?? '#ffffff',
+      eyeColor: design.eyeColor,
+      gradientColor: design.qrColor2,
+      useGradient: design.qrGradient,
+      dotStyle: design.dotStyle,
+      eyeStyle: design.eyeStyle,
+      errorLevel: design.errorLevel,
       logoDataUri,
       logoShape: design.logoShape ?? 'rounded',
+      logoScale: design.logoScale,
+      scanBrackets: design.scanBrackets,
     })
     files[`qr-svg/${fileSlug}.svg`] = strToU8(qrSvg)
 

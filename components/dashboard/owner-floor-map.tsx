@@ -10,11 +10,14 @@ import {
   ExternalLink,
   LayoutGrid,
   Move,
+  Plus,
   Printer,
+  QrCode,
   Radio,
   ReceiptText,
   Save,
   Sparkles,
+  Trash2,
   Users,
   X,
 } from 'lucide-react'
@@ -157,6 +160,18 @@ export function OwnerFloorMap({
   const [editMode, setEditMode] = useState(false)
   const [savingLayout, setSavingLayout] = useState(false)
   const [layoutMsg, setLayoutMsg] = useState<string | null>(null)
+  const [showAddTable, setShowAddTable] = useState(false)
+  const [addMode, setAddMode] = useState<'single' | 'batch'>('single')
+  const [newLabel, setNewLabel] = useState('')
+  const [newPrefix, setNewPrefix] = useState('T')
+  const [newStart, setNewStart] = useState(1)
+  const [newEnd, setNewEnd] = useState(6)
+  const [newZone, setNewZone] = useState('Main Dining')
+  const [newSeats, setNewSeats] = useState(4)
+  const [newShape, setNewShape] = useState<'square' | 'round' | 'booth' | 'rect'>('square')
+  const [addingTable, setAddingTable] = useState(false)
+  const [addError, setAddError] = useState<string | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [busyPayId, setBusyPayId] = useState<string | null>(null)
   const [dragState, setDragState] = useState<{ id: string; startX: number; startY: number; origX: number; origY: number } | null>(null)
@@ -170,10 +185,19 @@ export function OwnerFloorMap({
         version: number
         orders: OrderWithItems[]
         activeSessions?: ActiveTableSessionView[]
+        tables?: SpatialTable[]
       }
       versionRef.current = data.version
       setOrders(data.orders)
       if (data.activeSessions) setSessions(data.activeSessions)
+      if (data.tables && !editMode) {
+        setTables(
+          data.tables.map((t, i) => {
+            const def = defaultCoords(i, data.tables!.length)
+            return { ...t, layoutX: t.layoutX ?? def.x, layoutY: t.layoutY ?? def.y, shape: t.shape || 'square' }
+          }),
+        )
+      }
     } catch {
       /* ignore transient */
     }
@@ -354,21 +378,270 @@ export function OwnerFloorMap({
     setTimeout(() => setCopiedId(null), 1600)
   }
 
+  async function handleAddTable(e: React.FormEvent) {
+    e.preventDefault()
+    setAddingTable(true)
+    setAddError(null)
+    try {
+      const payload =
+        addMode === 'batch'
+          ? { mode: 'batch', prefix: newPrefix, start: newStart, end: newEnd, zone: newZone, seats: newSeats, shape: newShape }
+          : { mode: 'single', label: newLabel.trim(), zone: newZone, seats: newSeats, shape: newShape }
+      const res = await fetch('/api/tables', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        error?: string
+        table?: SpatialTable
+        tables?: SpatialTable[]
+      }
+      if (!res.ok || !json.ok) {
+        setAddError(json.error ?? 'Could not create table.')
+        return
+      }
+      const createdList = json.tables ?? (json.table ? [json.table] : [])
+      setTables((prev) => [
+        ...prev,
+        ...createdList.map((t, i) => {
+          const def = defaultCoords(prev.length + i, prev.length + createdList.length)
+          return {
+            ...t,
+            layoutX: t.layoutX ?? def.x,
+            layoutY: t.layoutY ?? def.y,
+            shape: t.shape || 'square',
+          }
+        }),
+      ])
+      if (createdList[0]) setSelectedId(createdList[0].id)
+      setNewLabel('')
+      setShowAddTable(false)
+      setLayoutMsg(
+        createdList.length > 1
+          ? `Added ${createdList.length} tables — QR codes are now live in QR Studio.`
+          : `Added Table ${createdList[0]?.label ?? ''} — QR code is now live in QR Studio.`,
+      )
+      setTimeout(() => setLayoutMsg(null), 4000)
+    } catch {
+      setAddError('Network error.')
+    } finally {
+      setAddingTable(false)
+    }
+  }
+
+  async function handleDeleteTable(table: SpatialTable) {
+    if (!window.confirm(`Delete Table ${table.label} and its QR code permanently?`)) return
+    setDeletingId(table.id)
+    setLayoutMsg(null)
+    try {
+      const res = await fetch('/api/tables', {
+        method: 'DELETE',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: table.id }),
+      })
+      const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }
+      if (!res.ok || !json.ok) {
+        setLayoutMsg(json.error ?? 'Could not delete table.')
+        return
+      }
+      setTables((prev) => prev.filter((t) => t.id !== table.id))
+      if (selectedId === table.id) setSelectedId(null)
+      setLayoutMsg(`Deleted Table ${table.label}.`)
+      setTimeout(() => setLayoutMsg(null), 2500)
+    } finally {
+      setDeletingId(null)
+    }
+  }
+
+  const addTableModal = showAddTable ? (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
+      <form
+        onSubmit={handleAddTable}
+        className="w-full max-w-md rounded-2xl border border-white/15 bg-[#111726] p-5 text-white shadow-2xl"
+      >
+        <div className="flex items-start justify-between gap-2 border-b border-white/10 pb-3">
+          <div>
+            <h2 className="text-[16px] font-semibold text-white">Add Tables</h2>
+            <p className="mt-0.5 text-[11.5px] text-white/55">
+              Saves immediately to Neon and auto-creates unique QR codes in QR Studio.
+            </p>
+          </div>
+          <button type="button" onClick={() => setShowAddTable(false)} className="text-white/50 hover:text-white">
+            <X className="size-4" />
+          </button>
+        </div>
+
+        <div className="mt-4 grid grid-cols-2 gap-1 rounded-lg border border-white/10 bg-black/30 p-0.5">
+          {(['single', 'batch'] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setAddMode(m)}
+              className={cn(
+                'h-7.5 rounded-md text-[12px] font-medium transition-colors',
+                addMode === m ? 'bg-cyan-400 text-[#061217]' : 'text-white/60 hover:text-white',
+              )}
+            >
+              {m === 'single' ? 'Single Table' : 'Quick Range'}
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-4 grid gap-3">
+          {addMode === 'single' ? (
+            <label className="grid gap-1">
+              <span className="text-[11.5px] font-medium text-white/75">Table Label *</span>
+              <input
+                required
+                autoFocus
+                value={newLabel}
+                onChange={(e) => setNewLabel(e.target.value)}
+                placeholder="e.g. T1, A4, VIP-1"
+                className="h-9 rounded-lg border border-white/15 bg-black/40 px-3 font-mono text-[13px] text-white outline-none focus:border-cyan-400"
+              />
+            </label>
+          ) : (
+            <div className="grid grid-cols-3 gap-2">
+              <label className="grid gap-1">
+                <span className="text-[11.5px] font-medium text-white/75">Prefix</span>
+                <input
+                  value={newPrefix}
+                  onChange={(e) => setNewPrefix(e.target.value)}
+                  className="h-9 rounded-lg border border-white/15 bg-black/40 px-2.5 font-mono text-[13px] text-white outline-none focus:border-cyan-400"
+                />
+              </label>
+              <label className="grid gap-1">
+                <span className="text-[11.5px] font-medium text-white/75">From</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={500}
+                  value={newStart}
+                  onChange={(e) => setNewStart(Number(e.target.value) || 1)}
+                  className="h-9 rounded-lg border border-white/15 bg-black/40 px-2.5 font-mono text-[13px] text-white outline-none focus:border-cyan-400"
+                />
+              </label>
+              <label className="grid gap-1">
+                <span className="text-[11.5px] font-medium text-white/75">To</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={500}
+                  value={newEnd}
+                  onChange={(e) => setNewEnd(Number(e.target.value) || 1)}
+                  className="h-9 rounded-lg border border-white/15 bg-black/40 px-2.5 font-mono text-[13px] text-white outline-none focus:border-cyan-400"
+                />
+              </label>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-2.5">
+            <label className="grid gap-1">
+              <span className="text-[11.5px] font-medium text-white/75">Zone</span>
+              <input
+                value={newZone}
+                onChange={(e) => setNewZone(e.target.value)}
+                placeholder="Main Dining"
+                className="h-9 rounded-lg border border-white/15 bg-black/40 px-3 text-[12.5px] text-white outline-none focus:border-cyan-400"
+              />
+            </label>
+            <label className="grid gap-1">
+              <span className="text-[11.5px] font-medium text-white/75">Seats</span>
+              <input
+                type="number"
+                min={1}
+                max={24}
+                value={newSeats}
+                onChange={(e) => setNewSeats(Math.max(1, Math.min(24, Number(e.target.value) || 4)))}
+                className="h-9 rounded-lg border border-white/15 bg-black/40 px-3 font-mono text-[12.5px] text-white outline-none focus:border-cyan-400"
+              />
+            </label>
+          </div>
+
+          <div className="grid gap-1">
+            <span className="text-[11.5px] font-medium text-white/75">Shape</span>
+            <div className="grid grid-cols-4 gap-1.5">
+              {(['square', 'round', 'rect', 'booth'] as const).map((shape) => (
+                <button
+                  key={shape}
+                  type="button"
+                  onClick={() => setNewShape(shape)}
+                  className={cn(
+                    'h-8 rounded-lg border text-[11.5px] font-medium capitalize',
+                    newShape === shape
+                      ? 'border-cyan-400 bg-cyan-400/20 text-cyan-200'
+                      : 'border-white/10 bg-white/[0.03] text-white/60 hover:text-white',
+                  )}
+                >
+                  {shape}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {addError ? (
+            <p className="rounded-lg border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-[12px] text-rose-200">
+              {addError}
+            </p>
+          ) : null}
+        </div>
+
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => setShowAddTable(false)}
+            className="h-9 rounded-lg border border-white/15 px-3.5 text-[12px] font-medium text-white/70 hover:text-white"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={addingTable}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-cyan-400 px-4 text-[12.5px] font-semibold text-[#061217] hover:bg-cyan-300 disabled:opacity-50"
+          >
+            <Plus className="size-3.5" />
+            {addingTable ? 'Creating…' : addMode === 'batch' ? 'Create Range' : 'Create Table'}
+          </button>
+        </div>
+      </form>
+    </div>
+  ) : null
+
   if (tables.length === 0) {
     return (
-      <div className="rounded-2xl border border-white/10 bg-[#090C12] p-10 text-center text-white">
-        <Sparkles className="mx-auto size-8 text-cyan-400" />
-        <h2 className="mt-3 text-[18px] font-semibold">Spatial Floor Canvas Ready</h2>
-        <p className="mx-auto mt-1 max-w-md text-[13px] text-white/60">
-          Add your restaurant tables in QR Studio first to unlock your live interactive floor map.
-        </p>
-        <Link
-          href="/dashboard/qr"
-          className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-full bg-cyan-500 px-4 text-[12.5px] font-semibold text-black hover:bg-cyan-400"
-        >
-          Configure Tables in QR Studio →
-        </Link>
-      </div>
+      <>
+        <div className="rounded-2xl border border-white/10 bg-[#090C12] p-10 text-center text-white">
+          <Sparkles className="mx-auto size-8 text-cyan-400" />
+          <h2 className="mt-3 text-[18px] font-semibold">Spatial Floor Canvas Ready</h2>
+          <p className="mx-auto mt-1 max-w-md text-[13px] text-white/60">
+            Create your first table (or a full range like T1–T12). Unique QR codes are generated instantly and appear inside QR Studio.
+          </p>
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
+            {canEditLayout ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setAddError(null)
+                  setShowAddTable(true)
+                }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-cyan-400 px-4 text-[12.5px] font-semibold text-[#061217] hover:bg-cyan-300"
+              >
+                <Plus className="size-4" />
+                Add Tables Now
+              </button>
+            ) : null}
+            <Link
+              href="/dashboard/qr"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/20 px-4 text-[12.5px] font-medium text-white hover:bg-white/10"
+            >
+              Open QR Studio
+            </Link>
+          </div>
+        </div>
+        {addTableModal}
+      </>
     )
   }
 
@@ -449,14 +722,27 @@ export function OwnerFloorMap({
               </button>
             </>
           ) : canEditLayout ? (
-            <button
-              type="button"
-              onClick={() => setEditMode(true)}
-              className="inline-flex h-7 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 text-[11px] font-medium text-white/85 hover:border-cyan-400/40 hover:text-white"
-            >
-              <Move className="size-3" />
-              Edit Layout
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setAddError(null)
+                  setShowAddTable(true)
+                }}
+                className="inline-flex h-7 items-center gap-1 rounded-full bg-cyan-400 px-3 text-[11px] font-semibold text-[#061217] hover:bg-cyan-300"
+              >
+                <Plus className="size-3" />
+                Add Table
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditMode(true)}
+                className="inline-flex h-7 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-3 text-[11px] font-medium text-white/85 hover:border-cyan-400/40 hover:text-white"
+              >
+                <Move className="size-3" />
+                Edit Layout
+              </button>
+            </>
           ) : null}
         </div>
       </div>
@@ -638,18 +924,38 @@ export function OwnerFloorMap({
                     {selectedTable.zone} · {selectedTable.seats} seats · {selectedTable.shape}
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => copyQr(selectedTable)}
-                  title="Copy Table QR URL"
-                  className="inline-flex size-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-white/70 hover:text-white"
-                >
-                  {copiedId === selectedTable.id ? (
-                    <Check className="size-3.5 text-emerald-400" />
-                  ) : (
-                    <Copy className="size-3.5" />
-                  )}
-                </button>
+                  <div className="flex items-center gap-1">
+                    <Link
+                      href={`/dashboard/qr?table=${encodeURIComponent(selectedTable.qrCode)}`}
+                      title="Customize QR Poster"
+                      className="inline-flex size-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-white/70 hover:text-cyan-300"
+                    >
+                      <QrCode className="size-3.5" />
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => copyQr(selectedTable)}
+                      title="Copy Table QR URL"
+                      className="inline-flex size-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-white/70 hover:text-white"
+                    >
+                      {copiedId === selectedTable.id ? (
+                        <Check className="size-3.5 text-emerald-400" />
+                      ) : (
+                        <Copy className="size-3.5" />
+                      )}
+                    </button>
+                    {canEditLayout ? (
+                      <button
+                        type="button"
+                        disabled={deletingId === selectedTable.id}
+                        onClick={() => handleDeleteTable(selectedTable)}
+                        title="Delete Table"
+                        className="inline-flex size-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-white/60 hover:text-rose-400 disabled:opacity-40"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    ) : null}
+                  </div>
               </div>
 
               {/* Edit Layout Property Controls */}
@@ -943,6 +1249,7 @@ export function OwnerFloorMap({
           ) : null}
         </div>
       </div>
+      {addTableModal}
     </div>
   )
 }

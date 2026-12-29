@@ -1,12 +1,39 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { Download, FolderArchive, Image as ImageIcon, Mail, Palette, QrCode, RotateCcw, Sparkles } from 'lucide-react'
+import Link from 'next/link'
+import {
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
+  FolderArchive,
+  Grid2x2,
+  Link2,
+  Loader2,
+  Mail,
+  Palette,
+  Plus,
+  Printer,
+  QrCode,
+  RotateCcw,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react'
 import { ColorPicker } from '@/components/ui/color-picker'
-import { CopyButton } from '@/components/dashboard/copy-button'
 import { ImageUploader } from '@/components/ui/image-uploader'
+import { LinkForm } from '@/components/dashboard/link-form'
+import { Modal } from '@/components/ui/modal'
 import { POSTER_TEMPLATES, type PosterTemplate } from '@/lib/poster-meta'
-import type { QrDesignOptions, QrFrameStyle, QrLogoShape } from '@/lib/qr'
+import type {
+  PosterFontStyle,
+  QrDesignOptions,
+  QrDotStyle,
+  QrEyeStyle,
+  QrFrameStyle,
+  QrLogoShape,
+} from '@/lib/qr'
 import { cn } from '@/lib/utils'
 
 export type StudioLink = {
@@ -16,31 +43,67 @@ export type StudioLink = {
   channelLabel: string
 }
 
-export type StudioTable = { label: string; zone: string; qrCode: string }
+export type StudioTable = {
+  id: string
+  label: string
+  zone: string
+  seats: number
+  qrCode: string
+}
 
+type StudioTab = 'tables' | 'designer' | 'bulk' | 'links'
+type DesignSection = 'target' | 'qr' | 'poster' | 'text'
 type UseCaseKey = 'general_dine' | 'table_dine' | 'public_menu' | 'booking' | 'review' | 'tracked'
 
 const USE_CASES: Array<{ key: UseCaseKey; label: string; hint: string; template: PosterTemplate }> = [
-  { key: 'general_dine', label: 'Dine-in QR', hint: '/r/<slug>/dine', template: 'table_tent' },
-  { key: 'table_dine', label: 'Table QR', hint: '/r/<slug>/dine-<code>', template: 'table_tent' },
-  { key: 'public_menu', label: 'Public Menu', hint: '/r/<slug>', template: 'takeaway_flyer' },
-  { key: 'booking', label: 'Book a Table', hint: '?book=1', template: 'table_tent' },
-  { key: 'review', label: 'Review Stand', hint: '/r/<slug>/review', template: 'review_stand' },
-  { key: 'tracked', label: 'Tracked Link', hint: '/go/<code>', template: 'table_tent' },
+  { key: 'table_dine', label: 'Table QR', hint: '/dine-<code>', template: 'table_tent' },
+  { key: 'general_dine', label: 'Dine-in Hub', hint: '/dine', template: 'table_tent' },
+  { key: 'public_menu', label: 'Public Menu', hint: '/r/<slug>', template: 'modern_split' },
+  { key: 'booking', label: 'Book Table', hint: '?book=1', template: 'acrylic_minimal' },
+  { key: 'review', label: 'Review Stand', hint: '/review', template: 'review_stand' },
+  { key: 'tracked', label: 'Tracked Link', hint: '/go/<code>', template: 'takeaway_flyer' },
 ]
 
-const COLOR_PRESETS = [
-  { label: 'Crimson', primary: '#800e16', paper: '#f8f6f2', ink: '#241514', qr: '#241514' },
-  { label: 'Charcoal', primary: '#1f1f1f', paper: '#f6f6f5', ink: '#171717', qr: '#171717' },
-  { label: 'Navy', primary: '#1b3b6f', paper: '#f5f7fa', ink: '#122236', qr: '#122236' },
-  { label: 'Sage', primary: '#2b593f', paper: '#f5f6f1', ink: '#1c2b22', qr: '#1c2b22' },
-  { label: 'Brass', primary: '#9a5c1f', paper: '#faf6f0', ink: '#2b1e12', qr: '#2b1e12' },
+const STYLE_PRESETS: Array<{
+  name: string
+  template: PosterTemplate
+  primary: string
+  paper: string
+  ink: string
+  qr1: string
+  qr2: string
+  gradient: boolean
+  dot: QrDotStyle
+  eye: QrEyeStyle
+  font: PosterFontStyle
+}> = [
+  { name: 'Editorial', template: 'table_tent', primary: '#800e16', paper: '#f8f6f2', ink: '#241514', qr1: '#241514', qr2: '#800e16', gradient: false, dot: 'rounded', eye: 'rounded', font: 'serif' },
+  { name: 'Obsidian Gold', template: 'obsidian_luxe', primary: '#d4af37', paper: '#0e1014', ink: '#f8f6f2', qr1: '#111318', qr2: '#8c6d1f', gradient: true, dot: 'dots', eye: 'circle', font: 'serif' },
+  { name: 'Modern Navy', template: 'modern_split', primary: '#1b3b6f', paper: '#f5f7fa', ink: '#122236', qr1: '#122236', qr2: '#2f6cb0', gradient: true, dot: 'rounded', eye: 'rounded', font: 'sans' },
+  { name: 'Forest Sage', template: 'acrylic_minimal', primary: '#2b593f', paper: '#f5f6f1', ink: '#1c2b22', qr1: '#1c2b22', qr2: '#43815d', gradient: false, dot: 'classy', eye: 'rounded', font: 'mono' },
+  { name: 'Espresso', template: 'table_tent', primary: '#7a4b1f', paper: '#faf6f0', ink: '#2b1e12', qr1: '#2b1e12', qr2: '#9a5c1f', gradient: true, dot: 'diamond', eye: 'square', font: 'serif' },
+  { name: 'Mono Slate', template: 'acrylic_minimal', primary: '#18181b', paper: '#ffffff', ink: '#18181b', qr1: '#18181b', qr2: '#52525b', gradient: false, dot: 'square', eye: 'square', font: 'mono' },
+]
+
+const DOT_STYLES: Array<{ key: QrDotStyle; label: string }> = [
+  { key: 'square', label: 'Square' },
+  { key: 'rounded', label: 'Rounded' },
+  { key: 'dots', label: 'Dots' },
+  { key: 'classy', label: 'Classy' },
+  { key: 'diamond', label: 'Diamond' },
+]
+
+const EYE_STYLES: Array<{ key: QrEyeStyle; label: string }> = [
+  { key: 'square', label: 'Square' },
+  { key: 'rounded', label: 'Rounded' },
+  { key: 'circle', label: 'Circle' },
 ]
 
 const FRAME_STYLES: Array<{ key: QrFrameStyle; label: string }> = [
-  { key: 'card', label: 'Classic Card' },
-  { key: 'banner', label: 'Top Banner' },
-  { key: 'border', label: 'Double Border' },
+  { key: 'card', label: 'Card' },
+  { key: 'banner', label: 'Banner' },
+  { key: 'border', label: 'Double' },
+  { key: 'brackets', label: 'Brackets' },
   { key: 'minimal', label: 'Minimal' },
 ]
 
@@ -71,8 +134,10 @@ function previewLabels(mode: 'range' | 'list', prefix: string, start: number, en
 export function QrStudio({
   restaurant,
   links,
-  tables,
+  initialTables,
   appUrl,
+  initialSelectedTableCode,
+  initialTab,
 }: {
   restaurant: {
     slug: string
@@ -83,67 +148,125 @@ export function QrStudio({
     inkColor: string
   }
   links: StudioLink[]
-  tables: StudioTable[]
+  initialTables: StudioTable[]
   appUrl: string
+  initialSelectedTableCode?: string
+  initialTab?: StudioTab
 }) {
-  const [tab, setTab] = useState<'designer' | 'bulk'>('designer')
+  const [tables, setTables] = useState<StudioTable[]>(initialTables)
+  const [tab, setTab] = useState<StudioTab>(initialTab ?? 'tables')
+  const [section, setSection] = useState<DesignSection>('qr')
+  const [zoneFilter, setZoneFilter] = useState<string>('all')
+  const [copiedKey, setCopiedKey] = useState<string | null>(null)
+  const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null)
 
-  // Use-case selection
-  const [useCase, setUseCase] = useState<UseCaseKey>('general_dine')
+  // Add Table modal
+  const [showAdd, setShowAdd] = useState(false)
+  const [addMode, setAddMode] = useState<'single' | 'batch'>('single')
+  const [newLabel, setNewLabel] = useState('')
+  const [newPrefix, setNewPrefix] = useState('T')
+  const [newStart, setNewStart] = useState(1)
+  const [newEnd, setNewEnd] = useState(6)
+  const [newZone, setNewZone] = useState('Main Dining')
+  const [newSeats, setNewSeats] = useState(4)
+  const [adding, setAdding] = useState(false)
+  const [addErr, setAddErr] = useState('')
+
+  // Target & template
+  const initialTbl =
+    tables.find((t) => t.qrCode === initialSelectedTableCode) ?? tables[0] ?? null
+  const [useCase, setUseCase] = useState<UseCaseKey>(
+    initialTbl ? 'table_dine' : 'general_dine',
+  )
   const [template, setTemplate] = useState<PosterTemplate>('table_tent')
+  const [selectedTableCode, setSelectedTableCode] = useState(initialTbl?.qrCode ?? '')
   const [selectedLinkCode, setSelectedLinkCode] = useState(links[0]?.code ?? '')
-  const [selectedTableCode, setSelectedTableCode] = useState(tables[0]?.qrCode ?? '')
-  const [tableBadgeText, setTableBadgeText] = useState(tables[0]?.label ?? 'T1')
+  const [tableBadgeText, setTableBadgeText] = useState(initialTbl?.label ?? 'T1')
 
-  // Complete Design Customization State
+  // Advanced QR & Poster Design State
   const [primaryColor, setPrimaryColor] = useState(restaurant.primaryColor || '#800e16')
-  const [qrColor, setQrColor] = useState(restaurant.inkColor || '#241514')
-  const [qrBgColor, setQrBgColor] = useState('#ffffff')
   const [paperColor, setPaperColor] = useState(restaurant.paperColor || '#f8f6f2')
   const [inkColor, setInkColor] = useState(restaurant.inkColor || '#241514')
+  const [qrColor, setQrColor] = useState(restaurant.inkColor || '#241514')
+  const [qrColor2, setQrColor2] = useState(restaurant.primaryColor || '#800e16')
+  const [qrGradient, setQrGradient] = useState(false)
+  const [eyeColor, setEyeColor] = useState(restaurant.primaryColor || '#800e16')
+  const [qrBgColor, setQrBgColor] = useState('#ffffff')
+  const [dotStyle, setDotStyle] = useState<QrDotStyle>('rounded')
+  const [eyeStyle, setEyeStyle] = useState<QrEyeStyle>('rounded')
+  const [errorLevel, setErrorLevel] = useState<'M' | 'Q' | 'H'>('M')
+  const [logoScale, setLogoScale] = useState(0.22)
+  const [scanBrackets, setScanBrackets] = useState(false)
+  const [cardShadow, setCardShadow] = useState(true)
+  const [fontStyle, setFontStyle] = useState<PosterFontStyle>('sans')
   const [frameStyle, setFrameStyle] = useState<QrFrameStyle>('card')
-
   const [logoMode, setLogoMode] = useState<'restaurant' | 'custom' | 'none'>(
     restaurant.logoUrl ? 'restaurant' : 'none',
   )
   const [customLogoUrl, setCustomLogoUrl] = useState('')
   const [logoShape, setLogoShape] = useState<QrLogoShape>('rounded')
 
+  // Copy & extra strips
   const [headline, setHeadline] = useState('')
   const [subheadline, setSubheadline] = useState('')
   const [ctaText, setCtaText] = useState('')
   const [footerText, setFooterText] = useState('')
+  const [wifiName, setWifiName] = useState('')
+  const [wifiPassword, setWifiPassword] = useState('')
+  const [instagramHandle, setInstagramHandle] = useState('')
   const [showPhone, setShowPhone] = useState(true)
   const [showUrl, setShowUrl] = useState(true)
   const [showTableBadge, setShowTableBadge] = useState(true)
+  const [showStars, setShowStars] = useState(false)
 
+  // Live preview
   const [previewMode, setPreviewMode] = useState<'poster' | 'qr'>('poster')
-  const [previewSvg, setPreviewSvg] = useState<string>('')
+  const [previewSvg, setPreviewSvg] = useState('')
   const [previewLoading, setPreviewLoading] = useState(false)
   const [downloadingPng, setDownloadingPng] = useState(false)
 
-  // Bulk QR state
+  // Bulk export state
   const [bulkMode, setBulkMode] = useState<'range' | 'list'>('range')
   const [prefix, setPrefix] = useState('T')
   const [startNum, setStartNum] = useState(1)
-  const [endNum, setEndNum] = useState(12)
-  const [customList, setCustomList] = useState('A1, A2, A3, Rooftop 1, Rooftop 2')
-  const [zone, setZone] = useState('Main Dining')
+  const [endNum, setEndNum] = useState(Math.max(12, tables.length))
+  const [customList, setCustomList] = useState(tables.map((t) => t.label).join(', ') || 'A1, A2, A3')
+  const [bulkZone, setBulkZone] = useState('Main Dining')
   const [includePosters, setIncludePosters] = useState(true)
   const [bulkEmail, setBulkEmail] = useState('')
   const [bulkBusy, setBulkBusy] = useState<'zip' | 'email' | null>(null)
-  const [bulkMsg, setBulkMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
   const activeLogoUrl =
     logoMode === 'custom' ? customLogoUrl : logoMode === 'restaurant' ? restaurant.logoUrl : ''
 
+  const targetUrl = useMemo(() => {
+    const base = `${appUrl}/r/${restaurant.slug}`
+    if (useCase === 'table_dine' && selectedTableCode) return `${base}/dine-${selectedTableCode}`
+    if (useCase === 'general_dine') return `${base}/dine`
+    if (useCase === 'public_menu') return base
+    if (useCase === 'booking') return `${base}?book=1`
+    if (useCase === 'review') return `${base}/review`
+    if (useCase === 'tracked' && selectedLinkCode) return `${appUrl}/go/${selectedLinkCode}`
+    return `${base}/dine`
+  }, [appUrl, restaurant.slug, useCase, selectedTableCode, selectedLinkCode])
+
   const design: QrDesignOptions = useMemo(
     () => ({
       primaryColor,
-      qrColor,
-      qrBgColor,
       paperColor,
       inkColor,
+      qrColor,
+      qrColor2,
+      qrGradient,
+      eyeColor,
+      qrBgColor,
+      dotStyle,
+      eyeStyle,
+      errorLevel,
+      logoScale,
+      scanBrackets,
+      cardShadow,
+      fontStyle,
       frameStyle,
       showLogo: logoMode !== 'none' && Boolean(activeLogoUrl),
       logoUrl: activeLogoUrl || undefined,
@@ -152,49 +275,26 @@ export function QrStudio({
       subheadline: subheadline.trim() || undefined,
       ctaText: ctaText.trim() || undefined,
       footerText: footerText.trim() || undefined,
+      wifiName: wifiName.trim() || undefined,
+      wifiPassword: wifiPassword.trim() || undefined,
+      instagramHandle: instagramHandle.trim() || undefined,
       showPhone,
       showUrl,
       showTableBadge,
+      showStars,
     }),
     [
-      primaryColor,
-      qrColor,
-      qrBgColor,
-      paperColor,
-      inkColor,
-      frameStyle,
-      logoMode,
-      activeLogoUrl,
-      logoShape,
-      headline,
-      subheadline,
-      ctaText,
-      footerText,
-      showPhone,
-      showUrl,
-      showTableBadge,
+      primaryColor, paperColor, inkColor, qrColor, qrColor2, qrGradient, eyeColor, qrBgColor,
+      dotStyle, eyeStyle, errorLevel, logoScale, scanBrackets, cardShadow, fontStyle, frameStyle,
+      logoMode, activeLogoUrl, logoShape, headline, subheadline, ctaText, footerText,
+      wifiName, wifiPassword, instagramHandle, showPhone, showUrl, showTableBadge, showStars,
     ],
   )
 
-  const targetUrl = useMemo(() => {
-    if (useCase === 'general_dine') return `${appUrl}/r/${restaurant.slug}/dine`
-    if (useCase === 'table_dine') {
-      const code = selectedTableCode || tables[0]?.qrCode
-      return code ? `${appUrl}/r/${restaurant.slug}/dine-${code}` : `${appUrl}/r/${restaurant.slug}/dine`
-    }
-    if (useCase === 'public_menu') return `${appUrl}/r/${restaurant.slug}`
-    if (useCase === 'booking') return `${appUrl}/r/${restaurant.slug}?book=1`
-    if (useCase === 'review') return `${appUrl}/r/${restaurant.slug}/review`
-    if (useCase === 'tracked' && selectedLinkCode) return `${appUrl}/go/${selectedLinkCode}`
-    return `${appUrl}/r/${restaurant.slug}/dine`
-  }, [useCase, appUrl, restaurant.slug, selectedTableCode, tables, selectedLinkCode])
-
-  const effectiveTableLabel =
-    useCase === 'table_dine' || useCase === 'general_dine' ? tableBadgeText.trim() : undefined
-
-  // Live debounced SVG preview from /api/qr/preview
+  // Live debounced SVG preview
   useEffect(() => {
-    let cancelled = false
+    if (tab !== 'designer') return
+    let active = true
     const timer = setTimeout(async () => {
       setPreviewLoading(true)
       try {
@@ -205,420 +305,607 @@ export function QrStudio({
             target: targetUrl,
             kind: previewMode,
             template,
-            tableLabel: useCase === 'table_dine' ? effectiveTableLabel : undefined,
+            tableLabel: useCase === 'table_dine' || useCase === 'general_dine' ? tableBadgeText : undefined,
             design,
           }),
         })
-        if (res.ok && !cancelled) {
-          setPreviewSvg(await res.text())
-        }
-      } catch {
-        /* ignore transient */
+        if (!res.ok) return
+        const svg = await res.text()
+        if (active) setPreviewSvg(svg)
       } finally {
-        if (!cancelled) setPreviewLoading(false)
+        if (active) setPreviewLoading(false)
       }
-    }, 220)
+    }, 180)
     return () => {
-      cancelled = true
+      active = false
       clearTimeout(timer)
     }
-  }, [targetUrl, previewMode, template, useCase, effectiveTableLabel, design])
+  }, [tab, targetUrl, previewMode, template, tableBadgeText, useCase, design])
 
-  async function downloadSvg(kind: 'poster' | 'qr') {
+  function notify(ok: boolean, text: string) {
+    setToast({ ok, text })
+    setTimeout(() => setToast(null), 4000)
+  }
+
+  function copyText(key: string, text: string) {
+    void navigator.clipboard.writeText(text)
+    setCopiedKey(key)
+    setTimeout(() => setCopiedKey(null), 1500)
+  }
+
+  function applyPreset(p: (typeof STYLE_PRESETS)[number]) {
+    setTemplate(p.template)
+    setPrimaryColor(p.primary)
+    setPaperColor(p.paper)
+    setInkColor(p.ink)
+    setQrColor(p.qr1)
+    setQrColor2(p.qr2)
+    setQrGradient(p.gradient)
+    setEyeColor(p.primary)
+    setDotStyle(p.dot)
+    setEyeStyle(p.eye)
+    setFontStyle(p.font)
+  }
+
+  function resetDesign() {
+    setTemplate('table_tent')
+    setPrimaryColor(restaurant.primaryColor || '#800e16')
+    setPaperColor(restaurant.paperColor || '#f8f6f2')
+    setInkColor(restaurant.inkColor || '#241514')
+    setQrColor(restaurant.inkColor || '#241514')
+    setQrColor2(restaurant.primaryColor || '#800e16')
+    setQrGradient(false)
+    setEyeColor(restaurant.primaryColor || '#800e16')
+    setQrBgColor('#ffffff')
+    setDotStyle('rounded')
+    setEyeStyle('rounded')
+    setFontStyle('sans')
+    setFrameStyle('card')
+    setScanBrackets(false)
+    setCardShadow(true)
+    setShowStars(false)
+    setHeadline('')
+    setSubheadline('')
+    setCtaText('')
+    setFooterText('')
+    setWifiName('')
+    setWifiPassword('')
+    setInstagramHandle('')
+  }
+
+  async function downloadSvg() {
     const res = await fetch('/api/qr/preview', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         target: targetUrl,
-        kind,
+        kind: previewMode,
         template,
-        tableLabel: useCase === 'table_dine' ? effectiveTableLabel : undefined,
+        tableLabel: useCase === 'table_dine' || useCase === 'general_dine' ? tableBadgeText : undefined,
         download: true,
-        filename: `${restaurant.slug}-${useCase}-${kind}`,
+        filename: `${restaurant.slug}-${useCase === 'table_dine' ? tableBadgeText : useCase}-${previewMode}`,
         design,
       }),
     })
-    if (!res.ok) return
+    if (!res.ok) return notify(false, 'Download failed.')
     const blob = await res.blob()
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `${restaurant.slug}-${useCase}-${kind}.svg`
-    document.body.appendChild(a)
+    a.download = `${restaurant.slug}-${useCase === 'table_dine' ? tableBadgeText.toLowerCase() : useCase}-${previewMode}.svg`
     a.click()
-    a.remove()
     URL.revokeObjectURL(url)
   }
 
-  async function downloadPng(kind: 'poster' | 'qr') {
+  async function downloadPng() {
+    if (!previewSvg) return
     setDownloadingPng(true)
     try {
-      const res = await fetch('/api/qr/preview', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          target: targetUrl,
-          kind,
-          template,
-          tableLabel: useCase === 'table_dine' ? effectiveTableLabel : undefined,
-          design,
-        }),
-      })
-      if (!res.ok) return
-      const svgText = await res.text()
-      const svgBlob = new Blob([svgText], { type: 'image/svg+xml;charset=utf-8' })
+      const width = previewMode === 'qr' ? 1200 : 1200
+      const height = previewMode === 'qr' ? 1200 : template === 'takeaway_flyer' ? 1800 : 1680
+      const svgBlob = new Blob([previewSvg], { type: 'image/svg+xml;charset=utf-8' })
       const url = URL.createObjectURL(svgBlob)
       const img = new Image()
       await new Promise<void>((resolve, reject) => {
         img.onload = () => resolve()
-        img.onerror = reject
+        img.onerror = () => reject(new Error('PNG render failed'))
         img.src = url
       })
-      const meta = POSTER_TEMPLATES.find((t) => t.key === template) ?? POSTER_TEMPLATES[0]!
-      const outW = kind === 'qr' ? 1600 : 1200
-      const outH = kind === 'qr' ? 1600 : Math.round((meta.height / meta.width) * outW)
       const canvas = document.createElement('canvas')
-      canvas.width = outW
-      canvas.height = outH
+      canvas.width = width
+      canvas.height = height
       const ctx = canvas.getContext('2d')
-      if (!ctx) return
-      ctx.drawImage(img, 0, 0, outW, outH)
+      if (!ctx) throw new Error('Canvas unavailable')
+      ctx.drawImage(img, 0, 0, width, height)
       URL.revokeObjectURL(url)
       const pngUrl = canvas.toDataURL('image/png')
       const a = document.createElement('a')
       a.href = pngUrl
-      a.download = `${restaurant.slug}-${useCase}-${kind}.png`
-      document.body.appendChild(a)
+      a.download = `${restaurant.slug}-${useCase === 'table_dine' ? tableBadgeText.toLowerCase() : useCase}-${previewMode}.png`
       a.click()
-      a.remove()
+    } catch {
+      notify(false, 'Could not export PNG — try downloading SVG.')
     } finally {
       setDownloadingPng(false)
     }
   }
 
-  function resetDesign() {
-    setPrimaryColor(restaurant.primaryColor || '#800e16')
-    setQrColor(restaurant.inkColor || '#241514')
-    setQrBgColor('#ffffff')
-    setPaperColor(restaurant.paperColor || '#f8f6f2')
-    setInkColor(restaurant.inkColor || '#241514')
-    setFrameStyle('card')
-    setLogoMode(restaurant.logoUrl ? 'restaurant' : 'none')
-    setLogoShape('rounded')
-    setHeadline('')
-    setSubheadline('')
-    setCtaText('')
-    setFooterText('')
-    setShowPhone(true)
-    setShowUrl(true)
-    setShowTableBadge(true)
+  function printPreview() {
+    if (!previewSvg) return
+    const w = window.open('', '_blank', 'width=860,height=1000')
+    if (!w) return
+    w.document.write(
+      `<!doctype html><html><head><title>Print QR Poster</title><style>body{margin:0;display:flex;align-items:center;justify-content:center;min-height:100vh;background:#fff}svg{max-width:100%;max-height:100vh;height:auto}@media print{body{display:block}svg{width:100%;height:auto}}</style></head><body>${previewSvg}<script>window.onload=()=>setTimeout(()=>window.print(),200)</script></body></html>`,
+    )
+    w.document.close()
   }
 
-  const tableLabels = useMemo(
-    () => previewLabels(bulkMode, prefix, startNum, endNum, customList),
-    [bulkMode, prefix, startNum, endNum, customList],
-  )
+  async function handleAddTables(e: React.FormEvent) {
+    e.preventDefault()
+    setAdding(true)
+    setAddErr('')
+    try {
+      const payload =
+        addMode === 'batch'
+          ? { mode: 'batch', prefix: newPrefix, start: newStart, end: newEnd, zone: newZone, seats: newSeats }
+          : { mode: 'single', label: newLabel.trim(), zone: newZone, seats: newSeats }
+      const res = await fetch('/api/tables', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        error?: string
+        table?: StudioTable
+        tables?: StudioTable[]
+      }
+      if (!res.ok || !json.ok) {
+        setAddErr(json.error ?? 'Could not create table.')
+        return
+      }
+      const created = json.tables ?? (json.table ? [json.table] : [])
+      setTables((prev) => [...prev, ...created])
+      if (created[0]) {
+        setSelectedTableCode(created[0].qrCode)
+        setTableBadgeText(created[0].label)
+      }
+      setNewLabel('')
+      setShowAdd(false)
+      notify(true, created.length > 1 ? `Created ${created.length} tables with QR codes.` : `Created Table ${created[0]?.label ?? ''}.`)
+    } finally {
+      setAdding(false)
+    }
+  }
 
-  async function downloadZip() {
-    if (tableLabels.length === 0) return
-    setBulkMsg(null)
-    setBulkBusy('zip')
+  async function handleDeleteTable(tbl: StudioTable) {
+    if (!window.confirm(`Delete Table ${tbl.label} and its QR code?`)) return
+    const res = await fetch('/api/tables', {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id: tbl.id }),
+    })
+    const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }
+    if (!res.ok || !json.ok) return notify(false, json.error ?? 'Could not delete table.')
+    setTables((prev) => prev.filter((t) => t.id !== tbl.id))
+    notify(true, `Deleted Table ${tbl.label}.`)
+  }
+
+  async function runBulk(action: 'download' | 'email') {
+    setBulkBusy(action === 'download' ? 'zip' : 'email')
     try {
       const res = await fetch('/api/qr/bulk', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          action: 'download',
+          action,
           mode: bulkMode,
           prefix,
           start: startNum,
           end: endNum,
           customList,
-          zone,
+          zone: bulkZone,
           template,
           includePosters,
+          email: action === 'email' ? bulkEmail.trim() : undefined,
           design,
         }),
       })
-      if (!res.ok) {
-        const err = (await res.json().catch(() => ({}))) as { error?: string }
-        setBulkMsg({ ok: false, text: err.error ?? 'Could not build ZIP archive.' })
-        return
+      if (action === 'download') {
+        if (!res.ok) {
+          const d = (await res.json().catch(() => ({}))) as { error?: string }
+          return notify(false, d.error ?? 'Could not build ZIP.')
+        }
+        const blob = await res.blob()
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement('a')
+        a.href = url
+        a.download = `${restaurant.slug}-table-qrs.zip`
+        a.click()
+        URL.revokeObjectURL(url)
+        notify(true, 'ZIP downloaded — newly generated tables are now saved in Tables & QRs.')
+      } else {
+        const d = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string; sentTo?: string }
+        if (!res.ok || !d.ok) return notify(false, d.error ?? 'Could not email ZIP.')
+        notify(true, `ZIP link emailed to ${d.sentTo ?? bulkEmail}.`)
       }
-      const blob = await res.blob()
-      const url = URL.createObjectURL(blob)
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `${restaurant.slug}-qr-pack-${tableLabels.length}.zip`
-      document.body.appendChild(a)
-      a.click()
-      a.remove()
-      URL.revokeObjectURL(url)
-      setBulkMsg({ ok: true, text: `Downloaded custom branded ZIP for ${tableLabels.length} tables.` })
-    } catch {
-      setBulkMsg({ ok: false, text: 'Network error while generating ZIP.' })
+      // Sync table list with any newly upserted rows
+      const tblRes = await fetch('/api/tables')
+      if (tblRes.ok) {
+        const tblJson = (await tblRes.json()) as { tables?: StudioTable[] }
+        if (tblJson.tables) setTables(tblJson.tables)
+      }
     } finally {
       setBulkBusy(null)
     }
   }
 
-  async function sendBulkEmail() {
-    if (!/^\S+@\S+\.\S+$/.test(bulkEmail.trim())) {
-      setBulkMsg({ ok: false, text: 'Enter a valid email address first.' })
-      return
-    }
-    setBulkMsg(null)
-    setBulkBusy('email')
-    try {
-      const res = await fetch('/api/qr/bulk', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          action: 'email',
-          mode: bulkMode,
-          prefix,
-          start: startNum,
-          end: endNum,
-          customList,
-          zone,
-          template,
-          includePosters,
-          design,
-          email: bulkEmail.trim().toLowerCase(),
-        }),
-      })
-      const data = (await res.json()) as { ok?: boolean; error?: string; count?: number; status?: string }
-      if (!res.ok || !data.ok) {
-        setBulkMsg({ ok: false, text: data.error ?? 'Could not email the QR pack.' })
-        return
-      }
-      setBulkMsg({
-        ok: true,
-        text:
-          data.status === 'dry_run'
-            ? `Email delivery is not configured yet — use Download all as ZIP for ${data.count} tables.`
-            : `Sent 7-day custom QR ZIP link for ${data.count} tables to ${bulkEmail.trim().toLowerCase()}.`,
-      })
-    } catch {
-      setBulkMsg({ ok: false, text: 'Network error while sending email.' })
-    } finally {
-      setBulkBusy(null)
-    }
-  }
+  const zones = useMemo(() => Array.from(new Set(tables.map((t) => t.zone))).sort(), [tables])
+  const visibleTables = zoneFilter === 'all' ? tables : tables.filter((t) => t.zone === zoneFilter)
+  const bulkCount = previewLabels(bulkMode, prefix, startNum, endNum, customList).length
 
   return (
-    <div className="grid gap-5">
-      {/* Studio Mode Switcher */}
-      <div className="inline-flex w-fit rounded-full border border-line bg-white p-1">
-        <button
-          type="button"
-          onClick={() => setTab('designer')}
+    <div className="grid gap-4">
+      {toast ? (
+        <div
           className={cn(
-            'inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-[13px] font-semibold transition-colors',
-            tab === 'designer' ? 'bg-ink text-white' : 'text-muted hover:text-ink',
+            'flex items-center justify-between gap-2 rounded-lg border px-3.5 py-2 text-[12.5px] font-medium',
+            toast.ok
+              ? 'border-[#b9dfc1] bg-[#edf7ef] text-[#1f6a32]'
+              : 'border-red/25 bg-red/[0.06] text-red',
           )}
         >
-          <Sparkles className="size-3.5" aria-hidden="true" />
-          Custom QR Designer
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('bulk')}
-          className={cn(
-            'inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-[13px] font-semibold transition-colors',
-            tab === 'bulk' ? 'bg-ink text-white' : 'text-muted hover:text-ink',
-          )}
-        >
-          <FolderArchive className="size-3.5" aria-hidden="true" />
-          Bulk Table QR Pack
-        </button>
+          <span>{toast.text}</span>
+          <button type="button" onClick={() => setToast(null)}>
+            <X className="size-3.5" />
+          </button>
+        </div>
+      ) : null}
+
+      {/* Top Clean Navigation Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <div className="inline-flex flex-wrap items-center gap-0.5 rounded-lg border border-line bg-white p-0.5">
+          {[
+            { id: 'tables' as const, label: 'Tables & QRs', icon: Grid2x2, count: tables.length },
+            { id: 'designer' as const, label: 'QR Designer', icon: Palette },
+            { id: 'bulk' as const, label: 'Bulk Export', icon: FolderArchive },
+            { id: 'links' as const, label: 'Tracked Links', icon: Link2, count: links.length },
+          ].map((t) => {
+            const Icon = t.icon
+            const active = tab === t.id
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setTab(t.id)}
+                className={cn(
+                  'inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-[12.5px] font-medium transition-colors',
+                  active ? 'bg-ink text-white' : 'text-muted hover:text-ink',
+                )}
+              >
+                <Icon className="size-3.5" />
+                {t.label}
+                {typeof t.count === 'number' ? (
+                  <span className={cn('text-[11px] tabular-nums', active ? 'text-white/75' : 'text-muted')}>
+                    {t.count}
+                  </span>
+                ) : null}
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="flex items-center gap-2">
+          <Link href="/dashboard/floor" className="dg-btn dg-btn-outline dg-btn-sm">
+            Spatial Floor Map
+          </Link>
+          <button
+            type="button"
+            onClick={() => {
+              setAddErr('')
+              setShowAdd(true)
+            }}
+            className="dg-btn dg-btn-primary dg-btn-sm"
+          >
+            <Plus className="size-3.5" />
+            Add Table
+          </button>
+        </div>
       </div>
 
-      {tab === 'designer' ? (
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_390px] lg:items-start">
-          {/* LEFT: End-to-End Controls */}
-          <div className="grid gap-5">
-            {/* 1. Use case & destination */}
-            <section className="dg-card p-5">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-[16px] font-semibold">1. Use case &amp; destination</h2>
+      {/* TAB 1: TABLES & LIVE QR DIRECTORY */}
+      {tab === 'tables' ? (
+        <div className="grid gap-3">
+          {zones.length > 1 ? (
+            <div className="flex flex-wrap items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setZoneFilter('all')}
+                className={cn(
+                  'h-7 rounded-md border px-2.5 text-[11.5px] font-medium',
+                  zoneFilter === 'all' ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted hover:text-ink',
+                )}
+              >
+                All ({tables.length})
+              </button>
+              {zones.map((z) => (
                 <button
+                  key={z}
                   type="button"
-                  onClick={resetDesign}
-                  className="inline-flex items-center gap-1 text-[12px] font-medium text-muted hover:text-ink"
+                  onClick={() => setZoneFilter(z)}
+                  className={cn(
+                    'h-7 rounded-md border px-2.5 text-[11.5px] font-medium',
+                    zoneFilter === z ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted hover:text-ink',
+                  )}
                 >
-                  <RotateCcw className="size-3" />
-                  Reset style
+                  {z}
                 </button>
-              </div>
-              <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {USE_CASES.map((uc) => (
-                  <button
-                    key={uc.key}
-                    type="button"
-                    onClick={() => {
-                      setUseCase(uc.key)
-                      setTemplate(uc.template)
-                    }}
-                    className={cn(
-                      'rounded-xl border px-3 py-2.5 text-left transition-colors',
-                      useCase === uc.key
-                        ? 'border-red bg-red/[0.05] ring-1 ring-red/20'
-                        : 'border-line bg-white hover:border-ink/30',
-                    )}
-                  >
-                    <p className="text-[13px] font-semibold text-ink">{uc.label}</p>
-                    <p className="truncate font-mono text-[10.5px] text-muted">{uc.hint}</p>
-                  </button>
-                ))}
-              </div>
+              ))}
+            </div>
+          ) : null}
 
-              {useCase === 'table_dine' ? (
-                <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                  {tables.length > 0 ? (
-                    <label className="block">
-                      <span className="mb-1 block text-[12px] font-semibold">Choose existing table</span>
-                      <select
-                        className="dg-input text-[13.5px]"
-                        value={selectedTableCode}
-                        onChange={(e) => {
-                          setSelectedTableCode(e.target.value)
-                          const match = tables.find((t) => t.qrCode === e.target.value)
-                          if (match) setTableBadgeText(match.label)
-                        }}
-                      >
-                        {tables.map((t) => (
-                          <option key={t.qrCode} value={t.qrCode}>
-                            {t.label} · {t.zone}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  ) : (
-                    <p className="rounded-xl bg-paper px-3 py-2 text-[12.5px] text-muted sm:col-span-2">
-                      Generate table rows under <strong>Bulk Table QR Pack</strong> first, or use <strong>Dine-in QR</strong> above.
-                    </p>
-                  )}
-                  <label className="block">
-                    <span className="mb-1 block text-[12px] font-semibold">Badge label on poster</span>
-                    <input
-                      className="dg-input font-mono text-[13px]"
-                      value={tableBadgeText}
-                      onChange={(e) => setTableBadgeText(e.target.value)}
-                      placeholder="T1"
-                      maxLength={16}
-                    />
-                  </label>
-                </div>
-              ) : null}
-
-              {useCase === 'tracked' ? (
-                <div className="mt-3">
-                  {links.length === 0 ? (
-                    <p className="rounded-xl bg-paper px-3 py-2 text-[12.5px] text-muted">
-                      Create a tracked link below to bind analytics to this QR.
-                    </p>
-                  ) : (
-                    <select
-                      className="dg-input text-[13.5px]"
-                      value={selectedLinkCode}
-                      onChange={(e) => setSelectedLinkCode(e.target.value)}
-                    >
-                      {links.map((l) => (
-                        <option key={l.id} value={l.code}>
-                          {l.label} ({l.channelLabel}) — /go/{l.code}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                </div>
-              ) : null}
-            </section>
-
-            {/* 2. Center Logo (Uploaded or New!) */}
-            <section className="dg-card p-5">
-              <h2 className="flex items-center gap-2 text-[16px] font-semibold">
-                <ImageIcon className="size-4 text-red" />
-                2. Logo inside QR &amp; header
-              </h2>
-              <p className="mt-1 text-[12.5px] text-muted">
-                Error correction automatically upgrades to <strong>Level H (30% recovery)</strong> whenever a logo is shown so every phone scans cleanly.
+          {visibleTables.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-line bg-white px-6 py-12 text-center">
+              <QrCode className="mx-auto size-8 text-muted" />
+              <p className="mt-2.5 text-[15px] font-semibold text-ink">No tables yet</p>
+              <p className="mt-1 text-[13px] text-muted">
+                Create your first table (or range like T1–T12). Every table gets a unique PIN-gated QR code automatically.
               </p>
+              <button
+                type="button"
+                onClick={() => setShowAdd(true)}
+                className="dg-btn dg-btn-primary dg-btn-sm mt-4"
+              >
+                <Plus className="size-3.5" />
+                Add Tables
+              </button>
+            </div>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {visibleTables.map((tbl) => {
+                const scanUrl = `${appUrl}/r/${restaurant.slug}/dine-${tbl.qrCode}`
+                const thumbSrc = `/api/qr/table?label=${encodeURIComponent(tbl.label)}&kind=qr`
+                return (
+                  <article key={tbl.id} className="flex flex-col rounded-xl border border-line bg-white p-3.5 transition-colors hover:border-ink/25">
+                    <div className="flex items-start gap-3">
+                      {/* Live QR Thumbnail */}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={thumbSrc}
+                        alt={`QR for Table ${tbl.label}`}
+                        className="size-20 shrink-0 rounded-lg border border-line bg-white p-1"
+                        loading="lazy"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-start justify-between gap-1">
+                          <p className="font-mono text-[15px] font-bold text-ink">{tbl.label}</p>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteTable(tbl)}
+                            className="text-muted hover:text-red"
+                            title="Delete table"
+                          >
+                            <Trash2 className="size-3.5" />
+                          </button>
+                        </div>
+                        <p className="text-[11.5px] text-muted">
+                          {tbl.zone} · {tbl.seats} seats
+                        </p>
+                        <p className="mt-1 truncate font-mono text-[10.5px] text-muted" title={scanUrl}>
+                          /dine-{tbl.qrCode}
+                        </p>
+                      </div>
+                    </div>
 
-              <div className="mt-3 flex flex-wrap gap-2">
-                {(['restaurant', 'custom', 'none'] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setLogoMode(m)}
-                    disabled={m === 'restaurant' && !restaurant.logoUrl}
-                    className={cn(
-                      'rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors disabled:opacity-45',
-                      logoMode === m ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted hover:text-ink',
-                    )}
-                  >
-                    {m === 'restaurant' ? 'Restaurant logo' : m === 'custom' ? 'Upload new logo' : 'No logo'}
-                  </button>
-                ))}
-              </div>
-
-              {logoMode === 'custom' ? (
-                <div className="mt-3">
-                  <ImageUploader
-                    kind="logo"
-                    label="Custom QR center logo"
-                    hint="Square PNG, WebP or JPEG. Stored in Cloudflare R2."
-                    value={customLogoUrl}
-                    onChange={setCustomLogoUrl}
-                  />
-                </div>
-              ) : null}
-
-              {logoMode !== 'none' ? (
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <span className="text-[12px] font-semibold text-muted">Shape:</span>
-                  {LOGO_SHAPES.map((s) => (
-                    <button
-                      key={s.key}
-                      type="button"
-                      onClick={() => setLogoShape(s.key)}
-                      className={cn(
-                        'rounded-full border px-3 py-1 text-[12px] font-semibold',
-                        logoShape === s.key ? 'border-red bg-red/[0.08] text-red' : 'border-line bg-white text-muted',
-                      )}
-                    >
-                      {s.label}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
-            </section>
-
-            {/* 3. Style, Frame & Colors */}
-            <section className="dg-card p-5">
-              <h2 className="flex items-center gap-2 text-[16px] font-semibold">
-                <Palette className="size-4 text-red" />
-                3. Poster frame &amp; colors
-              </h2>
-
-              <div className="mt-3 grid gap-4">
-                <div>
-                  <p className="mb-1.5 text-[12px] font-semibold text-muted">Quick palette</p>
-                  <div className="flex flex-wrap gap-2">
-                    {COLOR_PRESETS.map((p) => (
+                    <div className="mt-3 grid grid-cols-3 gap-1.5 border-t border-line/70 pt-2.5">
                       <button
-                        key={p.label}
                         type="button"
                         onClick={() => {
-                          setPrimaryColor(p.primary)
-                          setPaperColor(p.paper)
-                          setInkColor(p.ink)
-                          setQrColor(p.qr)
+                          setUseCase('table_dine')
+                          setSelectedTableCode(tbl.qrCode)
+                          setTableBadgeText(tbl.label)
+                          setTab('designer')
                         }}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1 text-[12px] font-medium hover:border-ink"
+                        className="inline-flex h-7.5 items-center justify-center gap-1 rounded-md bg-ink px-2 text-[11px] font-semibold text-white hover:opacity-85"
                       >
-                        <span className="size-3 rounded-full" style={{ background: p.primary }} />
-                        {p.label}
+                        <Palette className="size-3" />
+                        Design
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => copyText(tbl.id, scanUrl)}
+                        className="inline-flex h-7.5 items-center justify-center gap-1 rounded-md border border-line bg-white px-2 text-[11px] font-medium text-ink hover:border-ink/30"
+                      >
+                        {copiedKey === tbl.id ? <Check className="size-3 text-[#1f6a32]" /> : <Copy className="size-3" />}
+                        {copiedKey === tbl.id ? 'Copied' : 'Link'}
+                      </button>
+                      <a
+                        href={`/api/qr/table?label=${encodeURIComponent(tbl.label)}&kind=poster&download=1`}
+                        className="inline-flex h-7.5 items-center justify-center gap-1 rounded-md border border-line bg-paper px-2 text-[11px] font-medium text-ink hover:border-ink/30"
+                      >
+                        <Download className="size-3" />
+                        SVG
+                      </a>
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {/* TAB 2: ADVANCED QR & POSTER DESIGNER */}
+      {tab === 'designer' ? (
+        <div className="grid gap-4 lg:grid-cols-[1.05fr_0.95fr] lg:items-start">
+          {/* LEFT: Structured 4-step controls */}
+          <div className="rounded-xl border border-line bg-white p-4">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
+              <div className="flex flex-wrap gap-1">
+                {[
+                  { id: 'target' as const, label: '1. Target' },
+                  { id: 'qr' as const, label: '2. QR Style' },
+                  { id: 'poster' as const, label: '3. Poster' },
+                  { id: 'text' as const, label: '4. Text & Info' },
+                ].map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setSection(s.id)}
+                    className={cn(
+                      'h-7.5 rounded-md px-2.5 text-[12px] font-semibold transition-colors',
+                      section === s.id
+                        ? 'bg-red/[0.09] text-red'
+                        : 'text-muted hover:bg-paper hover:text-ink',
+                    )}
+                  >
+                    {s.label}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={resetDesign}
+                className="inline-flex items-center gap-1 text-[11.5px] font-medium text-muted hover:text-ink"
+              >
+                <RotateCcw className="size-3" />
+                Reset
+              </button>
+            </div>
+
+            {/* Section 1: Target */}
+            {section === 'target' ? (
+              <div className="grid gap-4">
+                <div>
+                  <p className="mb-2 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">
+                    One-Click Pro Presets
+                  </p>
+                  <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                    {STYLE_PRESETS.map((p) => (
+                      <button
+                        key={p.name}
+                        type="button"
+                        onClick={() => applyPreset(p)}
+                        className="flex items-center gap-2 rounded-lg border border-line bg-paper/45 px-2.5 py-2 text-left text-[12px] font-medium text-ink transition-colors hover:border-ink/40"
+                      >
+                        <span
+                          className="size-4 shrink-0 rounded-full border border-black/10"
+                          style={{ background: p.gradient ? `linear-gradient(135deg, ${p.primary}, ${p.paper})` : p.primary }}
+                        />
+                        <span className="truncate">{p.name}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <p className="mb-2 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">
+                    QR Destination
+                  </p>
+                  <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                    {USE_CASES.map((u) => (
+                      <button
+                        key={u.key}
+                        type="button"
+                        onClick={() => {
+                          setUseCase(u.key)
+                          setTemplate(u.template)
+                        }}
+                        className={cn(
+                          'rounded-lg border px-2.5 py-2 text-left transition-colors',
+                          useCase === u.key
+                            ? 'border-ink bg-ink text-white'
+                            : 'border-line bg-white text-ink hover:border-ink/30',
+                        )}
+                      >
+                        <p className="text-[12px] font-semibold">{u.label}</p>
+                        <p className={cn('font-mono text-[10px]', useCase === u.key ? 'text-white/70' : 'text-muted')}>
+                          {u.hint}
+                        </p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {useCase === 'table_dine' ? (
+                  <label className="grid gap-1">
+                    <span className="text-[12px] font-semibold text-ink">Select Table</span>
+                    {tables.length === 0 ? (
+                      <button
+                        type="button"
+                        onClick={() => setShowAdd(true)}
+                        className="dg-btn dg-btn-outline dg-btn-sm justify-start"
+                      >
+                        <Plus className="size-3.5" /> Create your first table
+                      </button>
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5">
+                        {tables.map((t) => (
+                          <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedTableCode(t.qrCode)
+                              setTableBadgeText(t.label)
+                            }}
+                            className={cn(
+                              'rounded-md border px-2.5 py-1 font-mono text-[12px] font-semibold',
+                              selectedTableCode === t.qrCode
+                                ? 'border-red bg-red text-white'
+                                : 'border-line bg-white text-ink hover:border-ink/30',
+                            )}
+                          >
+                            {t.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </label>
+                ) : null}
+
+                {useCase === 'tracked' && links.length > 0 ? (
+                  <div className="flex flex-wrap gap-1.5">
+                    {links.map((l) => (
+                      <button
+                        key={l.id}
+                        type="button"
+                        onClick={() => setSelectedLinkCode(l.code)}
+                        className={cn(
+                          'rounded-md border px-2.5 py-1 text-[12px] font-medium',
+                          selectedLinkCode === l.code
+                            ? 'border-ink bg-ink text-white'
+                            : 'border-line bg-white text-ink',
+                        )}
+                      >
+                        {l.label}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            {/* Section 2: Advanced QR Style */}
+            {section === 'qr' ? (
+              <div className="grid gap-4">
+                <div>
+                  <p className="mb-1.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">
+                    Dot Pattern
+                  </p>
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {DOT_STYLES.map((d) => (
+                      <button
+                        key={d.key}
+                        type="button"
+                        onClick={() => setDotStyle(d.key)}
+                        className={cn(
+                          'h-8 rounded-lg border text-[11.5px] font-medium',
+                          dotStyle === d.key
+                            ? 'border-ink bg-ink text-white'
+                            : 'border-line bg-white text-muted hover:text-ink',
+                        )}
+                      >
+                        {d.label}
                       </button>
                     ))}
                   </div>
@@ -626,34 +913,195 @@ export function QrStudio({
 
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <p className="mb-1.5 text-[12px] font-semibold text-muted">Template layout</p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {POSTER_TEMPLATES.map((t) => (
+                    <p className="mb-1.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">
+                      Corner Eye Shape
+                    </p>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {EYE_STYLES.map((e) => (
                         <button
-                          key={t.key}
+                          key={e.key}
                           type="button"
-                          onClick={() => setTemplate(t.key)}
+                          onClick={() => setEyeStyle(e.key)}
                           className={cn(
-                            'rounded-full border px-3 py-1 text-[12px] font-semibold',
-                            template === t.key ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted',
+                            'h-8 rounded-lg border text-[11.5px] font-medium',
+                            eyeStyle === e.key
+                              ? 'border-ink bg-ink text-white'
+                              : 'border-line bg-white text-muted hover:text-ink',
                           )}
                         >
-                          {t.label}
+                          {e.label}
                         </button>
                       ))}
                     </div>
                   </div>
                   <div>
-                    <p className="mb-1.5 text-[12px] font-semibold text-muted">Frame style</p>
-                    <div className="flex flex-wrap gap-1.5">
+                    <p className="mb-1.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">
+                      Error Recovery
+                    </p>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {(['M', 'Q', 'H'] as const).map((lvl) => (
+                        <button
+                          key={lvl}
+                          type="button"
+                          onClick={() => setErrorLevel(lvl)}
+                          className={cn(
+                            'h-8 rounded-lg border font-mono text-[11.5px] font-semibold',
+                            errorLevel === lvl
+                              ? 'border-ink bg-ink text-white'
+                              : 'border-line bg-white text-muted hover:text-ink',
+                          )}
+                        >
+                          {lvl === 'M' ? 'M 15%' : lvl === 'Q' ? 'Q 25%' : 'H 30%'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  <ColorPicker label="QR Color" value={qrColor} onChange={setQrColor} />
+                  <ColorPicker label="Eye Color" value={eyeColor} onChange={setEyeColor} />
+                  <ColorPicker label="QR Background" value={qrBgColor} onChange={setQrBgColor} />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-paper/50 p-3">
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-[12.5px] font-medium text-ink">
+                    <input
+                      type="checkbox"
+                      checked={qrGradient}
+                      onChange={(e) => setQrGradient(e.target.checked)}
+                      className="size-4 accent-red"
+                    />
+                    Linear Gradient Dots
+                  </label>
+                  <label className="inline-flex cursor-pointer items-center gap-2 text-[12.5px] font-medium text-ink">
+                    <input
+                      type="checkbox"
+                      checked={scanBrackets}
+                      onChange={(e) => setScanBrackets(e.target.checked)}
+                      className="size-4 accent-red"
+                    />
+                    Scan Brackets
+                  </label>
+                  {qrGradient ? (
+                    <div className="w-full pt-1">
+                      <ColorPicker label="Gradient End Color" value={qrColor2} onChange={setQrColor2} />
+                    </div>
+                  ) : null}
+                </div>
+
+                {/* Center Logo Controls */}
+                <div className="grid gap-2.5 rounded-lg border border-line bg-paper/45 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[12px] font-semibold text-ink">Center Logo</span>
+                    <div className="flex gap-1">
+                      {(['restaurant', 'custom', 'none'] as const).map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          onClick={() => setLogoMode(m)}
+                          className={cn(
+                            'rounded-md border px-2 py-0.5 text-[11px] font-medium capitalize',
+                            logoMode === m ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted',
+                          )}
+                        >
+                          {m === 'restaurant' ? 'Outlet Logo' : m}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {logoMode === 'custom' ? (
+                    <ImageUploader
+                      label="Upload Custom Logo"
+                      value={customLogoUrl}
+                      onChange={setCustomLogoUrl}
+                      kind="logo"
+                    />
+                  ) : null}
+
+                  {logoMode !== 'none' ? (
+                    <div className="grid gap-2.5 sm:grid-cols-2">
+                      <div className="flex gap-1">
+                        {LOGO_SHAPES.map((s) => (
+                          <button
+                            key={s.key}
+                            type="button"
+                            onClick={() => setLogoShape(s.key)}
+                            className={cn(
+                              'h-7 flex-1 rounded-md border text-[11px] font-medium',
+                              logoShape === s.key ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted',
+                            )}
+                          >
+                            {s.label}
+                          </button>
+                        ))}
+                      </div>
+                      <label className="flex items-center gap-2 text-[11.5px] text-muted">
+                        <span>Size</span>
+                        <input
+                          type="range"
+                          min={0.16}
+                          max={0.27}
+                          step={0.01}
+                          value={logoScale}
+                          onChange={(e) => setLogoScale(Number(e.target.value))}
+                          className="flex-1 accent-ink"
+                        />
+                        <span className="font-mono text-ink">{Math.round(logoScale * 100)}%</span>
+                      </label>
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+
+            {/* Section 3: Poster Layout */}
+            {section === 'poster' ? (
+              <div className="grid gap-4">
+                <div>
+                  <p className="mb-1.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">
+                    6 Designer Poster Templates
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {POSTER_TEMPLATES.map((t) => (
+                      <button
+                        key={t.key}
+                        type="button"
+                        onClick={() => setTemplate(t.key)}
+                        className={cn(
+                          'rounded-lg border p-3 text-left transition-colors',
+                          template === t.key
+                            ? 'border-red bg-red/[0.05]'
+                            : 'border-line bg-white hover:border-ink/30',
+                        )}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[12.5px] font-semibold text-ink">{t.label}</span>
+                          <span className="rounded bg-paper px-1.5 py-0.5 text-[10px] font-semibold text-muted">
+                            {t.badge}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[11px] leading-snug text-muted">{t.description}</p>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <p className="mb-1.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">
+                      Frame Style
+                    </p>
+                    <div className="flex flex-wrap gap-1">
                       {FRAME_STYLES.map((f) => (
                         <button
                           key={f.key}
                           type="button"
                           onClick={() => setFrameStyle(f.key)}
                           className={cn(
-                            'rounded-full border px-3 py-1 text-[12px] font-semibold',
-                            frameStyle === f.key ? 'border-red bg-red/[0.08] text-red' : 'border-line bg-white text-muted',
+                            'h-7.5 rounded-md border px-2.5 text-[11px] font-medium',
+                            frameStyle === f.key ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted',
                           )}
                         >
                           {f.label}
@@ -661,347 +1109,415 @@ export function QrStudio({
                       ))}
                     </div>
                   </div>
+                  <div>
+                    <p className="mb-1.5 text-[11.5px] font-semibold uppercase tracking-[0.06em] text-muted">
+                      Typography
+                    </p>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(['sans', 'serif', 'mono'] as const).map((f) => (
+                        <button
+                          key={f}
+                          type="button"
+                          onClick={() => setFontStyle(f)}
+                          className={cn(
+                            'h-7.5 rounded-md border text-[11.5px] font-medium capitalize',
+                            fontStyle === f ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted',
+                          )}
+                        >
+                          {f}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  {[
-                    { label: 'Accent', val: primaryColor, set: setPrimaryColor },
-                    { label: 'QR Dots', val: qrColor, set: setQrColor },
-                    { label: 'QR Bg', val: qrBgColor, set: setQrBgColor },
-                    { label: 'Poster Bg', val: paperColor, set: setPaperColor },
-                    { label: 'Text Ink', val: inkColor, set: setInkColor },
-                  ].map((c) => (
-                    <ColorPicker key={c.label} label={c.label} value={c.val} onChange={c.set} />
-                  ))}
+                <div className="grid grid-cols-3 gap-3">
+                  <ColorPicker label="Accent" value={primaryColor} onChange={setPrimaryColor} />
+                  <ColorPicker label="Paper" value={paperColor} onChange={setPaperColor} />
+                  <ColorPicker label="Text Ink" value={inkColor} onChange={setInkColor} />
+                </div>
+
+                <div className="flex flex-wrap gap-4 text-[12px] font-medium text-ink">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5">
+                    <input type="checkbox" checked={cardShadow} onChange={(e) => setCardShadow(e.target.checked)} className="size-3.5 accent-red" />
+                    Card Shadow
+                  </label>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5">
+                    <input type="checkbox" checked={showStars} onChange={(e) => setShowStars(e.target.checked)} className="size-3.5 accent-red" />
+                    5-Star Badge
+                  </label>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5">
+                    <input type="checkbox" checked={showTableBadge} onChange={(e) => setShowTableBadge(e.target.checked)} className="size-3.5 accent-red" />
+                    Table Pill
+                  </label>
                 </div>
               </div>
-            </section>
+            ) : null}
 
-            {/* 4. Custom Copy & Elements */}
-            <section className="dg-card p-5">
-              <h2 className="text-[16px] font-semibold">4. Custom text &amp; details</h2>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                <label className="block">
-                  <span className="mb-1 block text-[12px] font-semibold">Headline</span>
-                  <input
-                    className="dg-input text-[13.5px]"
-                    value={headline}
-                    onChange={(e) => setHeadline(e.target.value)}
-                    placeholder="Auto from template"
-                    maxLength={40}
-                  />
-                </label>
-                <label className="block">
-                  <span className="mb-1 block text-[12px] font-semibold">Sub-headline</span>
-                  <input
-                    className="dg-input text-[13.5px]"
-                    value={subheadline}
-                    onChange={(e) => setSubheadline(e.target.value)}
-                    placeholder="Scan to order."
-                    maxLength={48}
-                  />
-                </label>
-                <label className="block">
-                  <span className="mb-1 block text-[12px] font-semibold">CTA pill text</span>
-                  <input
-                    className="dg-input text-[13.5px]"
-                    value={ctaText}
-                    onChange={(e) => setCtaText(e.target.value)}
-                    placeholder="Scan with your phone camera"
-                    maxLength={40}
-                  />
-                </label>
-                <label className="block">
-                  <span className="mb-1 block text-[12px] font-semibold">Footer note</span>
-                  <input
-                    className="dg-input text-[13.5px]"
-                    value={footerText}
-                    onChange={(e) => setFooterText(e.target.value)}
-                    placeholder="No app required · Instant menu"
-                    maxLength={60}
-                  />
-                </label>
+            {/* Section 4: Text & Extras */}
+            {section === 'text' ? (
+              <div className="grid gap-3">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <label className="grid gap-1">
+                    <span className="text-[12px] font-medium text-ink">Headline</span>
+                    <input className="dg-input" value={headline} onChange={(e) => setHeadline(e.target.value)} placeholder="Auto (e.g. Table T1)" />
+                  </label>
+                  <label className="grid gap-1">
+                    <span className="text-[12px] font-medium text-ink">Subheadline</span>
+                    <input className="dg-input" value={subheadline} onChange={(e) => setSubheadline(e.target.value)} placeholder="Scan to order." />
+                  </label>
+                  <label className="grid gap-1">
+                    <span className="text-[12px] font-medium text-ink">CTA Pill Text</span>
+                    <input className="dg-input" value={ctaText} onChange={(e) => setCtaText(e.target.value)} placeholder="Scan with phone camera" />
+                  </label>
+                  <label className="grid gap-1">
+                    <span className="text-[12px] font-medium text-ink">Footer Note</span>
+                    <input className="dg-input" value={footerText} onChange={(e) => setFooterText(e.target.value)} placeholder="No app required" />
+                  </label>
+                </div>
+
+                <div className="grid gap-3 border-t border-line pt-3 sm:grid-cols-3">
+                  <label className="grid gap-1">
+                    <span className="text-[12px] font-medium text-ink">Guest Wi-Fi Name</span>
+                    <input className="dg-input" value={wifiName} onChange={(e) => setWifiName(e.target.value)} placeholder="Optional" />
+                  </label>
+                  <label className="grid gap-1">
+                    <span className="text-[12px] font-medium text-ink">Wi-Fi Password</span>
+                    <input className="dg-input" value={wifiPassword} onChange={(e) => setWifiPassword(e.target.value)} placeholder="Optional" />
+                  </label>
+                  <label className="grid gap-1">
+                    <span className="text-[12px] font-medium text-ink">Instagram</span>
+                    <input className="dg-input" value={instagramHandle} onChange={(e) => setInstagramHandle(e.target.value)} placeholder="@yourcafe" />
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap gap-4 pt-1 text-[12px] font-medium text-ink">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5">
+                    <input type="checkbox" checked={showPhone} onChange={(e) => setShowPhone(e.target.checked)} className="size-3.5 accent-red" />
+                    Show Phone
+                  </label>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5">
+                    <input type="checkbox" checked={showUrl} onChange={(e) => setShowUrl(e.target.checked)} className="size-3.5 accent-red" />
+                    Show Menu URL
+                  </label>
+                </div>
               </div>
-              <div className="mt-3 flex flex-wrap gap-4 text-[12.5px]">
-                <label className="flex cursor-pointer items-center gap-2">
-                  <input type="checkbox" checked={showPhone} onChange={(e) => setShowPhone(e.target.checked)} className="size-4 accent-[#800e16]" />
-                  Show phone number
-                </label>
-                <label className="flex cursor-pointer items-center gap-2">
-                  <input type="checkbox" checked={showUrl} onChange={(e) => setShowUrl(e.target.checked)} className="size-4 accent-[#800e16]" />
-                  Show menu URL
-                </label>
-                <label className="flex cursor-pointer items-center gap-2">
-                  <input type="checkbox" checked={showTableBadge} onChange={(e) => setShowTableBadge(e.target.checked)} className="size-4 accent-[#800e16]" />
-                  Show table badge
-                </label>
-              </div>
-            </section>
+            ) : null}
           </div>
 
-          {/* RIGHT: Sticky Live Preview & Downloads */}
-          <aside className="dg-card p-5 lg:sticky lg:top-20">
+          {/* RIGHT: Sticky Live Preview & Export Dock */}
+          <div className="sticky top-16 rounded-xl border border-line bg-white p-4">
             <div className="mb-3 flex items-center justify-between gap-2">
-              <p className="text-[12px] font-semibold uppercase tracking-[0.08em] text-muted">
-                Live preview
-              </p>
-              <div className="inline-flex rounded-full border border-line bg-paper p-0.5 text-[11.5px]">
-                <button
-                  type="button"
-                  onClick={() => setPreviewMode('poster')}
-                  className={cn(
-                    'rounded-full px-2.5 py-1 font-semibold',
-                    previewMode === 'poster' ? 'bg-white text-ink shadow-sm' : 'text-muted',
-                  )}
-                >
-                  Poster
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPreviewMode('qr')}
-                  className={cn(
-                    'rounded-full px-2.5 py-1 font-semibold',
-                    previewMode === 'qr' ? 'bg-white text-ink shadow-sm' : 'text-muted',
-                  )}
-                >
-                  QR Only
-                </button>
+              <div className="inline-flex rounded-md border border-line bg-paper p-0.5">
+                {(['poster', 'qr'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setPreviewMode(m)}
+                    className={cn(
+                      'rounded px-2.5 py-1 text-[11.5px] font-semibold',
+                      previewMode === m ? 'bg-white text-ink shadow-xs' : 'text-muted hover:text-ink',
+                    )}
+                  >
+                    {m === 'poster' ? 'Poster Preview' : 'QR Only'}
+                  </button>
+                ))}
               </div>
+              {previewLoading ? (
+                <Loader2 className="size-4 animate-spin text-muted" />
+              ) : (
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1f6a32]">
+                  <Sparkles className="size-3" /> Live
+                </span>
+              )}
             </div>
 
-            <div className="relative overflow-hidden rounded-2xl border border-line bg-paper p-3">
+            <div className="flex min-h-[380px] items-center justify-center overflow-hidden rounded-xl border border-line bg-[#ebe7e0] p-4">
               {previewSvg ? (
                 <div
                   className={cn(
-                    'mx-auto w-full transition-opacity [&>svg]:h-auto [&>svg]:w-full [&>svg]:rounded-xl',
-                    previewMode === 'qr' && 'max-w-[260px]',
-                    previewLoading && 'opacity-60',
+                    'w-full overflow-hidden rounded-lg shadow-lg [&>svg]:block [&>svg]:h-auto [&>svg]:w-full',
+                    previewMode === 'qr' ? 'max-w-[290px] bg-white' : 'max-w-[340px]',
                   )}
                   dangerouslySetInnerHTML={{ __html: previewSvg }}
                 />
               ) : (
-                <div className="flex aspect-[3/4] items-center justify-center text-[13px] text-muted">
-                  Rendering preview…
-                </div>
+                <Loader2 className="size-6 animate-spin text-muted" />
               )}
             </div>
 
-            <div className="mt-3 rounded-xl border border-line bg-paper px-3 py-2">
-              <div className="flex items-center justify-between gap-2">
-                <code className="min-w-0 flex-1 truncate text-[11px] text-muted">{targetUrl}</code>
-                <CopyButton value={targetUrl} label="Copy" />
-              </div>
+            <div className="mt-3 flex items-center gap-2 rounded-lg border border-line bg-paper px-2.5 py-1.5 text-[11px]">
+              <span className="min-w-0 flex-1 truncate font-mono text-muted">{targetUrl}</span>
+              <button
+                type="button"
+                onClick={() => copyText('target', targetUrl)}
+                className="shrink-0 font-semibold text-ink hover:underline"
+              >
+                {copiedKey === 'target' ? 'Copied' : 'Copy'}
+              </button>
             </div>
 
-            <div className="mt-4 grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => downloadSvg('poster')} className="dg-btn dg-btn-primary dg-btn-sm">
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              <button type="button" onClick={downloadSvg} className="dg-btn dg-btn-primary dg-btn-sm">
                 <Download className="size-3.5" />
-                Poster SVG
+                SVG
               </button>
               <button
                 type="button"
                 disabled={downloadingPng}
-                onClick={() => downloadPng('poster')}
+                onClick={downloadPng}
                 className="dg-btn dg-btn-outline dg-btn-sm"
               >
                 <Download className="size-3.5" />
-                {downloadingPng ? 'Saving…' : 'Poster PNG'}
+                {downloadingPng ? '…' : 'PNG HD'}
               </button>
-              <button type="button" onClick={() => downloadSvg('qr')} className="dg-btn dg-btn-outline dg-btn-sm">
-                <QrCode className="size-3.5" />
-                QR SVG
-              </button>
-              <button
-                type="button"
-                disabled={downloadingPng}
-                onClick={() => downloadPng('qr')}
-                className="dg-btn dg-btn-outline dg-btn-sm"
-              >
-                <Download className="size-3.5" />
-                QR PNG (HD)
+              <button type="button" onClick={printPreview} className="dg-btn dg-btn-outline dg-btn-sm">
+                <Printer className="size-3.5" />
+                Print
               </button>
             </div>
-          </aside>
+          </div>
         </div>
-      ) : (
-        <div className="grid gap-5 lg:grid-cols-[380px_1fr] lg:items-start">
-          {/* Bulk Config (inherits active custom design!) */}
-          <section className="dg-card grid gap-4 p-5 sm:p-6">
+      ) : null}
+
+      {/* TAB 3: BULK EXPORT */}
+      {tab === 'bulk' ? (
+        <div className="rounded-xl border border-line bg-white p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-3">
             <div>
-              <h2 className="font-display text-[24px] leading-tight">Bulk table QR kit</h2>
-              <p className="mt-1 text-[13px] text-muted">
-                Every QR &amp; poster in this ZIP automatically uses your <strong>Custom QR Designer</strong> logo, colors, frame, and text — generated in memory with zero storage wasted.
+              <h2 className="text-[15.5px] font-semibold text-ink">Bulk Table QR Generator &amp; ZIP</h2>
+              <p className="text-[12px] text-muted">
+                Uses your current QR Designer style. Any new table labels are saved to your Floor Map automatically.
               </p>
             </div>
+            <span className="rounded-md bg-paper px-2.5 py-1 font-mono text-[12px] font-semibold text-ink">
+              {bulkCount} table{bulkCount === 1 ? '' : 's'}
+            </span>
+          </div>
 
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setBulkMode('range')}
-                className={cn(
-                  'rounded-lg border px-3 py-2 text-[12.5px] font-semibold',
-                  bulkMode === 'range' ? 'border-red bg-red/[0.06] text-red' : 'border-line text-muted',
-                )}
-              >
-                Number range
-              </button>
-              <button
-                type="button"
-                onClick={() => setBulkMode('list')}
-                className={cn(
-                  'rounded-lg border px-3 py-2 text-[12.5px] font-semibold',
-                  bulkMode === 'list' ? 'border-red bg-red/[0.06] text-red' : 'border-line text-muted',
-                )}
-              >
-                Custom list
-              </button>
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            <div className="grid gap-3">
+              <div className="grid grid-cols-2 gap-1 rounded-lg border border-line bg-paper p-0.5">
+                {(['range', 'list'] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => setBulkMode(m)}
+                    className={cn(
+                      'h-8 rounded-md text-[12px] font-medium',
+                      bulkMode === m ? 'bg-white text-ink shadow-xs' : 'text-muted',
+                    )}
+                  >
+                    {m === 'range' ? 'Number Range' : 'Custom List'}
+                  </button>
+                ))}
+              </div>
+
+              {bulkMode === 'range' ? (
+                <div className="grid grid-cols-3 gap-2">
+                  <label className="grid gap-1">
+                    <span className="text-[12px] font-medium">Prefix</span>
+                    <input className="dg-input font-mono" value={prefix} onChange={(e) => setPrefix(e.target.value)} />
+                  </label>
+                  <label className="grid gap-1">
+                    <span className="text-[12px] font-medium">Start</span>
+                    <input type="number" min={1} className="dg-input font-mono" value={startNum} onChange={(e) => setStartNum(Number(e.target.value) || 1)} />
+                  </label>
+                  <label className="grid gap-1">
+                    <span className="text-[12px] font-medium">End</span>
+                    <input type="number" min={1} className="dg-input font-mono" value={endNum} onChange={(e) => setEndNum(Number(e.target.value) || 1)} />
+                  </label>
+                </div>
+              ) : (
+                <label className="grid gap-1">
+                  <span className="text-[12px] font-medium">Table Labels (comma separated)</span>
+                  <textarea rows={3} className="dg-input font-mono text-[12.5px]" value={customList} onChange={(e) => setCustomList(e.target.value)} />
+                </label>
+              )}
+
+              <label className="grid gap-1">
+                <span className="text-[12px] font-medium">Zone</span>
+                <input className="dg-input" value={bulkZone} onChange={(e) => setBulkZone(e.target.value)} />
+              </label>
+
+              <label className="inline-flex cursor-pointer items-center gap-2 text-[12.5px] font-medium text-ink">
+                <input type="checkbox" checked={includePosters} onChange={(e) => setIncludePosters(e.target.checked)} className="size-4 accent-red" />
+                Include full print-ready Poster SVGs (in addition to QR SVGs)
+              </label>
             </div>
 
-            {bulkMode === 'range' ? (
-              <div className="grid grid-cols-3 gap-2.5">
-                <label className="block">
-                  <span className="mb-1 block text-[11.5px] font-semibold">Prefix</span>
-                  <input className="dg-input font-mono text-[13px]" value={prefix} onChange={(e) => setPrefix(e.target.value)} maxLength={12} />
-                </label>
-                <label className="block">
-                  <span className="mb-1 block text-[11.5px] font-semibold">From</span>
-                  <input type="number" min={1} max={500} className="dg-input font-mono text-[13px]" value={startNum} onChange={(e) => setStartNum(Number(e.target.value))} />
-                </label>
-                <label className="block">
-                  <span className="mb-1 block text-[11.5px] font-semibold">To</span>
-                  <input type="number" min={1} max={500} className="dg-input font-mono text-[13px]" value={endNum} onChange={(e) => setEndNum(Number(e.target.value))} />
-                </label>
-              </div>
-            ) : (
-              <label className="block">
-                <span className="mb-1 block text-[11.5px] font-semibold">Table labels (comma or newline)</span>
-                <textarea
-                  className="dg-input min-h-24 font-mono text-[12.5px]"
-                  value={customList}
-                  onChange={(e) => setCustomList(e.target.value)}
-                />
-              </label>
-            )}
-
-            <label className="block">
-              <span className="mb-1 block text-[11.5px] font-semibold">Zone / section</span>
-              <input className="dg-input text-[13.5px]" value={zone} onChange={(e) => setZone(e.target.value)} placeholder="Main Dining, Rooftop, Patio…" />
-            </label>
-
-            <label className="flex cursor-pointer items-center gap-2 text-[13px]">
-              <input
-                type="checkbox"
-                checked={includePosters}
-                onChange={(e) => setIncludePosters(e.target.checked)}
-                className="size-4 accent-[#800e16]"
-              />
-              Include custom branded print posters + plain QR SVGs
-            </label>
-
-            <div className="grid gap-2.5 border-t border-line pt-4">
+            <div className="grid content-start gap-3 rounded-xl border border-line bg-paper/50 p-4">
               <button
                 type="button"
-                disabled={bulkBusy !== null || tableLabels.length === 0}
-                onClick={downloadZip}
+                disabled={bulkBusy !== null || bulkCount === 0}
+                onClick={() => runBulk('download')}
                 className="dg-btn dg-btn-primary w-full"
               >
-                <FolderArchive className="size-4" aria-hidden="true" />
-                {bulkBusy === 'zip' ? 'Building ZIP…' : `Download branded ZIP (${tableLabels.length})`}
+                <FolderArchive className="size-4" />
+                {bulkBusy === 'zip' ? 'Generating ZIP…' : `Download ${bulkCount} QRs as ZIP`}
               </button>
 
-              <div className="flex gap-2">
-                <input
-                  type="email"
-                  className="dg-input flex-1 text-[13px]"
-                  placeholder="printer@example.com"
-                  value={bulkEmail}
-                  onChange={(e) => setBulkEmail(e.target.value)}
-                />
+              <div className="grid gap-2 border-t border-line pt-3">
+                <label className="grid gap-1">
+                  <span className="text-[12px] font-medium text-ink">Or email ZIP download link</span>
+                  <input
+                    type="email"
+                    className="dg-input"
+                    value={bulkEmail}
+                    onChange={(e) => setBulkEmail(e.target.value)}
+                    placeholder="designer@printshop.in"
+                  />
+                </label>
                 <button
                   type="button"
-                  disabled={bulkBusy !== null || tableLabels.length === 0}
-                  onClick={sendBulkEmail}
-                  className="dg-btn dg-btn-outline dg-btn-sm shrink-0"
+                  disabled={bulkBusy !== null || !bulkEmail.trim()}
+                  onClick={() => runBulk('email')}
+                  className="dg-btn dg-btn-outline w-full bg-white"
                 >
-                  <Mail className="size-3.5" aria-hidden="true" />
-                  {bulkBusy === 'email' ? 'Sending…' : 'Email'}
+                  <Mail className="size-4" />
+                  {bulkBusy === 'email' ? 'Sending…' : 'Email ZIP Link'}
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
-              {bulkMsg ? (
-                <p
-                  role="status"
+      {/* TAB 4: TRACKED LINKS */}
+      {tab === 'links' ? (
+        <div className="grid gap-4">
+          {links.length > 0 ? (
+            <div className="overflow-hidden rounded-xl border border-line bg-white">
+              <table className="dg-table">
+                <thead>
+                  <tr>
+                    <th>Label</th>
+                    <th>Channel</th>
+                    <th>Short URL</th>
+                    <th className="text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {links.map((l) => {
+                    const url = `${appUrl}/go/${l.code}`
+                    return (
+                      <tr key={l.id}>
+                        <td className="font-semibold text-ink">{l.label}</td>
+                        <td className="text-muted">{l.channelLabel}</td>
+                        <td className="font-mono text-[12px] text-muted">{url}</td>
+                        <td className="text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setUseCase('tracked')
+                                setSelectedLinkCode(l.code)
+                                setTab('designer')
+                              }}
+                              className="inline-flex h-7 items-center gap-1 rounded-md border border-line bg-white px-2 text-[11px] font-medium text-ink hover:border-ink/30"
+                            >
+                              <Palette className="size-3" /> Design QR
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => copyText(l.id, url)}
+                              className="inline-flex h-7 items-center gap-1 rounded-md border border-line bg-white px-2 text-[11px] font-medium text-ink"
+                            >
+                              {copiedKey === l.id ? <Check className="size-3 text-[#1f6a32]" /> : <Copy className="size-3" />}
+                              Copy
+                            </button>
+                            <a
+                              href={url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex size-7 items-center justify-center rounded-md border border-line bg-white text-muted hover:text-ink"
+                            >
+                              <ExternalLink className="size-3" />
+                            </a>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+          <LinkForm />
+        </div>
+      ) : null}
+
+      {/* Add Table Modal */}
+      {showAdd ? (
+        <Modal
+          title="Add Tables"
+          subtitle="Tables are saved immediately to Neon and synced to both QR Studio and Spatial Floor Command."
+          onClose={() => setShowAdd(false)}
+          widthClass="max-w-md"
+        >
+          <form onSubmit={handleAddTables} className="grid gap-3.5">
+            <div className="grid grid-cols-2 gap-1 rounded-lg border border-line bg-paper p-0.5">
+              {(['single', 'batch'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setAddMode(m)}
                   className={cn(
-                    'rounded-xl border px-3 py-2 text-[12.5px] font-medium',
-                    bulkMsg.ok
-                      ? 'border-[#cde0cc] bg-[#f3f8f2] text-[#224d28]'
-                      : 'border-pink-line bg-pink text-ink',
+                    'h-8 rounded-md text-[12px] font-medium',
+                    addMode === m ? 'bg-white text-ink shadow-xs' : 'text-muted',
                   )}
                 >
-                  {bulkMsg.text}
-                </p>
-              ) : null}
-            </div>
-          </section>
-
-          {/* Individual Table Grid */}
-          <section className="dg-card p-5 sm:p-6">
-            <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
-              <div>
-                <h2 className="text-[17px] font-semibold">Download one by one ({tableLabels.length})</h2>
-                <p className="text-[12px] text-muted">
-                  Styled with your active designer settings · Zone: {zone || 'Main Dining'}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setTab('designer')}
-                className="text-[12px] font-semibold text-red underline underline-offset-4"
-              >
-                Edit design
-              </button>
+                  {m === 'single' ? 'Single Table' : 'Quick Range'}
+                </button>
+              ))}
             </div>
 
-            {tableLabels.length === 0 ? (
-              <p className="py-8 text-center text-[13.5px] text-muted">Enter a valid range or list on the left.</p>
+            {addMode === 'single' ? (
+              <label className="grid gap-1">
+                <span className="text-[12px] font-semibold text-ink">Table Label *</span>
+                <input required autoFocus className="dg-input font-mono" value={newLabel} onChange={(e) => setNewLabel(e.target.value)} placeholder="T1, A4, VIP-1" />
+              </label>
             ) : (
-              <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {tableLabels.map((lbl) => {
-                  const params = new URLSearchParams({
-                    label: lbl,
-                    template,
-                    logo: logoMode === 'none' ? '0' : '1',
-                    primary: primaryColor,
-                    qrColor,
-                    paper: paperColor,
-                    download: '1',
-                  })
-                  const posterUrl = `/api/qr/table?${params.toString()}`
-                  const qrUrl = `/api/qr/table?${params.toString()}&kind=qr`
-                  return (
-                    <div key={lbl} className="rounded-xl border border-line bg-paper/60 p-3.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[14px] font-semibold text-ink">{lbl}</span>
-                        <span className="text-[11px] text-muted">{zone}</span>
-                      </div>
-                      <div className="mt-3 flex flex-wrap gap-1.5">
-                        <a href={posterUrl} className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-2.5 py-1 text-[11.5px] font-semibold hover:border-red hover:text-red">
-                          <Download className="size-3" aria-hidden="true" />
-                          Poster
-                        </a>
-                        <a href={qrUrl} className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-2.5 py-1 text-[11.5px] font-semibold hover:border-ink">
-                          <Download className="size-3" aria-hidden="true" />
-                          QR SVG
-                        </a>
-                      </div>
-                    </div>
-                  )
-                })}
+              <div className="grid grid-cols-3 gap-2">
+                <label className="grid gap-1">
+                  <span className="text-[12px] font-semibold">Prefix</span>
+                  <input className="dg-input font-mono" value={newPrefix} onChange={(e) => setNewPrefix(e.target.value)} />
+                </label>
+                <label className="grid gap-1">
+                  <span className="text-[12px] font-semibold">From</span>
+                  <input type="number" min={1} max={500} className="dg-input font-mono" value={newStart} onChange={(e) => setNewStart(Number(e.target.value) || 1)} />
+                </label>
+                <label className="grid gap-1">
+                  <span className="text-[12px] font-semibold">To</span>
+                  <input type="number" min={1} max={500} className="dg-input font-mono" value={newEnd} onChange={(e) => setNewEnd(Number(e.target.value) || 1)} />
+                </label>
               </div>
             )}
-          </section>
-        </div>
-      )}
+
+            <div className="grid grid-cols-2 gap-3">
+              <label className="grid gap-1">
+                <span className="text-[12px] font-semibold">Zone</span>
+                <input className="dg-input" value={newZone} onChange={(e) => setNewZone(e.target.value)} placeholder="Main Dining" />
+              </label>
+              <label className="grid gap-1">
+                <span className="text-[12px] font-semibold">Seats</span>
+                <input type="number" min={1} max={24} className="dg-input font-mono" value={newSeats} onChange={(e) => setNewSeats(Math.max(1, Math.min(24, Number(e.target.value) || 4)))} />
+              </label>
+            </div>
+
+            {addErr ? <p className="text-[12px] font-medium text-red">{addErr}</p> : null}
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button type="button" onClick={() => setShowAdd(false)} className="dg-btn dg-btn-outline dg-btn-sm">
+                Cancel
+              </button>
+              <button type="submit" disabled={adding} className="dg-btn dg-btn-primary dg-btn-sm">
+                {adding ? 'Creating…' : addMode === 'batch' ? 'Create Range' : 'Create Table'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      ) : null}
     </div>
   )
 }

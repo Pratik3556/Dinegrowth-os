@@ -59,8 +59,16 @@ export async function POST(request: Request) {
   if (body.kind === 'qr') {
     const svg = await generateQrSvg(target, design.qrColor ?? theme.ink, {
       lightColor: design.qrBgColor ?? '#ffffff',
+      eyeColor: design.eyeColor,
+      gradientColor: design.qrColor2,
+      useGradient: design.qrGradient,
+      dotStyle: design.dotStyle,
+      eyeStyle: design.eyeStyle,
+      errorLevel: design.errorLevel,
       logoDataUri,
       logoShape: design.logoShape ?? 'rounded',
+      logoScale: design.logoScale,
+      scanBrackets: design.scanBrackets,
     })
     return new Response(svg, {
       headers: {
