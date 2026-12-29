@@ -1,10 +1,9 @@
 'use client'
 
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import {
-  Box,
   Check,
   CheckCircle2,
   Circle,
@@ -13,6 +12,7 @@ import {
   ExternalLink,
   Layers,
   Loader2,
+  Moon,
   Move,
   Plus,
   Printer,
@@ -20,12 +20,19 @@ import {
   ReceiptText,
   RotateCw,
   Save,
+  Sun,
+  Sunset,
   Trash2,
   Trees,
   Users,
   X,
 } from 'lucide-react'
-import type { CanvasTable, CanvasTableState } from '@/components/dashboard/floor-3d-canvas'
+import {
+  resolveIstSky,
+  type CanvasTable,
+  type CanvasTableState,
+  type TimeOfDayMode,
+} from '@/components/dashboard/floor-3d-canvas'
 import {
   FLOOR_MATERIALS,
   FLOOR_PROP_CATALOG,
@@ -45,7 +52,7 @@ const Floor3DCanvas = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="flex h-[520px] items-center justify-center bg-paper text-[13px] text-muted">
+      <div className="flex h-[600px] items-center justify-center bg-paper text-[13px] text-muted">
         <Loader2 className="mr-2 size-4 animate-spin" /> Loading 3D dining room…
       </div>
     ),
@@ -146,15 +153,16 @@ export function OwnerFloorMap({
 
   const [editMode, setEditMode] = useState(false)
   const [placingProp, setPlacingProp] = useState<FloorPropKind | null>(null)
-  const [selectedEntity, setSelectedEntity] = useState<{ type: 'table' | 'prop'; id: string } | null>(
-    initialTables[0] ? { type: 'table', id: initialTables[0].id } : null,
-  )
+  // Start NULL so the 3D Floor Map takes FULL 100% tab width! Side panel appears only when editing or inspecting a clicked table/prop.
+  const [selectedEntity, setSelectedEntity] = useState<{ type: 'table' | 'prop'; id: string } | null>(null)
+  const [timeMode, setTimeMode] = useState<TimeOfDayMode>('auto')
+  const [skyNow, setSkyNow] = useState(() => resolveIstSky('auto'))
   const [cameraCommand, setCameraCommand] = useState<{ kind: 'orbit' | 'top' | 'reset'; seq: number }>({
     kind: 'orbit',
     seq: 0,
   })
   const [saving, setSaving] = useState(false)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [busyPayId, setBusyPayId] = useState<string | null>(null)
 
@@ -175,9 +183,17 @@ export function OwnerFloorMap({
   const [addingTable, setAddingTable] = useState(false)
   const [addError, setAddError] = useState<string | null>(null)
 
-  function flash(text: string) {
-    setNotice(text)
-    setTimeout(() => setNotice(null), 3200)
+  // Refresh IST sky automatically every minute
+  useEffect(() => {
+    setSkyNow(resolveIstSky(timeMode))
+    if (timeMode !== 'auto') return
+    const timer = setInterval(() => setSkyNow(resolveIstSky('auto')), 60_000)
+    return () => clearInterval(timer)
+  }, [timeMode])
+
+  function flash(text: string, ok = true) {
+    setNotice({ ok, text })
+    setTimeout(() => setNotice(null), 3500)
   }
 
   const refreshData = useCallback(async () => {
@@ -256,6 +272,9 @@ export function OwnerFloorMap({
     : []
   const selectedState: CanvasTableState = selectedTable ? getTableState(selectedTable) : 'available'
 
+  // Side drawer shows ONLY when in Edit Mode OR when a table/prop is explicitly clicked!
+  const showInspector = editMode || Boolean(selectedTable) || Boolean(selectedProp)
+
   const occupiedTables = tables.filter((t) => sessionByLabel.has(t.label.toLowerCase())).length
   const totalSeats = tables.reduce((s, t) => s + t.seats, 0)
   const occupiedSeats = tables
@@ -278,7 +297,7 @@ export function OwnerFloorMap({
     const clean = zoneNameInput.trim()
     if (!clean) return
     if (zones.some((z) => z.name.toLowerCase() === clean.toLowerCase())) {
-      flash(`Zone "${clean}" already exists.`)
+      flash(`Zone "${clean}" already exists.`, false)
       return
     }
     const newZone: FloorZone = {
@@ -292,10 +311,38 @@ export function OwnerFloorMap({
     }
     setZones((prev) => [...prev, newZone])
     setActiveZoneName(clean)
+    setSelectedEntity(null)
     setZoneNameInput('')
     setShowAddZone(false)
     setEditMode(true)
-    flash(`Created "${clean}" zone — add tables or trees/fountains and hit Save!`)
+    flash(`Created "${clean}" zone. Add tables or decor and click Save 3D Plan.`)
+  }
+
+  async function deleteZone(target: FloorZone) {
+    const count = tables.filter((t) => t.zone.toLowerCase() === target.name.toLowerCase()).length
+    if (count > 0) {
+      flash(`Remove or move all ${count} table${count === 1 ? '' : 's'} in "${target.name}" before deleting it.`, false)
+      return
+    }
+    if (zones.length <= 1) {
+      flash('You need at least one zone on your floor plan.', false)
+      return
+    }
+    if (!window.confirm(`Delete zone "${target.name}" and its 3D decor?`)) return
+
+    const nextZones = zones.filter((z) => z.id !== target.id)
+    const nextProps = props.filter((p) => p.zone.toLowerCase() !== target.name.toLowerCase())
+    setZones(nextZones)
+    setProps(nextProps)
+    setActiveZoneName(nextZones[0]!.name)
+    setSelectedEntity(null)
+
+    await fetch('/api/tables/scene', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ zones: nextZones, props: nextProps }),
+    }).catch(() => undefined)
+    flash(`Deleted zone "${target.name}".`)
   }
 
   function changeActiveZoneMaterial(mat: FloorMaterial) {
@@ -334,11 +381,13 @@ export function OwnerFloorMap({
       }
       const results = await Promise.all(reqs)
       if (results.some((r) => !r.ok)) {
-        flash('Could not save everything — please try again.')
+        flash('Could not save everything — please try again.', false)
         return
       }
+      // Close edit mode & inspector so floor map immediately returns to FULL TAB width!
       setEditMode(false)
       setPlacingProp(null)
+      setSelectedEntity(null)
       flash('3D floor plan saved.')
     } finally {
       setSaving(false)
@@ -352,22 +401,8 @@ export function OwnerFloorMap({
     try {
       const payload =
         addMode === 'batch'
-          ? {
-              mode: 'batch',
-              prefix: newPrefix,
-              start: newStart,
-              end: newEnd,
-              zone: activeZone.name,
-              seats: newSeats,
-              shape: newShape,
-            }
-          : {
-              mode: 'single',
-              label: newLabel.trim(),
-              zone: activeZone.name,
-              seats: newSeats,
-              shape: newShape,
-            }
+          ? { mode: 'batch', prefix: newPrefix, start: newStart, end: newEnd, zone: activeZone.name, seats: newSeats, shape: newShape }
+          : { mode: 'single', label: newLabel.trim(), zone: activeZone.name, seats: newSeats, shape: newShape }
       const res = await fetch('/api/tables', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -391,7 +426,6 @@ export function OwnerFloorMap({
           return { ...t, layoutX: t.layoutX ?? def.x, layoutY: t.layoutY ?? def.y, shape: t.shape || 'square' }
         }),
       ])
-      if (created[0]) setSelectedEntity({ type: 'table', id: created[0].id })
       setNewLabel('')
       setShowAddTable(false)
       flash(
@@ -413,7 +447,7 @@ export function OwnerFloorMap({
     })
     const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }
     if (!res.ok || !json.ok) {
-      flash(json.error ?? 'Could not delete table.')
+      flash(json.error ?? 'Could not delete table.', false)
       return
     }
     setTables((prev) => prev.filter((t) => t.id !== table.id))
@@ -431,7 +465,7 @@ export function OwnerFloorMap({
       })
       if (!res.ok) {
         const d = (await res.json().catch(() => ({}))) as { error?: string }
-        flash(d.error ?? 'Serve all orders first before closing the bill.')
+        flash(d.error ?? 'Serve all orders first before closing the bill.', false)
         return
       }
       await refreshData()
@@ -461,18 +495,20 @@ export function OwnerFloorMap({
     setTimeout(() => setCopiedId(null), 1500)
   }
 
+  const SkyIcon = skyNow === 'night' ? Moon : skyNow === 'sunset' ? Sunset : Sun
+
   return (
     <div
-      className="flex flex-col overflow-hidden rounded-2xl border shadow-[0_14px_40px_rgba(36,21,20,0.06)]"
+      className="relative flex flex-col overflow-hidden rounded-2xl border shadow-[0_14px_40px_rgba(36,21,20,0.06)]"
       style={{ backgroundColor: brand.surface, borderColor: brand.line }}
     >
-      {/* Top Bar: Zones + Camera + Edit/Save */}
+      {/* Top Compact Toolbar */}
       <div
-        className="flex flex-wrap items-center justify-between gap-2.5 border-b px-4 py-2.5"
+        className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2"
         style={{ borderColor: brand.line, backgroundColor: brand.paper }}
       >
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-1 inline-flex items-center gap-1.5 rounded-full border border-[#cde0cc] bg-[#f3f8f2] px-2.5 py-0.5 text-[11px] font-semibold text-[#1f6a32]">
+          <span className="mr-0.5 inline-flex items-center gap-1.5 rounded-full border border-[#cde0cc] bg-[#f3f8f2] px-2.5 py-0.5 text-[11px] font-semibold text-[#1f6a32]">
             <span className={cn('size-1.5 rounded-full bg-[#1f6a32]', liveState === 'live' && 'animate-pulse')} />
             Live
           </span>
@@ -481,22 +517,43 @@ export function OwnerFloorMap({
             const count = tables.filter((t) => t.zone.toLowerCase() === z.name.toLowerCase()).length
             const active = z.name === activeZone.name
             return (
-              <button
-                key={z.id}
-                type="button"
-                onClick={() => setActiveZoneName(z.name)}
-                className={cn(
-                  'h-7.5 rounded-full border px-3 text-[11.5px] font-semibold transition-colors',
-                  active ? 'text-white' : 'bg-white text-muted hover:text-ink',
-                )}
-                style={
-                  active
-                    ? { backgroundColor: brand.ink, borderColor: brand.ink }
-                    : { borderColor: brand.line }
-                }
-              >
-                {z.name} <span className="ml-0.5 opacity-70">{count}</span>
-              </button>
+              <div key={z.id} className="inline-flex items-center">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveZoneName(z.name)
+                    setSelectedEntity(null)
+                  }}
+                  className={cn(
+                    'h-7.5 border px-3 text-[11.5px] font-semibold transition-colors',
+                    canEditLayout && editMode && zones.length > 1 ? 'rounded-l-full border-r-0' : 'rounded-full',
+                    active ? 'text-white' : 'bg-white text-muted hover:text-ink',
+                  )}
+                  style={
+                    active
+                      ? { backgroundColor: brand.ink, borderColor: brand.ink }
+                      : { borderColor: brand.line }
+                  }
+                >
+                  {z.name} <span className="ml-0.5 opacity-70">{count}</span>
+                </button>
+                {canEditLayout && editMode && zones.length > 1 ? (
+                  <button
+                    type="button"
+                    onClick={() => void deleteZone(z)}
+                    title={count > 0 ? `Remove ${count} table(s) first to delete ${z.name}` : `Delete ${z.name}`}
+                    className={cn(
+                      'inline-flex h-7.5 items-center rounded-r-full border px-2 text-[10px] transition-colors',
+                      count > 0
+                        ? 'bg-white text-muted/45 hover:text-red'
+                        : 'bg-white text-muted hover:bg-red/[0.06] hover:text-red',
+                    )}
+                    style={{ borderColor: active ? brand.ink : brand.line }}
+                  >
+                    <Trash2 className="size-3" />
+                  </button>
+                ) : null}
+              </div>
             )
           })}
 
@@ -513,12 +570,25 @@ export function OwnerFloorMap({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          {/* IST Time-of-Day Sky Switcher */}
+          <button
+            type="button"
+            onClick={() =>
+              setTimeMode((m) => (m === 'auto' ? 'day' : m === 'day' ? 'sunset' : m === 'sunset' ? 'night' : 'auto'))
+            }
+            title="Cycle sky lighting (Auto IST → Day → Sunset → Night)"
+            className="inline-flex h-7.5 items-center gap-1.5 rounded-full border bg-white px-2.5 text-[11px] font-semibold text-ink hover:border-ink/40"
+            style={{ borderColor: brand.line }}
+          >
+            <SkyIcon className="size-3.5" style={{ color: skyNow === 'night' ? '#4768a8' : '#d97706' }} />
+            <span className="capitalize">{timeMode === 'auto' ? `IST · ${skyNow}` : timeMode}</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setCameraCommand((c) => ({ kind: 'orbit', seq: c.seq + 1 }))}
             className="inline-flex h-7.5 items-center gap-1 rounded-full border bg-white px-2.5 text-[11px] font-semibold text-ink hover:border-ink/40"
             style={{ borderColor: brand.line }}
-            title="3D Angle"
           >
             <Compass className="size-3.5" /> 3D
           </button>
@@ -527,7 +597,6 @@ export function OwnerFloorMap({
             onClick={() => setCameraCommand((c) => ({ kind: 'top', seq: c.seq + 1 }))}
             className="inline-flex h-7.5 items-center gap-1 rounded-full border bg-white px-2.5 text-[11px] font-semibold text-ink hover:border-ink/40"
             style={{ borderColor: brand.line }}
-            title="Top View"
           >
             <Layers className="size-3.5" /> Top
           </button>
@@ -539,6 +608,7 @@ export function OwnerFloorMap({
                 onClick={() => {
                   setEditMode(false)
                   setPlacingProp(null)
+                  setSelectedEntity(null)
                 }}
                 className="dg-btn dg-btn-outline dg-btn-sm bg-white"
               >
@@ -581,15 +651,15 @@ export function OwnerFloorMap({
         </div>
       </div>
 
-      {/* Decor & Zone Floor Material Bar (visible when designing!) */}
+      {/* Decor & Floor Surface Bar (ONLY visible in Design & Decor mode — clean wrapping!) */}
       {editMode ? (
         <div
-          className="flex flex-col gap-2 border-b px-4 py-2.5 lg:flex-row lg:items-center lg:justify-between"
+          className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2"
           style={{ borderColor: brand.line, backgroundColor: `${brand.primary}08` }}
         >
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 inline-flex items-center gap-1 text-[11px] font-semibold text-ink">
-              <Trees className="size-3.5" style={{ color: brand.primary }} /> Place 3D Decor:
+            <span className="mr-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-ink">
+              <Trees className="size-3.5" style={{ color: brand.primary }} /> Decor:
             </span>
             {FLOOR_PROP_CATALOG.map((p) => {
               const active = placingProp === p.kind
@@ -613,8 +683,9 @@ export function OwnerFloorMap({
               )
             })}
           </div>
-          <div className="flex flex-wrap items-center gap-1">
-            <span className="mr-1 text-[11px] font-semibold text-muted">Floor:</span>
+
+          <div className="flex items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-muted">Floor:</span>
             {FLOOR_MATERIALS.map((m) => (
               <button
                 key={m.key}
@@ -622,8 +693,8 @@ export function OwnerFloorMap({
                 title={m.label}
                 onClick={() => changeActiveZoneMaterial(m.key)}
                 className={cn(
-                  'size-6 rounded-full border-2 transition-transform hover:scale-110',
-                  activeZone.floorMaterial === m.key ? 'border-ink scale-110' : 'border-white',
+                  'size-5.5 rounded-full border-2 transition-transform hover:scale-110',
+                  activeZone.floorMaterial === m.key ? 'scale-110 border-ink' : 'border-white',
                 )}
                 style={{ backgroundColor: m.color }}
               />
@@ -634,18 +705,21 @@ export function OwnerFloorMap({
 
       {notice ? (
         <div
-          className="flex items-center justify-between border-b px-4 py-1.5 text-[12px] font-medium"
-          style={{ borderColor: brand.line, backgroundColor: '#edf7ef', color: '#1f6a32' }}
+          className={cn(
+            'flex items-center justify-between border-b px-4 py-1.5 text-[12px] font-medium',
+            notice.ok ? 'bg-[#edf7ef] text-[#1f6a32]' : 'bg-red/[0.06] text-red',
+          )}
+          style={{ borderColor: brand.line }}
         >
-          <span>{notice}</span>
+          <span>{notice.text}</span>
           <button type="button" onClick={() => setNotice(null)}>
             <X className="size-3.5" />
           </button>
         </div>
       ) : null}
 
-      {/* Main Split: True 3D World + Right Inspector */}
-      <div className="grid lg:grid-cols-[1fr_308px]">
+      {/* FULL-TAB 3D WORLD (Inspector overlays ONLY when editing or when a table/decor is clicked!) */}
+      <div className="relative w-full">
         <Floor3DCanvas
           tables={zoneTables}
           props={zoneProps}
@@ -653,11 +727,12 @@ export function OwnerFloorMap({
           getTableState={getTableState}
           floorMaterial={activeZone.floorMaterial}
           primaryColor={brand.primary}
-          paperColor={brand.paper}
+          skyMode={skyNow}
           selectedEntity={selectedEntity}
           editMode={editMode}
           placingPropKind={placingProp}
           cameraCommand={cameraCommand}
+          heightClass="h-[calc(100vh-230px)] min-h-[500px] max-h-[760px]"
           onSelectTable={(id) => setSelectedEntity({ type: 'table', id })}
           onSelectProp={(id) => setSelectedEntity({ type: 'prop', id })}
           onMoveTable={(id, lx, ly) =>
@@ -669,260 +744,276 @@ export function OwnerFloorMap({
           onPlaceProp={handlePlaceProp}
         />
 
-        {/* Right Inspector Panel */}
-        <aside className="flex flex-col border-t bg-white p-4 lg:border-l lg:border-t-0" style={{ borderColor: brand.line }}>
-          {selectedProp ? (
-            <div className="grid gap-4">
-              <div className="flex items-start justify-between border-b pb-3" style={{ borderColor: brand.line }}>
-                <div>
-                  <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">3D Decor</p>
-                  <h2 className="text-[18px] font-semibold capitalize text-ink">
-                    {FLOOR_PROP_CATALOG.find((c) => c.kind === selectedProp.kind)?.label ?? selectedProp.kind}
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setProps((prev) => prev.filter((p) => p.id !== selectedProp.id))
-                    setSelectedEntity(null)
-                  }}
-                  className="inline-flex size-8 items-center justify-center rounded-lg border text-muted hover:text-red"
-                  style={{ borderColor: brand.line }}
-                  title="Remove decor"
-                >
-                  <Trash2 className="size-3.5" />
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={() =>
-                  setProps((prev) =>
-                    prev.map((p) => (p.id === selectedProp.id ? { ...p, rotation: (p.rotation + 45) % 360 } : p)),
-                  )
-                }
-                className="dg-btn dg-btn-outline dg-btn-sm w-full"
-              >
-                <RotateCw className="size-3.5" /> Rotate 45° ({selectedProp.rotation}°)
-              </button>
-              <label className="grid gap-1.5 text-[12px] font-medium text-ink">
-                <span>Size ({selectedProp.scale.toFixed(1)}×)</span>
-                <input
-                  type="range"
-                  min={0.6}
-                  max={2}
-                  step={0.1}
-                  value={selectedProp.scale}
-                  onChange={(e) =>
-                    setProps((prev) =>
-                      prev.map((p) => (p.id === selectedProp.id ? { ...p, scale: Number(e.target.value) } : p)),
-                    )
-                  }
-                  className="accent-ink"
-                />
-              </label>
-              <p className="text-[11.5px] text-muted">Click Save 3D Plan at the top to keep your changes.</p>
-            </div>
-          ) : selectedTable ? (
-            <div className="flex flex-1 flex-col gap-3.5">
-              <div className="flex items-start justify-between gap-2 border-b pb-3" style={{ borderColor: brand.line }}>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="font-mono text-[18px] font-bold text-ink">Table {selectedTable.label}</h2>
-                    <span
-                      className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
-                      style={{ backgroundColor: stateLabel[selectedState].bg, color: stateLabel[selectedState].color }}
-                    >
-                      {stateLabel[selectedState].text}
-                    </span>
+        {/* Floating Side Drawer (hidden in normal full-tab view!) */}
+        {showInspector && (selectedProp || selectedTable) ? (
+          <aside
+            className="absolute bottom-3 right-3 top-3 z-20 flex w-[300px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-2xl border bg-white/95 p-4 shadow-2xl backdrop-blur-md"
+            style={{ borderColor: brand.line }}
+          >
+            {selectedProp ? (
+              <div className="grid gap-3.5">
+                <div className="flex items-start justify-between border-b pb-2.5" style={{ borderColor: brand.line }}>
+                  <div>
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">3D Decor</p>
+                    <h2 className="text-[17px] font-semibold capitalize text-ink">
+                      {FLOOR_PROP_CATALOG.find((c) => c.kind === selectedProp.kind)?.label ?? selectedProp.kind}
+                    </h2>
                   </div>
-                  <p className="mt-0.5 text-[11.5px] text-muted">
-                    {selectedTable.zone} · {selectedTable.seats} seats · {selectedTable.shape}
-                  </p>
-                </div>
-                <div className="flex gap-1">
-                  <Link
-                    href={`/dashboard/qr?table=${encodeURIComponent(selectedTable.qrCode)}`}
-                    className="inline-flex size-8 items-center justify-center rounded-lg border bg-paper/60 text-muted hover:text-ink"
-                    style={{ borderColor: brand.line }}
-                    title="Design Table QR"
-                  >
-                    <QrCode className="size-3.5" />
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => copyQr(selectedTable)}
-                    className="inline-flex size-8 items-center justify-center rounded-lg border bg-paper/60 text-muted hover:text-ink"
-                    style={{ borderColor: brand.line }}
-                    title="Copy Table Link"
-                  >
-                    {copiedId === selectedTable.id ? <Check className="size-3.5 text-[#1f6a32]" /> : <Copy className="size-3.5" />}
-                  </button>
-                  {canEditLayout ? (
+                  <div className="flex gap-1">
                     <button
                       type="button"
-                      onClick={() => deleteTable(selectedTable)}
-                      className="inline-flex size-8 items-center justify-center rounded-lg border bg-paper/60 text-muted hover:text-red"
+                      onClick={() => {
+                        setProps((prev) => prev.filter((p) => p.id !== selectedProp.id))
+                        setSelectedEntity(null)
+                      }}
+                      className="inline-flex size-7 items-center justify-center rounded-md border text-muted hover:text-red"
                       style={{ borderColor: brand.line }}
-                      title="Delete Table"
                     >
                       <Trash2 className="size-3.5" />
                     </button>
-                  ) : null}
-                </div>
-              </div>
-
-              {editMode ? (
-                <div className="grid gap-2.5 rounded-xl border p-3" style={{ borderColor: brand.line, backgroundColor: brand.paper }}>
-                  <div className="grid grid-cols-4 gap-1">
-                    {(['square', 'round', 'rect', 'booth'] as const).map((shape) => (
-                      <button
-                        key={shape}
-                        type="button"
-                        onClick={() =>
-                          setTables((prev) => prev.map((t) => (t.id === selectedTable.id ? { ...t, shape } : t)))
-                        }
-                        className={cn('h-7 rounded-md border text-[10.5px] font-medium capitalize', selectedTable.shape === shape ? 'text-white' : 'bg-white text-muted')}
-                        style={selectedTable.shape === shape ? { backgroundColor: brand.primary, borderColor: brand.primary } : { borderColor: brand.line }}
-                      >
-                        {shape}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <select
-                      value={selectedTable.zone}
-                      onChange={(e) =>
-                        setTables((prev) => prev.map((t) => (t.id === selectedTable.id ? { ...t, zone: e.target.value } : t)))
-                      }
-                      className="dg-input py-1.5 text-[12px]"
+                    <button
+                      type="button"
+                      onClick={() => setSelectedEntity(null)}
+                      className="inline-flex size-7 items-center justify-center rounded-md border text-muted hover:text-ink"
+                      style={{ borderColor: brand.line }}
                     >
-                      {zones.map((z) => (
-                        <option key={z.id} value={z.name}>{z.name}</option>
-                      ))}
-                    </select>
-                    <input
-                      type="number"
-                      min={1}
-                      max={24}
-                      value={selectedTable.seats}
-                      onChange={(e) =>
-                        setTables((prev) => prev.map((t) => (t.id === selectedTable.id ? { ...t, seats: Math.max(1, Math.min(24, Number(e.target.value) || 2)) } : t)))
-                      }
-                      className="dg-input py-1.5 font-mono text-[12px]"
-                    />
+                      <X className="size-3.5" />
+                    </button>
                   </div>
                 </div>
-              ) : null}
-
-              {selectedSession ? (
-                <>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="rounded-xl border p-2.5" style={{ borderColor: brand.line, backgroundColor: brand.paper }}>
-                      <p className="text-[10px] font-medium uppercase text-muted">Bill</p>
-                      <p className="font-mono text-[17px] font-bold tabular-nums text-ink">{formatInr(selectedSession.totalInr)}</p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setProps((prev) =>
+                      prev.map((p) => (p.id === selectedProp.id ? { ...p, rotation: (p.rotation + 45) % 360 } : p)),
+                    )
+                  }
+                  className="dg-btn dg-btn-outline dg-btn-sm w-full"
+                >
+                  <RotateCw className="size-3.5" /> Rotate 45° ({selectedProp.rotation}°)
+                </button>
+                <label className="grid gap-1.5 text-[12px] font-medium text-ink">
+                  <span>Size ({selectedProp.scale.toFixed(1)}×)</span>
+                  <input
+                    type="range"
+                    min={0.6}
+                    max={2}
+                    step={0.1}
+                    value={selectedProp.scale}
+                    onChange={(e) =>
+                      setProps((prev) =>
+                        prev.map((p) => (p.id === selectedProp.id ? { ...p, scale: Number(e.target.value) } : p)),
+                      )
+                    }
+                    className="accent-ink"
+                  />
+                </label>
+              </div>
+            ) : selectedTable ? (
+              <div className="flex flex-1 flex-col gap-3 overflow-hidden">
+                <div className="flex items-start justify-between gap-2 border-b pb-2.5" style={{ borderColor: brand.line }}>
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <h2 className="font-mono text-[17px] font-bold text-ink">Table {selectedTable.label}</h2>
+                      <span
+                        className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                        style={{ backgroundColor: stateLabel[selectedState].bg, color: stateLabel[selectedState].color }}
+                      >
+                        {stateLabel[selectedState].text}
+                      </span>
                     </div>
-                    <div className="rounded-xl border p-2.5" style={{ borderColor: brand.line, backgroundColor: brand.paper }}>
-                      <p className="text-[10px] font-medium uppercase text-muted">Seated</p>
-                      <p className="font-mono text-[17px] font-bold tabular-nums" style={{ color: brand.primary }}>{formatDwell(selectedSession.openedAt)}</p>
-                    </div>
+                    <p className="text-[11px] text-muted">
+                      {selectedTable.zone} · {selectedTable.seats} seats · {selectedTable.shape}
+                    </p>
                   </div>
-                  <div className="no-scrollbar flex-1 space-y-2 overflow-y-auto">
-                    {selectedOrders.map((ord) => (
-                      <div key={ord.id} className="rounded-xl border p-2.5 text-[11.5px]" style={{ borderColor: brand.line, backgroundColor: brand.paper }}>
-                        <div className="flex justify-between font-mono font-semibold text-ink">
-                          <span>{ord.orderNumber}</span>
-                          <span>{formatInr(ord.totalInr)}</span>
-                        </div>
-                        <div className="mt-1.5 flex gap-1">
-                          {ORDER_PIPELINE.map((st, sIdx) => (
-                            <span key={st.key} className="h-1 flex-1 rounded-full" style={{ backgroundColor: sIdx <= pipelineIdx(ord.status) ? brand.primary : brand.line }} />
-                          ))}
-                        </div>
-                        <ul className="mt-1.5 space-y-0.5 text-ink">
-                          {ord.items.map((it) => (
-                            <li key={it.id} className="flex items-center gap-1.5">
-                              {it.prepared ? <CheckCircle2 className="size-3 text-[#1f6a32]" /> : <Circle className="size-3 text-muted/40" />}
-                              <span><strong>{it.quantity}×</strong> {it.nameSnapshot}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="grid gap-2 border-t pt-2.5" style={{ borderColor: brand.line }}>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <Link href={`/dashboard/tables/${selectedSession.id}/bill`} className="dg-btn dg-btn-outline dg-btn-sm">
-                        <ReceiptText className="size-3.5" /> Bill
-                      </Link>
-                      {selectedOrders[0] ? (
-                        <Link href={`/dashboard/orders/${selectedOrders[0].id}/print`} target="_blank" className="dg-btn dg-btn-outline dg-btn-sm">
-                          <Printer className="size-3.5" /> Print
-                        </Link>
-                      ) : null}
-                    </div>
-                    {selectedSession.canMarkPaid ? (
-                      <button type="button" disabled={busyPayId === selectedSession.id} onClick={() => markPaid(selectedSession.id)} className="dg-btn dg-btn-sm w-full bg-[#1f6a32] text-white">
-                        Mark Paid ({formatInr(selectedSession.totalInr)})
+                  <div className="flex gap-1">
+                    <Link
+                      href={`/dashboard/qr?table=${encodeURIComponent(selectedTable.qrCode)}`}
+                      className="inline-flex size-7 items-center justify-center rounded-md border text-muted hover:text-ink"
+                      style={{ borderColor: brand.line }}
+                      title="Design Table QR"
+                    >
+                      <QrCode className="size-3.5" />
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => copyQr(selectedTable)}
+                      className="inline-flex size-7 items-center justify-center rounded-md border text-muted hover:text-ink"
+                      style={{ borderColor: brand.line }}
+                    >
+                      {copiedId === selectedTable.id ? <Check className="size-3.5 text-[#1f6a32]" /> : <Copy className="size-3.5" />}
+                    </button>
+                    {canEditLayout ? (
+                      <button
+                        type="button"
+                        onClick={() => deleteTable(selectedTable)}
+                        className="inline-flex size-7 items-center justify-center rounded-md border text-muted hover:text-red"
+                        style={{ borderColor: brand.line }}
+                      >
+                        <Trash2 className="size-3.5" />
                       </button>
                     ) : null}
-                  </div>
-                </>
-              ) : (
-                <div className="flex flex-1 flex-col items-center justify-center gap-2.5 text-center">
-                  <div className="flex size-11 items-center justify-center rounded-2xl" style={{ backgroundColor: `${brand.primary}12`, color: brand.primary }}>
-                    <Users className="size-5" />
-                  </div>
-                  <p className="text-[13px] font-semibold text-ink">Open &amp; ready for guests</p>
-                  <div className="flex flex-wrap justify-center gap-2">
-                    <a href={`${appUrl}/r/${restaurantSlug}/dine-${selectedTable.qrCode}`} target="_blank" rel="noopener noreferrer" className="dg-btn dg-btn-outline dg-btn-sm">
-                      Menu <ExternalLink className="size-3" />
-                    </a>
-                    <Link href="/dashboard/waiter" className="dg-btn dg-btn-sm text-white" style={{ backgroundColor: brand.primary }}>
-                      Take Order
-                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedEntity(null)}
+                      className="inline-flex size-7 items-center justify-center rounded-md border text-muted hover:text-ink"
+                      style={{ borderColor: brand.line }}
+                    >
+                      <X className="size-3.5" />
+                    </button>
                   </div>
                 </div>
-              )}
-            </div>
-          ) : (
-            <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center text-muted">
-              <Box className="size-7 opacity-50" />
-              <p className="text-[12.5px]">Click any table or 3D decor item in <strong>{activeZone.name}</strong> to inspect or customize it.</p>
-            </div>
-          )}
-        </aside>
+
+                {editMode ? (
+                  <div className="grid gap-2 rounded-xl border p-2.5" style={{ borderColor: brand.line, backgroundColor: brand.paper }}>
+                    <div className="grid grid-cols-4 gap-1">
+                      {(['square', 'round', 'rect', 'booth'] as const).map((shape) => (
+                        <button
+                          key={shape}
+                          type="button"
+                          onClick={() =>
+                            setTables((prev) => prev.map((t) => (t.id === selectedTable.id ? { ...t, shape } : t)))
+                          }
+                          className={cn('h-6.5 rounded border text-[10px] font-medium capitalize', selectedTable.shape === shape ? 'text-white' : 'bg-white text-muted')}
+                          style={selectedTable.shape === shape ? { backgroundColor: brand.primary, borderColor: brand.primary } : { borderColor: brand.line }}
+                        >
+                          {shape}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <select
+                        value={selectedTable.zone}
+                        onChange={(e) =>
+                          setTables((prev) => prev.map((t) => (t.id === selectedTable.id ? { ...t, zone: e.target.value } : t)))
+                        }
+                        className="dg-input py-1 text-[11.5px]"
+                      >
+                        {zones.map((z) => (
+                          <option key={z.id} value={z.name}>{z.name}</option>
+                        ))}
+                      </select>
+                      <input
+                        type="number"
+                        min={1}
+                        max={24}
+                        value={selectedTable.seats}
+                        onChange={(e) =>
+                          setTables((prev) => prev.map((t) => (t.id === selectedTable.id ? { ...t, seats: Math.max(1, Math.min(24, Number(e.target.value) || 2)) } : t)))
+                        }
+                        className="dg-input py-1 font-mono text-[11.5px]"
+                      />
+                    </div>
+                  </div>
+                ) : null}
+
+                {selectedSession ? (
+                  <>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="rounded-lg border p-2" style={{ borderColor: brand.line, backgroundColor: brand.paper }}>
+                        <p className="text-[9.5px] uppercase text-muted">Bill</p>
+                        <p className="font-mono text-[16px] font-bold text-ink">{formatInr(selectedSession.totalInr)}</p>
+                      </div>
+                      <div className="rounded-lg border p-2" style={{ borderColor: brand.line, backgroundColor: brand.paper }}>
+                        <p className="text-[9.5px] uppercase text-muted">Seated</p>
+                        <p className="font-mono text-[16px] font-bold" style={{ color: brand.primary }}>{formatDwell(selectedSession.openedAt)}</p>
+                      </div>
+                    </div>
+                    <div className="no-scrollbar flex-1 space-y-2 overflow-y-auto">
+                      {selectedOrders.map((ord) => (
+                        <div key={ord.id} className="rounded-lg border p-2.5 text-[11px]" style={{ borderColor: brand.line, backgroundColor: brand.paper }}>
+                          <div className="flex justify-between font-mono font-semibold text-ink">
+                            <span>{ord.orderNumber}</span>
+                            <span>{formatInr(ord.totalInr)}</span>
+                          </div>
+                          <div className="mt-1.5 flex gap-1">
+                            {ORDER_PIPELINE.map((st, sIdx) => (
+                              <span key={st.key} className="h-1 flex-1 rounded-full" style={{ backgroundColor: sIdx <= pipelineIdx(ord.status) ? brand.primary : brand.line }} />
+                            ))}
+                          </div>
+                          <ul className="mt-1.5 space-y-0.5 text-ink">
+                            {ord.items.map((it) => (
+                              <li key={it.id} className="flex items-center gap-1">
+                                {it.prepared ? <CheckCircle2 className="size-3 text-[#1f6a32]" /> : <Circle className="size-3 text-muted/40" />}
+                                <span><strong>{it.quantity}×</strong> {it.nameSnapshot}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="grid gap-1.5 border-t pt-2.5" style={{ borderColor: brand.line }}>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <Link href={`/dashboard/tables/${selectedSession.id}/bill`} className="dg-btn dg-btn-outline dg-btn-sm">
+                          <ReceiptText className="size-3.5" /> Bill
+                        </Link>
+                        {selectedOrders[0] ? (
+                          <Link href={`/dashboard/orders/${selectedOrders[0].id}/print`} target="_blank" className="dg-btn dg-btn-outline dg-btn-sm">
+                            <Printer className="size-3.5" /> Print
+                          </Link>
+                        ) : null}
+                      </div>
+                      {selectedSession.canMarkPaid ? (
+                        <button type="button" disabled={busyPayId === selectedSession.id} onClick={() => markPaid(selectedSession.id)} className="dg-btn dg-btn-sm w-full bg-[#1f6a32] text-white">
+                          Mark Paid ({formatInr(selectedSession.totalInr)})
+                        </button>
+                      ) : null}
+                    </div>
+                  </>
+                ) : (
+                  <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
+                    <div className="flex size-10 items-center justify-center rounded-xl" style={{ backgroundColor: `${brand.primary}12`, color: brand.primary }}>
+                      <Users className="size-5" />
+                    </div>
+                    <p className="text-[12.5px] font-semibold text-ink">Ready for guests</p>
+                    <div className="flex gap-1.5">
+                      <a href={`${appUrl}/r/${restaurantSlug}/dine-${selectedTable.qrCode}`} target="_blank" rel="noopener noreferrer" className="dg-btn dg-btn-outline dg-btn-sm">
+                        Menu <ExternalLink className="size-3" />
+                      </a>
+                      <Link href="/dashboard/waiter" className="dg-btn dg-btn-sm text-white" style={{ backgroundColor: brand.primary }}>
+                        Order
+                      </Link>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : null}
+          </aside>
+        ) : null}
       </div>
 
-      {/* Bottom Summary Dock */}
+      {/* Bottom Compact Summary Strip */}
       <div
-        className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-2.5"
+        className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-2"
         style={{ borderColor: brand.line, backgroundColor: brand.paper }}
       >
         <div className="flex flex-wrap items-center gap-4">
           <div className="flex items-center gap-2">
-            <svg width="34" height="34" viewBox="0 0 40 40" className="-rotate-90">
+            <svg width="32" height="32" viewBox="0 0 40 40" className="-rotate-90">
               <circle cx="20" cy="20" r="16" fill="none" stroke={brand.line} strokeWidth="3.5" />
               <circle cx="20" cy="20" r="16" fill="none" stroke={brand.primary} strokeWidth="3.5" strokeLinecap="round" strokeDasharray={ringCirc} strokeDashoffset={ringCirc * (1 - occupancyPct / 100)} />
             </svg>
             <div>
-              <p className="font-mono text-[13px] font-bold leading-none tabular-nums text-ink">{occupancyPct}%</p>
+              <p className="font-mono text-[12.5px] font-bold leading-none tabular-nums text-ink">{occupancyPct}%</p>
               <p className="text-[10px] text-muted">{occupiedTables}/{tables.length} tables</p>
             </div>
           </div>
           <div>
-            <p className="text-[10px] uppercase text-muted">Open Bills</p>
-            <p className="font-mono text-[13px] font-bold tabular-nums text-ink">{formatInr(floorRevenue)}</p>
+            <p className="text-[9.5px] uppercase text-muted">Open Bills</p>
+            <p className="font-mono text-[12.5px] font-bold tabular-nums text-ink">{formatInr(floorRevenue)}</p>
           </div>
           <div>
-            <p className="text-[10px] uppercase text-muted">Seated</p>
-            <p className="font-mono text-[13px] font-bold tabular-nums text-ink">{occupiedSeats}/{totalSeats}</p>
+            <p className="text-[9.5px] uppercase text-muted">Seated</p>
+            <p className="font-mono text-[12.5px] font-bold tabular-nums text-ink">{occupiedSeats}/{totalSeats}</p>
           </div>
           <div>
-            <p className="text-[10px] uppercase text-muted">Staff On Duty</p>
-            <p className="font-mono text-[13px] font-bold tabular-nums text-[#1f6a32]">{staffCountOnline}</p>
+            <p className="text-[9.5px] uppercase text-muted">Staff On Duty</p>
+            <p className="font-mono text-[12.5px] font-bold tabular-nums text-[#1f6a32]">{staffCountOnline}</p>
           </div>
         </div>
-        <p className="text-[11px] font-medium text-muted">Zone: <strong className="text-ink">{activeZone.name}</strong> ({zoneTables.length} tables · {zoneProps.length} decor)</p>
+        <p className="text-[11px] font-medium text-muted">
+          <strong className="text-ink">{activeZone.name}</strong> · {zoneTables.length} tables · {zoneProps.length} decor
+        </p>
       </div>
 
       {/* Add Zone Modal */}

@@ -21,6 +21,82 @@ export type CanvasTable = {
 }
 
 export type CanvasTableState = 'available' | 'occupied' | 'verify' | 'ready' | 'bill'
+export type TimeOfDayMode = 'auto' | 'day' | 'sunset' | 'night'
+export type ResolvedSky = 'day' | 'sunset' | 'night'
+
+export function resolveIstSky(mode: TimeOfDayMode): ResolvedSky {
+  if (mode !== 'auto') return mode
+  const ist = new Date(Date.now() + 5.5 * 60 * 60 * 1000)
+  const mins = ist.getUTCHours() * 60 + ist.getUTCMinutes()
+  if (mins >= 6 * 60 && mins < 16 * 60 + 30) return 'day'
+  if (mins >= 16 * 60 + 30 && mins < 19 * 60 + 15) return 'sunset'
+  return 'night'
+}
+
+const SKY_THEMES: Record<
+  ResolvedSky,
+  {
+    bg: string
+    fog: string
+    surround: string
+    hemiTop: string
+    hemiBottom: string
+    hemiInt: number
+    sunColor: string
+    sunInt: number
+    sunPos: [number, number, number]
+    fillColor: string
+    fillInt: number
+    lanternGlow: number
+    lampGlow: number
+  }
+> = {
+  day: {
+    bg: '#cfe6f7',
+    fog: '#ddecf7',
+    surround: '#cbd6c1',
+    hemiTop: '#fffdf7',
+    hemiBottom: '#9fb095',
+    hemiInt: 1.1,
+    sunColor: '#fff5df',
+    sunInt: 1.55,
+    sunPos: [16, 22, 14],
+    fillColor: '#bfe0ff',
+    fillInt: 0.45,
+    lanternGlow: 0.25,
+    lampGlow: 0.15,
+  },
+  sunset: {
+    bg: '#f2b88f',
+    fog: '#f0b892',
+    surround: '#bfa893',
+    hemiTop: '#ffd9b0',
+    hemiBottom: '#6a4c4e',
+    hemiInt: 0.95,
+    sunColor: '#ff9d5c',
+    sunInt: 1.45,
+    sunPos: [-22, 9, -12],
+    fillColor: '#c98eb8',
+    fillInt: 0.42,
+    lanternGlow: 1.25,
+    lampGlow: 1.0,
+  },
+  night: {
+    bg: '#141d30',
+    fog: '#172138',
+    surround: '#1e2736',
+    hemiTop: '#6c84b8',
+    hemiBottom: '#23202a',
+    hemiInt: 0.72,
+    sunColor: '#b7ccff',
+    sunInt: 0.65,
+    sunPos: [-16, 18, -16],
+    fillColor: '#f5b971',
+    fillInt: 0.35,
+    lanternGlow: 2.2,
+    lampGlow: 2.1,
+  },
+}
 
 const WORLD_W = 24
 const WORLD_D = 18
@@ -46,7 +122,6 @@ function makeFloorTexture(material: FloorMaterial): THREE.CanvasTexture {
   const ctx = canvas.getContext('2d')!
   ctx.fillStyle = mat.color
   ctx.fillRect(0, 0, 512, 512)
-
   ctx.strokeStyle = mat.grid
   ctx.lineWidth = 2
 
@@ -71,7 +146,7 @@ function makeFloorTexture(material: FloorMaterial): THREE.CanvasTexture {
     for (let i = 0; i < 650; i++) {
       const rx = (i * 73) % 512
       const ry = (i * 137) % 512
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(30,60,20,0.08)'
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.09)' : 'rgba(28,60,18,0.1)'
       ctx.fillRect(rx, ry, 10, 4)
     }
   } else {
@@ -79,7 +154,7 @@ function makeFloorTexture(material: FloorMaterial): THREE.CanvasTexture {
     for (let y = 0; y < 512; y += step) {
       for (let x = 0; x < 512; x += step) {
         if (((x + y) / step) % 2 === 0) {
-          ctx.fillStyle = 'rgba(255,255,255,0.12)'
+          ctx.fillStyle = 'rgba(255,255,255,0.14)'
           ctx.fillRect(x, y, step, step)
         }
         ctx.strokeRect(x, y, step, step)
@@ -99,24 +174,16 @@ function buildChairMesh(cushionColor: string, woodColor: string): THREE.Group {
   const g = new THREE.Group()
   const wood = new THREE.MeshStandardMaterial({ color: woodColor, roughness: 0.7 })
   const cushion = new THREE.MeshStandardMaterial({ color: cushionColor, roughness: 0.65 })
-
   const seat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.08, 0.44), cushion)
   seat.position.y = 0.42
   seat.castShadow = true
   seat.receiveShadow = true
   g.add(seat)
-
   const back = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.36, 0.07), cushion)
   back.position.set(0, 0.62, -0.19)
   back.castShadow = true
   g.add(back)
-
-  for (const [lx, lz] of [
-    [-0.18, -0.17],
-    [0.18, -0.17],
-    [-0.18, 0.17],
-    [0.18, 0.17],
-  ]) {
+  for (const [lx, lz] of [[-0.18, -0.17], [0.18, -0.17], [-0.18, 0.17], [0.18, 0.17]]) {
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.02, 0.42, 6), wood)
     leg.position.set(lx!, 0.21, lz!)
     leg.castShadow = true
@@ -125,14 +192,43 @@ function buildChairMesh(cushionColor: string, woodColor: string): THREE.Group {
   return g
 }
 
+const GUEST_SHIRTS = ['#3b82f6', '#e07a5f', '#7a5195', '#2a9d8f', '#d97706', '#e11d48']
+const GUEST_SKINS = ['#f2cbb0', '#e0ac84', '#c68652', '#f5d5be']
+
+function buildSeatedPerson(seed: number): THREE.Group {
+  const g = new THREE.Group()
+  const shirt = new THREE.MeshStandardMaterial({ color: GUEST_SHIRTS[seed % GUEST_SHIRTS.length], roughness: 0.7 })
+  const skin = new THREE.MeshStandardMaterial({ color: GUEST_SKINS[seed % GUEST_SKINS.length], roughness: 0.65 })
+  const hair = new THREE.MeshStandardMaterial({ color: seed % 2 === 0 ? '#2b1e16' : '#4a3222', roughness: 0.85 })
+
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.22, 6, 10), shirt)
+  torso.position.y = 0.72
+  torso.castShadow = true
+  g.add(torso)
+
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.145, 12, 12), skin)
+  head.position.y = 1.08
+  head.castShadow = true
+  g.add(head)
+
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), hair)
+  cap.position.y = 1.11
+  g.add(cap)
+
+  return g
+}
+
 function buildTableGroup(
   table: CanvasTable,
   state: CanvasTableState,
   primaryColor: string,
   isSelected: boolean,
-): { group: THREE.Group; ringMesh: THREE.Mesh; beaconMesh?: THREE.Mesh } {
+  sky: ResolvedSky,
+  idxSeed: number,
+): { group: THREE.Group; animate?: (t: number) => void; beaconMesh?: THREE.Mesh } {
   const g = new THREE.Group()
   g.userData = { entityType: 'table', id: table.id }
+  const lampBoost = SKY_THEMES[sky].lampGlow
 
   const stateColor =
     state === 'bill'
@@ -145,49 +241,47 @@ function buildTableGroup(
             ? primaryColor
             : '#4d9b6f'
 
+  const isSeated = state !== 'available'
+
   // Floor status glow ring
-  const ringRadius = table.shape === 'rect' ? 1.45 : table.shape === 'booth' ? 1.25 : 1.15
-  const ringGeo = new THREE.RingGeometry(ringRadius * 0.82, ringRadius, 36)
-  const ringMat = new THREE.MeshBasicMaterial({
-    color: isSelected ? primaryColor : stateColor,
-    transparent: true,
-    opacity: isSelected ? 0.88 : state === 'available' ? 0.3 : 0.62,
-    side: THREE.DoubleSide,
-  })
-  const ringMesh = new THREE.Mesh(ringGeo, ringMat)
+  const ringRadius = table.shape === 'rect' ? 1.48 : table.shape === 'booth' ? 1.28 : 1.18
+  const ringMesh = new THREE.Mesh(
+    new THREE.RingGeometry(ringRadius * 0.82, ringRadius, 36),
+    new THREE.MeshBasicMaterial({
+      color: isSelected ? primaryColor : stateColor,
+      transparent: true,
+      opacity: isSelected ? 0.92 : state === 'available' ? 0.34 : 0.72,
+      side: THREE.DoubleSide,
+    }),
+  )
   ringMesh.rotation.x = -Math.PI / 2
   ringMesh.position.y = 0.025
   g.add(ringMesh)
 
   const woodDark = '#5d3e2a'
   const tabletopMat = new THREE.MeshStandardMaterial({
-    color: state === 'available' ? '#f6efe6' : '#fffaf4',
+    color: isSeated ? '#fffaf3' : '#f4ede4',
     roughness: 0.42,
     metalness: 0.05,
   })
   const baseMat = new THREE.MeshStandardMaterial({ color: '#3b3330', roughness: 0.55, metalness: 0.35 })
 
   const topY = 0.78
-  let topGeo: THREE.BufferGeometry
-  if (table.shape === 'round') {
-    topGeo = new THREE.CylinderGeometry(0.76, 0.74, 0.09, 28)
-  } else if (table.shape === 'rect') {
-    topGeo = new THREE.BoxGeometry(2.05, 0.09, 1.05)
-  } else if (table.shape === 'booth') {
-    topGeo = new THREE.BoxGeometry(1.65, 0.09, 0.95)
-  } else {
-    topGeo = new THREE.BoxGeometry(1.25, 0.09, 1.25)
-  }
+  const topGeo =
+    table.shape === 'round'
+      ? new THREE.CylinderGeometry(0.76, 0.74, 0.09, 28)
+      : table.shape === 'rect'
+        ? new THREE.BoxGeometry(2.05, 0.09, 1.05)
+        : table.shape === 'booth'
+          ? new THREE.BoxGeometry(1.65, 0.09, 0.95)
+          : new THREE.BoxGeometry(1.25, 0.09, 1.25)
 
   const top = new THREE.Mesh(topGeo, tabletopMat)
   top.position.y = topY
   top.castShadow = true
   top.receiveShadow = true
-  top.userData = { entityType: 'table', id: table.id }
   g.add(top)
 
-  // Rim accent stripe on tabletop matching live status
-  const rimMat = new THREE.MeshStandardMaterial({ color: stateColor, roughness: 0.4 })
   const rim = new THREE.Mesh(
     table.shape === 'round'
       ? new THREE.CylinderGeometry(0.78, 0.78, 0.035, 28)
@@ -196,12 +290,11 @@ function buildTableGroup(
         : table.shape === 'booth'
           ? new THREE.BoxGeometry(1.69, 0.035, 0.99)
           : new THREE.BoxGeometry(1.29, 0.035, 1.29),
-    rimMat,
+    new THREE.MeshStandardMaterial({ color: stateColor, roughness: 0.4 }),
   )
   rim.position.y = topY - 0.045
   g.add(rim)
 
-  // Pedestal base
   const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.72, 12), baseMat)
   ped.position.y = 0.36
   ped.castShadow = true
@@ -211,30 +304,48 @@ function buildTableGroup(
   foot.receiveShadow = true
   g.add(foot)
 
-  // Small table centerpiece vase / candle when seated
-  if (state !== 'available') {
-    const vase = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.06, 0.09, 0.22, 10),
-      new THREE.MeshStandardMaterial({ color: stateColor, emissive: stateColor, emissiveIntensity: 0.35, roughness: 0.3 }),
-    )
-    vase.position.y = topY + 0.14
-    g.add(vase)
+  // Glowing tabletop lantern / candle lamp (shines warmly at Sunset & Night!)
+  const lampOrb = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.065, 0.085, 0.2, 12),
+    new THREE.MeshStandardMaterial({
+      color: isSeated ? stateColor : '#ffe9ba',
+      emissive: isSeated ? stateColor : '#ffbd59',
+      emissiveIntensity: isSeated ? Math.max(0.6, lampBoost) : lampBoost * 0.85,
+      roughness: 0.25,
+    }),
+  )
+  lampOrb.position.y = topY + 0.14
+  g.add(lampOrb)
+
+  // Tiny dining plates when seated or food ready!
+  if (isSeated) {
+    const plateMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.3 })
+    for (const [px, pz] of [[-0.32, 0.25], [0.32, -0.25]]) {
+      const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.025, 16), plateMat)
+      plate.position.set(px!, topY + 0.055, pz!)
+      g.add(plate)
+      if (state === 'ready' || state === 'occupied') {
+        const dish = new THREE.Mesh(
+          new THREE.SphereGeometry(0.075, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+          new THREE.MeshStandardMaterial({ color: state === 'ready' ? '#22c55e' : '#e07a5f', roughness: 0.5 }),
+        )
+        dish.position.set(px!, topY + 0.065, pz!)
+        g.add(dish)
+      }
+    }
   }
 
-  // Chairs / booth bench
-  const chairTint = state === 'available' ? '#a99582' : stateColor
+  // Build chairs & seated animated 3D guests when table is reserved/occupied!
+  const chairTint = isSeated ? stateColor : '#a99582'
+  const seatTransforms: Array<[number, number, number]> = []
   if (table.shape === 'round') {
     const count = Math.max(2, Math.min(6, table.seats))
     for (let i = 0; i < count; i++) {
       const ang = (i / count) * Math.PI * 2
-      const ch = buildChairMesh(chairTint, woodDark)
-      ch.position.set(Math.cos(ang) * 0.98, 0, Math.sin(ang) * 0.98)
-      ch.rotation.y = -ang - Math.PI / 2
-      g.add(ch)
+      seatTransforms.push([Math.cos(ang) * 0.98, Math.sin(ang) * 0.98, -ang - Math.PI / 2])
     }
   } else if (table.shape === 'booth') {
-    // Plush curved backrest sofa bench behind table + 2 chairs opposite
-    const benchMat = new THREE.MeshStandardMaterial({ color: state === 'available' ? '#7a5f50' : primaryColor, roughness: 0.75 })
+    const benchMat = new THREE.MeshStandardMaterial({ color: isSeated ? primaryColor : '#7a5f50', roughness: 0.75 })
     const benchSeat = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.42, 0.52), benchMat)
     benchSeat.position.set(0, 0.21, -0.78)
     benchSeat.castShadow = true
@@ -243,59 +354,78 @@ function buildTableGroup(
     benchBack.position.set(0, 0.56, -0.98)
     benchBack.castShadow = true
     g.add(benchBack)
-    for (const sx of [-0.46, 0.46]) {
-      const ch = buildChairMesh(chairTint, woodDark)
-      ch.position.set(sx, 0, 0.78)
-      ch.rotation.y = Math.PI
-      g.add(ch)
-    }
+    seatTransforms.push([-0.46, 0.78, Math.PI], [0.46, 0.78, Math.PI])
   } else if (table.shape === 'rect') {
     for (const sx of [-0.58, 0, 0.58]) {
-      const c1 = buildChairMesh(chairTint, woodDark)
-      c1.position.set(sx, 0, -0.76)
-      g.add(c1)
-      const c2 = buildChairMesh(chairTint, woodDark)
-      c2.position.set(sx, 0, 0.76)
-      c2.rotation.y = Math.PI
-      g.add(c2)
+      seatTransforms.push([sx, -0.76, 0], [sx, 0.76, Math.PI])
     }
   } else {
-    const chOffsets: Array<[number, number, number]> = [
+    const all: Array<[number, number, number]> = [
       [0, -0.82, 0],
       [0, 0.82, Math.PI],
       [-0.82, 0, Math.PI / 2],
       [0.82, 0, -Math.PI / 2],
     ]
-    for (const [cx, cz, ry] of chOffsets.slice(0, Math.max(2, Math.min(4, table.seats)))) {
-      const ch = buildChairMesh(chairTint, woodDark)
-      ch.position.set(cx, 0, cz)
-      ch.rotation.y = ry
-      g.add(ch)
+    seatTransforms.push(...all.slice(0, Math.max(2, Math.min(4, table.seats))))
+  }
+
+  const guestsGroup: THREE.Group[] = []
+  seatTransforms.forEach(([cx, cz, ry], i) => {
+    const ch = buildChairMesh(chairTint, woodDark)
+    ch.position.set(cx, 0, cz)
+    ch.rotation.y = ry
+    g.add(ch)
+
+    // Populate guests sitting at the table whenever reserved/seated!
+    if (isSeated && i < Math.max(2, Math.min(seatTransforms.length, table.seats))) {
+      const person = buildSeatedPerson(idxSeed + i)
+      person.position.set(cx * 0.94, 0, cz * 0.94)
+      person.rotation.y = ry
+      g.add(person)
+      guestsGroup.push(person)
     }
+  })
+
+  if (table.shape === 'booth' && isSeated) {
+    const boothGuest = buildSeatedPerson(idxSeed + 5)
+    boothGuest.position.set(0, 0, -0.74)
+    g.add(boothGuest)
+    guestsGroup.push(boothGuest)
   }
 
   let beaconMesh: THREE.Mesh | undefined
   if (state === 'ready' || state === 'bill' || state === 'verify') {
     beaconMesh = new THREE.Mesh(
-      new THREE.RingGeometry(0.95, 1.12, 32),
-      new THREE.MeshBasicMaterial({ color: stateColor, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
+      new THREE.RingGeometry(0.95, 1.15, 32),
+      new THREE.MeshBasicMaterial({ color: stateColor, transparent: true, opacity: 0.65, side: THREE.DoubleSide }),
     )
     beaconMesh.rotation.x = -Math.PI / 2
     beaconMesh.position.y = 0.04
     g.add(beaconMesh)
   }
 
-  return { group: g, ringMesh, beaconMesh }
+  const animate =
+    guestsGroup.length > 0
+      ? (t: number) => {
+          guestsGroup.forEach((p, gi) => {
+            p.position.y = Math.sin(t * 1.9 + gi * 1.4 + idxSeed) * 0.022
+          })
+        }
+      : undefined
+
+  return { group: g, animate, beaconMesh }
 }
 
 function buildPropGroup(
   prop: FloorProp,
   primaryColor: string,
   isSelected: boolean,
+  sky: ResolvedSky,
 ): { group: THREE.Group; animate?: (t: number) => void } {
   const g = new THREE.Group()
   g.userData = { entityType: 'prop', id: prop.id }
   let animate: ((t: number) => void) | undefined
+  const glow = SKY_THEMES[sky].lanternGlow
 
   if (prop.kind === 'tree') {
     const trunk = new THREE.Mesh(
@@ -305,25 +435,20 @@ function buildPropGroup(
     trunk.position.y = 0.67
     trunk.castShadow = true
     g.add(trunk)
-
     const foliage = new THREE.Group()
     foliage.position.y = 1.65
     const colors = ['#3e8e41', '#4ea850', '#63be5f']
-    const puffs: Array<[number, number, number, number]> = [
-      [0, 0.25, 0, 0.92],
-      [-0.5, -0.05, 0.3, 0.64],
-      [0.48, 0.02, -0.22, 0.68],
-      [0.05, -0.08, -0.45, 0.58],
-    ]
-    puffs.forEach(([px, py, pz, r], idx) => {
-      const m = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(r, 1),
-        new THREE.MeshStandardMaterial({ color: colors[idx % colors.length], roughness: 0.8 }),
-      )
-      m.position.set(px, py, pz)
-      m.castShadow = true
-      foliage.add(m)
-    })
+    ;[[0, 0.25, 0, 0.92], [-0.5, -0.05, 0.3, 0.64], [0.48, 0.02, -0.22, 0.68], [0.05, -0.08, -0.45, 0.58]].forEach(
+      ([px, py, pz, r], idx) => {
+        const m = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(r!, 1),
+          new THREE.MeshStandardMaterial({ color: colors[idx % colors.length], roughness: 0.8 }),
+        )
+        m.position.set(px!, py!, pz!)
+        m.castShadow = true
+        foliage.add(m)
+      },
+    )
     g.add(foliage)
     animate = (t) => {
       foliage.rotation.z = Math.sin(t * 1.1 + prop.x) * 0.035
@@ -333,9 +458,8 @@ function buildPropGroup(
     const waterMat = new THREE.MeshStandardMaterial({
       color: '#34b5c9',
       emissive: '#117185',
-      emissiveIntensity: 0.28,
+      emissiveIntensity: sky === 'night' ? 0.65 : 0.28,
       roughness: 0.15,
-      metalness: 0.2,
     })
     const basin = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.38, 0.42, 8), stone)
     basin.position.y = 0.21
@@ -378,7 +502,7 @@ function buildPropGroup(
       new THREE.MeshStandardMaterial({
         color: '#2daec4',
         emissive: '#0c5b6e',
-        emissiveIntensity: 0.22,
+        emissiveIntensity: sky === 'night' ? 0.5 : 0.22,
         roughness: 0.12,
         transparent: true,
         opacity: 0.88,
@@ -489,7 +613,7 @@ function buildPropGroup(
     g.add(top)
     const shelf = new THREE.Mesh(
       new THREE.BoxGeometry(2.8, 0.9, 0.22),
-      new THREE.MeshStandardMaterial({ color: primaryColor, emissive: primaryColor, emissiveIntensity: 0.2, roughness: 0.4 }),
+      new THREE.MeshStandardMaterial({ color: primaryColor, emissive: primaryColor, emissiveIntensity: 0.35 + glow * 0.4, roughness: 0.4 }),
     )
     shelf.position.set(0, 1.55, -0.58)
     g.add(shelf)
@@ -512,8 +636,8 @@ function buildPropGroup(
     plat.receiveShadow = true
     g.add(plat)
     const edgeLight = new THREE.Mesh(
-      new THREE.BoxGeometry(3.64, 0.06, 0.08),
-      new THREE.MeshStandardMaterial({ color: primaryColor, emissive: primaryColor, emissiveIntensity: 0.9 }),
+      new THREE.BoxGeometry(3.64, 0.08, 0.1),
+      new THREE.MeshStandardMaterial({ color: primaryColor, emissive: primaryColor, emissiveIntensity: 0.8 + glow * 0.6 }),
     )
     edgeLight.position.set(0, 0.36, 1.08)
     g.add(edgeLight)
@@ -557,6 +681,29 @@ function buildPropGroup(
   return { group: g, animate }
 }
 
+function buildLanternPost(sky: ResolvedSky): THREE.Group {
+  const g = new THREE.Group()
+  const pole = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.05, 0.07, 1.9, 8),
+    new THREE.MeshStandardMaterial({ color: '#2e2a27', roughness: 0.6 }),
+  )
+  pole.position.y = 0.95
+  pole.castShadow = true
+  g.add(pole)
+  const bulb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.18, 12, 12),
+    new THREE.MeshStandardMaterial({
+      color: '#ffe5a8',
+      emissive: '#ffbe55',
+      emissiveIntensity: SKY_THEMES[sky].lanternGlow,
+      roughness: 0.25,
+    }),
+  )
+  bulb.position.y = 1.95
+  g.add(bulb)
+  return g
+}
+
 export function Floor3DCanvas({
   tables,
   props,
@@ -564,11 +711,12 @@ export function Floor3DCanvas({
   getTableState,
   floorMaterial,
   primaryColor,
-  paperColor,
+  skyMode,
   selectedEntity,
   editMode,
   placingPropKind,
   cameraCommand,
+  heightClass = 'h-[580px]',
   onSelectTable,
   onSelectProp,
   onMoveTable,
@@ -581,11 +729,12 @@ export function Floor3DCanvas({
   getTableState: (t: CanvasTable) => CanvasTableState
   floorMaterial: FloorMaterial
   primaryColor: string
-  paperColor: string
+  skyMode: ResolvedSky
   selectedEntity: { type: 'table' | 'prop'; id: string } | null
   editMode: boolean
   placingPropKind: FloorPropKind | null
   cameraCommand: { kind: 'orbit' | 'top' | 'reset'; seq: number }
+  heightClass?: string
   onSelectTable: (id: string) => void
   onSelectProp: (id: string) => void
   onMoveTable: (id: string, layoutX: number, layoutY: number) => void
@@ -628,12 +777,19 @@ export function Floor3DCanvas({
     onPlaceProp,
   }
 
+  const sceneRef = useRef<THREE.Scene | null>(null)
+  const hemiRef = useRef<THREE.HemisphereLight | null>(null)
+  const sunLightRef = useRef<THREE.DirectionalLight | null>(null)
+  const fillLightRef = useRef<THREE.DirectionalLight | null>(null)
+  const surroundRef = useRef<THREE.Mesh | null>(null)
+  const skyGroupRef = useRef<THREE.Group | null>(null)
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null)
   const controlsRef = useRef<OrbitControls | null>(null)
   const dynamicGroupRef = useRef<THREE.Group | null>(null)
   const floorMeshRef = useRef<THREE.Mesh | null>(null)
   const floorEdgeRef = useRef<THREE.Mesh | null>(null)
   const animatorsRef = useRef<Array<(t: number) => void>>([])
+  const skyAnimatorsRef = useRef<Array<(t: number) => void>>([])
   const beaconMeshesRef = useRef<THREE.Mesh[]>([])
   const tablePositionsRef = useRef<Array<{ id: string; label: string; pos: THREE.Vector3; total?: number; state: CanvasTableState; selected: boolean }>>([])
   const targetCamRef = useRef<{ pos: THREE.Vector3; look: THREE.Vector3 } | null>(null)
@@ -644,13 +800,15 @@ export function Floor3DCanvas({
     if (!container) return
 
     const scene = new THREE.Scene()
-    scene.background = new THREE.Color(paperColor || '#f4f0e8')
-    scene.fog = new THREE.Fog(paperColor || '#f4f0e8', 36, 68)
+    sceneRef.current = scene
+    const st = SKY_THEMES[skyMode]
+    scene.background = new THREE.Color(st.bg)
+    scene.fog = new THREE.Fog(st.fog, 38, 86)
 
     const width = Math.max(300, container.clientWidth)
-    const height = Math.max(380, container.clientHeight)
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.2, 120)
-    camera.position.set(16, 17, 20)
+    const height = Math.max(420, container.clientHeight)
+    const camera = new THREE.PerspectiveCamera(42, width / height, 0.2, 160)
+    camera.position.set(16, 17, 21)
     cameraRef.current = camera
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
@@ -666,45 +824,51 @@ export function Floor3DCanvas({
     const controls = new OrbitControls(camera, renderer.domElement)
     controls.enableDamping = true
     controls.dampingFactor = 0.08
-    controls.maxPolarAngle = Math.PI / 2.18
+    controls.maxPolarAngle = Math.PI / 2.15
     controls.minPolarAngle = 0.1
     controls.minDistance = 8
-    controls.maxDistance = 42
+    controls.maxDistance = 46
     controls.target.set(0, 0, 0)
     controlsRef.current = controls
 
-    // Warm sunlit architectural lighting
-    const hemi = new THREE.HemisphereLight('#fffaf0', '#b7a99a', 0.95)
+    const hemi = new THREE.HemisphereLight(st.hemiTop, st.hemiBottom, st.hemiInt)
     scene.add(hemi)
+    hemiRef.current = hemi
 
-    const sun = new THREE.DirectionalLight('#fff6e8', 1.45)
-    sun.position.set(14, 24, 16)
-    sun.castShadow = true
-    sun.shadow.mapSize.set(2048, 2048)
-    sun.shadow.camera.near = 2
-    sun.shadow.camera.far = 65
-    sun.shadow.camera.left = -18
-    sun.shadow.camera.right = 18
-    sun.shadow.camera.top = 15
-    sun.shadow.camera.bottom = -15
-    sun.shadow.bias = -0.0005
-    scene.add(sun)
+    const sunLight = new THREE.DirectionalLight(st.sunColor, st.sunInt)
+    sunLight.position.set(...st.sunPos)
+    sunLight.castShadow = true
+    sunLight.shadow.mapSize.set(2048, 2048)
+    sunLight.shadow.camera.near = 2
+    sunLight.shadow.camera.far = 70
+    sunLight.shadow.camera.left = -20
+    sunLight.shadow.camera.right = 20
+    sunLight.shadow.camera.top = 18
+    sunLight.shadow.camera.bottom = -18
+    sunLight.shadow.bias = -0.0005
+    scene.add(sunLight)
+    sunLightRef.current = sunLight
 
-    const fill = new THREE.DirectionalLight('#d8e9ff', 0.35)
+    const fill = new THREE.DirectionalLight(st.fillColor, st.fillInt)
     fill.position.set(-14, 10, -12)
     scene.add(fill)
+    fillLightRef.current = fill
 
-    // Subtle ground surround plane
     const surround = new THREE.Mesh(
-      new THREE.PlaneGeometry(120, 120),
-      new THREE.MeshStandardMaterial({ color: '#eae4da', roughness: 0.98 }),
+      new THREE.PlaneGeometry(140, 140),
+      new THREE.MeshStandardMaterial({ color: st.surround, roughness: 0.98 }),
     )
     surround.rotation.x = -Math.PI / 2
-    surround.position.y = -0.42
+    surround.position.y = -0.45
     surround.receiveShadow = true
     scene.add(surround)
+    surroundRef.current = surround
 
-    // Main architectural venue floor slab
+    const skyGroup = new THREE.Group()
+    scene.add(skyGroup)
+    skyGroupRef.current = skyGroup
+
+    // Venue floor slab + edge curb
     const matInfo = getFloorMaterial(floorMaterial)
     const floorTex = makeFloorTexture(floorMaterial)
     const floorMesh = new THREE.Mesh(
@@ -716,9 +880,8 @@ export function Floor3DCanvas({
     scene.add(floorMesh)
     floorMeshRef.current = floorMesh
 
-    // Raised border curb around venue slab
     const curb = new THREE.Mesh(
-      new THREE.BoxGeometry(WORLD_W + 0.35, 0.24, WORLD_D + 0.35),
+      new THREE.BoxGeometry(WORLD_W + 0.4, 0.24, WORLD_D + 0.4),
       new THREE.MeshStandardMaterial({ color: matInfo.edge, roughness: 0.78 }),
     )
     curb.position.y = -0.29
@@ -726,11 +889,22 @@ export function Floor3DCanvas({
     scene.add(curb)
     floorEdgeRef.current = curb
 
+    // Lush subtle surround bushes outside the venue so the world never feels empty!
+    const surroundDeco = new THREE.Group()
+    const bushMat = new THREE.MeshStandardMaterial({ color: '#4d874b', roughness: 0.85 })
+    for (let i = -3; i <= 3; i++) {
+      const b1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 1), bushMat)
+      b1.position.set(i * 4.2, 0.35, -WORLD_D / 2 - 2.3)
+      b1.castShadow = true
+      surroundDeco.add(b1)
+    }
+    scene.add(surroundDeco)
+
     const dynamicGroup = new THREE.Group()
     scene.add(dynamicGroup)
     dynamicGroupRef.current = dynamicGroup
 
-    // Raycasting for click selection & 3D drag-to-move
+    // Raycasting
     const raycaster = new THREE.Raycaster()
     const pointer = new THREE.Vector2()
     const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
@@ -761,7 +935,6 @@ export function Floor3DCanvas({
       setPointer(e)
       raycaster.setFromCamera(pointer, camera)
 
-      // If armed with a prop placement tool, drop prop right on the floor!
       const sRef = sceneDataRef.current
       if (sRef.editMode && sRef.placingPropKind) {
         if (raycaster.ray.intersectPlane(groundPlane, hitPoint)) {
@@ -816,7 +989,7 @@ export function Floor3DCanvas({
     const onResize = () => {
       if (!container) return
       const w = Math.max(300, container.clientWidth)
-      const h = Math.max(380, container.clientHeight)
+      const h = Math.max(420, container.clientHeight)
       camera.aspect = w / h
       camera.updateProjectionMatrix()
       renderer.setSize(w, h)
@@ -843,33 +1016,38 @@ export function Floor3DCanvas({
 
       controls.update()
       animatorsRef.current.forEach((fn) => fn(t))
+      skyAnimatorsRef.current.forEach((fn) => fn(t))
       beaconMeshesRef.current.forEach((m, i) => {
         const s = 1 + ((t * 0.8 + i * 0.3) % 1) * 0.65
         m.scale.set(s, s, 1)
-        ;(m.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.6 - ((t * 0.8 + i * 0.3) % 1) * 0.6)
+        ;(m.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.65 - ((t * 0.8 + i * 0.3) % 1) * 0.65)
       })
 
       renderer.render(scene, camera)
 
-      // Update projected crisp HTML pins smoothly every 2nd frame
+      // Update projected pins smoothly — ALWAYS clear when zone has 0 tables!
       frameCount += 1
-      if (frameCount % 2 === 0 && tablePositionsRef.current.length > 0) {
-        const w = renderer.domElement.clientWidth
-        const h = renderer.domElement.clientHeight
-        const nextPins = tablePositionsRef.current.map((tp) => {
-          proj.copy(tp.pos)
-          proj.project(camera)
-          return {
-            id: tp.id,
-            label: tp.label,
-            x: (proj.x * 0.5 + 0.5) * w,
-            y: (-proj.y * 0.5 + 0.5) * h,
-            total: tp.total,
-            state: tp.state,
-            selected: tp.selected,
-          }
-        })
-        setPins(nextPins)
+      if (frameCount % 2 === 0) {
+        if (tablePositionsRef.current.length === 0) {
+          setPins((prev) => (prev.length === 0 ? prev : []))
+        } else {
+          const w = renderer.domElement.clientWidth
+          const h = renderer.domElement.clientHeight
+          const nextPins = tablePositionsRef.current.map((tp) => {
+            proj.copy(tp.pos)
+            proj.project(camera)
+            return {
+              id: tp.id,
+              label: tp.label,
+              x: (proj.x * 0.5 + 0.5) * w,
+              y: (-proj.y * 0.5 + 0.5) * h,
+              total: tp.total,
+              state: tp.state,
+              selected: tp.selected,
+            }
+          })
+          setPins(nextPins)
+        }
       }
     }
     renderLoop()
@@ -884,7 +1062,123 @@ export function Floor3DCanvas({
       floorTex.dispose()
       renderer.dispose()
     }
-  }, [paperColor])
+  }, [])
+
+  // Update Sun / Moon / Stars / Clouds / Lighting whenever IST sky mode changes
+  useEffect(() => {
+    const scene = sceneRef.current
+    const skyGroup = skyGroupRef.current
+    if (!scene || !skyGroup) return
+
+    const st = SKY_THEMES[skyMode]
+    scene.background = new THREE.Color(st.bg)
+    scene.fog = new THREE.Fog(st.fog, 38, 86)
+    hemiRef.current?.color.set(st.hemiTop)
+    hemiRef.current?.groundColor.set(st.hemiBottom)
+    if (hemiRef.current) hemiRef.current.intensity = st.hemiInt
+    sunLightRef.current?.color.set(st.sunColor)
+    if (sunLightRef.current) {
+      sunLightRef.current.intensity = st.sunInt
+      sunLightRef.current.position.set(...st.sunPos)
+    }
+    fillLightRef.current?.color.set(st.fillColor)
+    if (fillLightRef.current) fillLightRef.current.intensity = st.fillInt
+    if (surroundRef.current) {
+      ;(surroundRef.current.material as THREE.MeshStandardMaterial).color.set(st.surround)
+    }
+
+    while (skyGroup.children.length > 0) skyGroup.remove(skyGroup.children[0]!)
+    const sAnims: Array<(t: number) => void> = []
+
+    // Corner courtyard lantern posts around the slab
+    for (const [lx, lz] of [
+      [-WORLD_W / 2 - 0.5, -WORLD_D / 2 - 0.5],
+      [WORLD_W / 2 + 0.5, -WORLD_D / 2 - 0.5],
+      [-WORLD_W / 2 - 0.5, WORLD_D / 2 + 0.5],
+      [WORLD_W / 2 + 0.5, WORLD_D / 2 + 0.5],
+    ]) {
+      const lantern = buildLanternPost(skyMode)
+      lantern.position.set(lx!, -0.1, lz!)
+      skyGroup.add(lantern)
+    }
+
+    if (skyMode === 'day' || skyMode === 'sunset') {
+      const sunOrb = new THREE.Mesh(
+        new THREE.SphereGeometry(2.6, 20, 20),
+        new THREE.MeshBasicMaterial({ color: skyMode === 'day' ? '#ffe066' : '#ff8c42' }),
+      )
+      sunOrb.position.set(skyMode === 'day' ? 18 : -24, skyMode === 'day' ? 20 : 9, -24)
+      skyGroup.add(sunOrb)
+
+      const halo = new THREE.Mesh(
+        new THREE.SphereGeometry(3.8, 16, 16),
+        new THREE.MeshBasicMaterial({
+          color: skyMode === 'day' ? '#fff3b0' : '#ffb76b',
+          transparent: true,
+          opacity: 0.28,
+        }),
+      )
+      halo.position.copy(sunOrb.position)
+      skyGroup.add(halo)
+
+      // Drifting fluffy low-poly clouds
+      const cloudMat = new THREE.MeshBasicMaterial({
+        color: skyMode === 'day' ? '#ffffff' : '#ffd8be',
+        transparent: true,
+        opacity: 0.85,
+      })
+      for (let i = 0; i < 4; i++) {
+        const cloud = new THREE.Group()
+        for (const [cx, cy, r] of [[0, 0, 1.3], [-1.2, -0.2, 0.9], [1.2, -0.2, 0.95]]) {
+          const puff = new THREE.Mesh(new THREE.SphereGeometry(r!, 10, 10), cloudMat)
+          puff.position.set(cx!, cy!, 0)
+          cloud.add(puff)
+        }
+        const baseX = -22 + i * 15
+        cloud.position.set(baseX, 13 + (i % 2) * 3, -18 - i * 3)
+        skyGroup.add(cloud)
+        sAnims.push((t) => {
+          cloud.position.x = ((baseX + t * 0.65 + 32) % 64) - 32
+        })
+      }
+    } else {
+      // Glowing Moon + Twinkling Stars!
+      const moon = new THREE.Mesh(
+        new THREE.SphereGeometry(2.2, 20, 20),
+        new THREE.MeshBasicMaterial({ color: '#eef4ff' }),
+      )
+      moon.position.set(-18, 18, -24)
+      skyGroup.add(moon)
+      const moonHalo = new THREE.Mesh(
+        new THREE.SphereGeometry(3.4, 16, 16),
+        new THREE.MeshBasicMaterial({ color: '#9bbaff', transparent: true, opacity: 0.18 }),
+      )
+      moonHalo.position.copy(moon.position)
+      skyGroup.add(moonHalo)
+
+      const starGeo = new THREE.BufferGeometry()
+      const starCount = 180
+      const posArr = new Float32Array(starCount * 3)
+      for (let i = 0; i < starCount; i++) {
+        const ang = (i * 2.399) % (Math.PI * 2)
+        const rad = 28 + (i % 12) * 2.2
+        posArr[i * 3] = Math.cos(ang) * rad
+        posArr[i * 3 + 1] = 10 + ((i * 7) % 24)
+        posArr[i * 3 + 2] = Math.sin(ang) * rad
+      }
+      starGeo.setAttribute('position', new THREE.BufferAttribute(posArr, 3))
+      const stars = new THREE.Points(
+        starGeo,
+        new THREE.PointsMaterial({ color: '#fff9e6', size: 0.42, transparent: true, opacity: 0.9 }),
+      )
+      skyGroup.add(stars)
+      sAnims.push((t) => {
+        ;(stars.material as THREE.PointsMaterial).opacity = 0.65 + Math.sin(t * 2.2) * 0.25
+      })
+    }
+
+    skyAnimatorsRef.current = sAnims
+  }, [skyMode])
 
   // Swap floor surface texture dynamically when zone material changes
   useEffect(() => {
@@ -904,17 +1198,15 @@ export function Floor3DCanvas({
     if (cameraCommand.kind === 'top') {
       targetCamRef.current = { pos: new THREE.Vector3(0, 27, 0.2), look: new THREE.Vector3(0, 0, 0) }
     } else {
-      targetCamRef.current = { pos: new THREE.Vector3(16, 17, 20), look: new THREE.Vector3(0, 0, 0) }
+      targetCamRef.current = { pos: new THREE.Vector3(16, 17, 21), look: new THREE.Vector3(0, 0, 0) }
     }
   }, [cameraCommand])
 
-  // Rebuild dynamic 3D tables & decor props whenever state/layout updates
+  // Rebuild dynamic 3D tables (with guests!) & decor props immediately on any zone/status/layout change
   useEffect(() => {
     const group = dynamicGroupRef.current
     if (!group) return
-    while (group.children.length > 0) {
-      group.remove(group.children[0]!)
-    }
+    while (group.children.length > 0) group.remove(group.children[0]!)
 
     const anims: Array<(t: number) => void> = []
     const beacons: THREE.Mesh[] = []
@@ -922,7 +1214,7 @@ export function Floor3DCanvas({
 
     for (const p of props) {
       const isSel = selectedEntity?.type === 'prop' && selectedEntity.id === p.id
-      const { group: pg, animate } = buildPropGroup(p, primaryColor, isSel)
+      const { group: pg, animate } = buildPropGroup(p, primaryColor, isSel, skyMode)
       pg.position.set(toWorldX(p.x), 0, toWorldZ(p.y))
       pg.rotation.y = (p.rotation * Math.PI) / 180
       pg.scale.setScalar(p.scale || 1)
@@ -930,34 +1222,36 @@ export function Floor3DCanvas({
       if (animate) anims.push(animate)
     }
 
-    for (const t of tables) {
+    tables.forEach((t, idx) => {
       const st = getTableState(t)
       const isSel = selectedEntity?.type === 'table' && selectedEntity.id === t.id
-      const { group: tg, beaconMesh } = buildTableGroup(t, st, primaryColor, isSel)
+      const { group: tg, animate, beaconMesh } = buildTableGroup(t, st, primaryColor, isSel, skyMode, idx)
       const wx = toWorldX(t.layoutX ?? 500)
       const wz = toWorldZ(t.layoutY ?? 500)
       tg.position.set(wx, 0, wz)
       group.add(tg)
+      if (animate) anims.push(animate)
       if (beaconMesh) beacons.push(beaconMesh)
 
       const sess = sessionsByLabel.get(t.label.toLowerCase())
       labelTargets.push({
         id: t.id,
         label: t.label,
-        pos: new THREE.Vector3(wx, 1.55, wz),
+        pos: new THREE.Vector3(wx, st === 'available' ? 1.55 : 1.95, wz),
         total: sess?.totalInr,
         state: st,
         selected: isSel,
       })
-    }
+    })
 
     animatorsRef.current = anims
     beaconMeshesRef.current = beacons
     tablePositionsRef.current = labelTargets
-  }, [tables, props, sessionsByLabel, getTableState, primaryColor, selectedEntity])
+    if (tables.length === 0) setPins([])
+  }, [tables, props, sessionsByLabel, getTableState, primaryColor, selectedEntity, skyMode])
 
   return (
-    <div className="relative h-[520px] w-full overflow-hidden">
+    <div className={cn('relative w-full overflow-hidden', heightClass)}>
       <div
         ref={containerRef}
         className={cn(
@@ -966,7 +1260,7 @@ export function Floor3DCanvas({
         )}
       />
 
-      {/* Crisp Google Maps style floating 3D projected table pins */}
+      {/* Crisp Google Maps style floating 3D projected table pins with status icons! */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
         {pins.map((pin) => {
           const badgeBg =
@@ -980,6 +1274,16 @@ export function Floor3DCanvas({
                     ? primaryColor
                     : '#ffffff'
           const darkText = pin.state === 'available'
+          const icon =
+            pin.state === 'bill'
+              ? '🧾'
+              : pin.state === 'ready'
+                ? '🍽️'
+                : pin.state === 'verify'
+                  ? '🔔'
+                  : pin.state === 'occupied'
+                    ? '👥'
+                    : ''
           return (
             <button
               key={pin.id}
@@ -990,16 +1294,18 @@ export function Floor3DCanvas({
                 top: `${pin.y}px`,
                 backgroundColor: badgeBg,
                 color: darkText ? '#241514' : '#ffffff',
-                borderColor: pin.selected ? '#111111' : darkText ? '#d8cfc5' : 'rgba(255,255,255,0.45)',
+                borderColor: pin.selected ? '#111111' : darkText ? '#d8cfc5' : 'rgba(255,255,255,0.55)',
               }}
               className={cn(
-                'pointer-events-auto absolute -translate-x-1/2 -translate-y-full rounded-full border px-2 py-0.5 font-mono text-[10.5px] font-bold shadow-md transition-transform hover:scale-110',
+                'pointer-events-auto absolute flex -translate-x-1/2 -translate-y-full items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 font-mono text-[10.5px] font-bold shadow-md transition-transform hover:scale-110',
+                (pin.state === 'bill' || pin.state === 'ready' || pin.state === 'verify') && 'animate-pulse',
                 pin.selected && 'ring-2 ring-white',
               )}
             >
-              {pin.label}
+              {icon ? <span className="text-[11px] leading-none">{icon}</span> : null}
+              <span>{pin.label}</span>
               {typeof pin.total === 'number' && pin.total > 0 ? (
-                <span className="ml-1 opacity-90">{formatInr(pin.total)}</span>
+                <span className="opacity-95">{formatInr(pin.total)}</span>
               ) : null}
             </button>
           )
@@ -1007,12 +1313,12 @@ export function Floor3DCanvas({
       </div>
 
       {/* Subtle navigation hint */}
-      <div className="pointer-events-none absolute bottom-3 left-3 rounded-full bg-white/85 px-3 py-1 text-[10.5px] font-medium text-ink/75 shadow-sm backdrop-blur-sm">
+      <div className="pointer-events-none absolute bottom-3 left-3 rounded-full bg-white/85 px-3 py-1 text-[10.5px] font-medium text-ink/80 shadow-sm backdrop-blur-sm">
         {editMode && placingPropKind
           ? `Click on the floor to place ${placingPropKind}`
           : editMode
             ? 'Drag tables or decor to rearrange · Scroll to zoom'
-            : 'Drag to rotate 360° · Right-drag to pan · Scroll to zoom'}
+            : 'Drag to orbit 360° · Right-drag to pan · Scroll to zoom'}
       </div>
     </div>
   )
