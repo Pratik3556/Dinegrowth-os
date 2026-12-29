@@ -396,7 +396,7 @@ export function WaiterPortal({
           <span className="text-[11.5px] text-muted">
             {realtimeStatus === 'live' ? (
               <span className="inline-flex items-center gap-1 font-medium text-[#1f6a32]">
-                <span className="size-1.5 rounded-full bg-[#1f6a32]" /> Live push · Ready → Pings → Verify
+                <span className="size-1.5 rounded-full bg-[#1f6a32]" /> Live · Ready → Pings → Verify
               </span>
             ) : (
               'Ready → Pings → Verify'

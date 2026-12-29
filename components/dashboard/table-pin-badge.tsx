@@ -14,7 +14,7 @@ export function TablePinBadge({
   return (
     <div
       className="inline-flex items-center gap-3 rounded-xl border border-line bg-white px-3.5 py-2 shadow-[0_1px_2px_rgba(36,21,20,0.03)]"
-      title="Share this 4-digit PIN with seated guests so they can unlock QR dine-in ordering. Generated securely on the server — never stored in the database."
+      title="Share this 4-digit PIN with seated guests so they can unlock ordering at their table. It refreshes automatically."
     >
       <span className="flex size-8 items-center justify-center rounded-lg bg-red/[0.08] text-red">
         <KeyRound className="size-4" aria-hidden="true" />

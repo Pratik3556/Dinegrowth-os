@@ -176,11 +176,10 @@ export default async function ReviewsPage() {
               <div>
                 <h2 className="text-[19px]">Ready for a check-in</h2>
                 <p className="mt-0.5 text-[13px] text-muted">
-                  Recent visits without a follow-up. The hourly cron sends T+2h automatically — these are
-                  waiting or sent by hand.
+                  Recent visits awaiting a follow-up. Messages go out automatically 2 hours after dining.
                 </p>
               </div>
-              <span className="dg-chip border-peach-line bg-peach">T+2h job</span>
+              <span className="dg-chip border-peach-line bg-peach">Auto follow-up</span>
             </div>
             {checkinCandidates.length === 0 ? (
               <p className="mt-4 rounded-xl border border-line bg-paper px-3.5 py-3 text-[13px] text-muted">

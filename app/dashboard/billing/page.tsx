@@ -56,7 +56,7 @@ export default async function BillingPage({
       <PageHeader
         eyebrow="Billing · INR"
         title="Plans, GST invoices & payments"
-        description="DineGrowth bills in rupees through Razorpay. Plan features switch on the moment a payment is verified by webhook — never from a browser redirect."
+        description="Manage your DineGrowth plan and billing details in INR."
       />
 
       {params.checkout === 'done' ? (
@@ -155,10 +155,9 @@ export default async function BillingPage({
         <section className="dg-card p-5 sm:p-6">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <h2 className="text-[22px] leading-tight">Razorpay payments</h2>
+              <h2 className="text-[16px] font-semibold leading-tight">Online payments</h2>
               <p className="mt-1 text-[13px] text-muted">
-                Cards, UPI, netbanking and wallets in INR. Webhook verification keeps plan activation
-                server-side.
+                Pay securely by UPI, cards, or netbanking in INR.
               </p>
             </div>
             <span
@@ -168,39 +167,14 @@ export default async function BillingPage({
                   : 'dg-chip shrink-0 border-peach-line bg-peach'
               }
             >
-              {razorpayLive && webhookReady ? 'Live' : 'Setup pending'}
+              {razorpayLive && webhookReady ? 'Active' : 'Managed billing'}
             </span>
           </div>
 
-          <ul className="mt-4 grid gap-2 text-[13px]">
-            <li className="flex items-center justify-between gap-3 rounded-xl border border-line bg-paper px-3 py-2.5">
-              <span className="font-semibold">Razorpay keys</span>
-              <span className="text-muted">
-                {razorpayLive ? 'RAZORPAY_KEY_ID & secret set' : 'Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET'}
-              </span>
-            </li>
-            <li className="flex items-center justify-between gap-3 rounded-xl border border-line bg-paper px-3 py-2.5">
-              <span className="font-semibold">Webhook secret</span>
-              <span className="text-muted">
-                {webhookReady ? 'RAZORPAY_WEBHOOK_SECRET set' : 'Add RAZORPAY_WEBHOOK_SECRET'}
-              </span>
-            </li>
-          </ul>
-
-          <div className="mt-3 rounded-2xl border border-line bg-paper p-4">
-            <p className="text-[13px] font-semibold">Webhook URL</p>
-            <p className="mt-1 text-[12px] text-muted">
-              In Razorpay → Settings → Webhooks, add this URL and subscribe to <code>payment_link.paid</code>.
-            </p>
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <code className="min-w-0 break-all rounded-lg bg-white px-2 py-1 text-[12px]">{webhookUrl}</code>
-              <CopyButton value={webhookUrl} label="Copy URL" />
-            </div>
-          </div>
-
-          <p className="mt-3 text-[12px] leading-relaxed text-muted">
-            Until Razorpay keys are added, choosing a plan saves it as your preferred tier without collecting
-            payment — the DineGrowth team raises the invoice manually.{' '}
+          <p className="mt-4 rounded-xl border border-line bg-paper p-3.5 text-[12.5px] leading-relaxed text-muted">
+            {razorpayLive && webhookReady
+              ? 'Online billing is active for your outlet. Your plan updates automatically once payment clears.'
+              : 'Choosing a plan saves your preferred tier without charging you online. The DineGrowth team will send your GST invoice directly.'}{' '}
             <Link href="/dashboard/settings" className="font-semibold text-red underline underline-offset-4">
               Update GSTIN in Settings
             </Link>{' '}

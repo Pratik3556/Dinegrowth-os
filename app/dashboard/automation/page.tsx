@@ -62,10 +62,10 @@ export default async function AutomationPage() {
 
   const rails = [
     {
-      label: 'WhatsApp Business API',
+      label: 'WhatsApp updates',
       badge: 'Coming soon',
       tone: 'soon' as const,
-      detail: 'Automated WhatsApp confirmations, reminders & FAQ replies are coming soon. Direct wa.me guest buttons work today.',
+      detail: 'Automated WhatsApp confirmations & reminders are coming soon. Direct WhatsApp buttons work today.',
     },
     {
       label: 'WhatsApp auto-replies',
@@ -74,20 +74,20 @@ export default async function AutomationPage() {
       detail: 'Keyword-based automated replies will switch on with the WhatsApp launch.',
     },
     {
-      label: 'Brevo email',
-      badge: brevoConfigured() ? 'Live' : 'Setup pending',
+      label: 'Email alerts',
+      badge: brevoConfigured() ? 'Active' : 'Setup pending',
       tone: brevoConfigured() ? ('ok' as const) : ('warn' as const),
       detail: brevoConfigured()
-        ? 'Transactional email live for confirmations, OTP codes, alerts, and the weekly digest.'
-        : 'Add BREVO_API_KEY in environment settings to enable email delivery.',
+        ? 'Booking confirmations, sign-in codes, alerts, and weekly summaries are active.'
+        : 'Email delivery is being set up for your outlet. Contact DineGrowth support if needed.',
     },
     {
-      label: 'Scheduled crons',
-      badge: cronReady ? 'Live' : 'Setup pending',
+      label: 'Automatic reminders',
+      badge: cronReady ? 'Active' : 'Setup pending',
       tone: cronReady ? ('ok' as const) : ('warn' as const),
       detail: cronReady
-        ? 'Hourly reminders and the Monday digest are armed and running on schedule.'
-        : 'Set CRON_SECRET to enable scheduled reminder and digest jobs.',
+        ? 'Booking reminders and the weekly summary email run automatically on schedule.'
+        : 'Scheduled reminders are paused — contact DineGrowth support to enable them.',
     },
   ]
 
@@ -95,17 +95,17 @@ export default async function AutomationPage() {
     <div className="grid gap-4">
       <PageHeader
         eyebrow="Automations"
-        title="Follow-ups that run without you"
-        description="Transactional emails and weekly digests run live via Brevo. Automated WhatsApp messaging is coming soon."
+        title="Follow-ups that run for you"
+        description="Booking emails and weekly summaries run automatically. WhatsApp automation is coming soon."
       />
 
       <p className="rounded-2xl border border-line bg-white px-4 py-3 text-[13px] text-ink">
         <span className="mr-2 rounded-full bg-stone px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.06em] text-muted">
           Coming soon
         </span>
-        Automated WhatsApp reminders &amp; FAQ auto-replies are coming soon. You can still save your FAQ
-        drafts below, and direct <strong>WhatsApp</strong> click-to-chat buttons on your menu and host
-        stand already work via <code>wa.me</code>.
+        Automated WhatsApp reminders &amp; FAQ replies are coming soon. You can still save your FAQ
+        drafts below, and direct <strong>WhatsApp</strong> chat buttons on your menu and host
+        stand already work today.
       </p>
 
       <section className="dg-card p-5 sm:p-6">

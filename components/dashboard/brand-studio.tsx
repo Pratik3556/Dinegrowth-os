@@ -137,7 +137,7 @@ export function BrandStudio({
             <div className="grid gap-5 sm:grid-cols-2">
               <ImageUploader
                 label="Restaurant logo"
-                hint="Required · R2"
+                hint="Required"
                 kind="logo"
                 value={logoUrl}
                 onChange={setLogoUrl}
@@ -146,7 +146,7 @@ export function BrandStudio({
               />
               <ImageUploader
                 label="Cover / hero image"
-                hint="Required · R2"
+                hint="Required"
                 kind="cover"
                 value={coverImageUrl}
                 onChange={setCoverImageUrl}

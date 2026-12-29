@@ -475,7 +475,7 @@ export function QrStudio({
       }
       setSavedSnapshot(currentSnapshot)
       setDesignVersion((v) => v + 1)
-      notify(true, 'Design settings saved to Neon (no images stored).')
+      notify(true, 'Design saved.')
       return true
     } catch {
       notify(false, 'Network error while saving design.')
@@ -1621,7 +1621,7 @@ export function QrStudio({
       {showAdd ? (
         <Modal
           title="Add Tables"
-          subtitle="Tables are saved immediately to Neon and synced to both QR Studio and Spatial Floor Command."
+          subtitle="Tables are saved immediately and appear in both QR Studio and your Floor Plan."
           onClose={() => setShowAdd(false)}
           widthClass="max-w-md"
         >

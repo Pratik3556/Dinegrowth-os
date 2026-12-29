@@ -54,16 +54,16 @@ export default async function DashboardHome({
 
   const integrations = [
     {
-      label: 'Brevo email',
-      status: brevoConfigured() ? 'Live' : 'Setup pending',
+      label: 'Email alerts',
+      status: brevoConfigured() ? 'Active' : 'Setup pending',
       tone: brevoConfigured() ? 'ok' : 'warn',
-      detail: brevoConfigured() ? 'Booking confirmations & OTP emails live' : 'Add BREVO_API_KEY to send emails',
+      detail: brevoConfigured() ? 'Booking confirmations & sign-in codes active' : 'Contact DineGrowth support to enable emails',
     },
     {
-      label: 'WhatsApp Business API',
+      label: 'WhatsApp updates',
       status: 'Coming soon',
       tone: 'soon',
-      detail: 'Automated WhatsApp reminders & bots coming soon — direct wa.me links work today',
+      detail: 'Automated WhatsApp reminders coming soon — direct WhatsApp links work today',
     },
     {
       label: 'Google review link',
@@ -72,10 +72,10 @@ export default async function DashboardHome({
       detail: restaurant.googleReviewUrl ? 'Connected to review page' : 'Add link in Settings',
     },
     {
-      label: 'Automated crons',
-      status: process.env.CRON_SECRET ? 'Ready' : 'Setup pending',
+      label: 'Auto reminders',
+      status: process.env.CRON_SECRET ? 'Active' : 'Setup pending',
       tone: process.env.CRON_SECRET ? 'ok' : 'warn',
-      detail: process.env.CRON_SECRET ? 'Reminders & digest armed' : 'Set CRON_SECRET to enable',
+      detail: process.env.CRON_SECRET ? 'Visit reminders & weekly summary active' : 'Contact DineGrowth support to enable',
     },
   ]
 
