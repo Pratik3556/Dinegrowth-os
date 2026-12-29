@@ -1,0 +1,145 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { createRealtimeClient, type SealedLiveQuery } from '@neon/realtime/client'
+import { drizzleParsers } from '@neon/realtime-drizzle/client'
+
+type SignalRow = { id: string; orders_version: number }
+type SignalResponse =
+  | { configured: false }
+  | { configured: true; url: string; sealedQuery: SealedLiveQuery<SignalRow> }
+
+export type RealtimeStatus = 'connecting' | 'live' | 'fallback'
+
+/**
+ * Subscribes to instant Neon Realtime WebSocket updates for a restaurant's `orders_version`.
+ * - While `live`: ZERO polling requests hit Cloudflare Workers or Neon!
+ * - If not configured or disconnected: silently falls back to a calm 30s visibility-aware check.
+ */
+export function useOrdersRealtime({
+  signalEndpoint,
+  initialVersion,
+  enabled = true,
+  fallbackIntervalMs = 30_000,
+  onVersionBump,
+  onFallbackTick,
+}: {
+  signalEndpoint: string
+  initialVersion: number
+  enabled?: boolean
+  fallbackIntervalMs?: number
+  onVersionBump: (nextVersion: number) => void
+  onFallbackTick: () => void
+}): RealtimeStatus {
+  const [status, setStatus] = useState<RealtimeStatus>('connecting')
+  const versionRef = useRef(initialVersion)
+  const onBumpRef = useRef(onVersionBump)
+  const onFallbackRef = useRef(onFallbackTick)
+  const statusRef = useRef<RealtimeStatus>('connecting')
+
+  useEffect(() => {
+    onBumpRef.current = onVersionBump
+  }, [onVersionBump])
+
+  useEffect(() => {
+    onFallbackRef.current = onFallbackTick
+  }, [onFallbackTick])
+
+  useEffect(() => {
+    versionRef.current = initialVersion
+  }, [initialVersion])
+
+  useEffect(() => {
+    if (!enabled) return
+    let cancelled = false
+    let client: ReturnType<typeof createRealtimeClient> | null = null
+    let stopAutoRenew: (() => void) | null = null
+    let unsubscribe: (() => void) | null = null
+
+    async function fetchSignal(): Promise<SignalResponse | null> {
+      try {
+        const res = await fetch(signalEndpoint, { method: 'POST', cache: 'no-store' })
+        if (!res.ok) return null
+        return (await res.json()) as SignalResponse
+      } catch {
+        return null
+      }
+    }
+
+    async function connect() {
+      const initial = await fetchSignal()
+      if (cancelled) return
+      if (!initial || !initial.configured) {
+        statusRef.current = 'fallback'
+        setStatus('fallback')
+        return
+      }
+
+      try {
+        client = createRealtimeClient({
+          url: initial.url,
+          parsers: { ...drizzleParsers },
+        })
+
+        const sub = client.subscribe(initial.sealedQuery, {
+          sealer: {
+            seal: async () => {
+              const fresh = await fetchSignal()
+              if (!fresh || !fresh.configured) {
+                throw new Error('Realtime signal unavailable')
+              }
+              return fresh.sealedQuery
+            },
+          },
+        })
+
+        const removeChange = sub.onChange((snapshot) => {
+          if (cancelled) return
+          if (snapshot.status === 'live') {
+            statusRef.current = 'live'
+            setStatus('live')
+          } else if (snapshot.status === 'error') {
+            statusRef.current = 'fallback'
+            setStatus('fallback')
+          }
+
+          const row = snapshot.data?.[0]
+          if (row && typeof row.orders_version === 'number') {
+            if (row.orders_version !== versionRef.current) {
+              versionRef.current = row.orders_version
+              onBumpRef.current(row.orders_version)
+            }
+          }
+        })
+
+        stopAutoRenew = sub.autoRenew()
+        unsubscribe = () => {
+          removeChange()
+          sub.unsubscribe()
+        }
+      } catch {
+        statusRef.current = 'fallback'
+        setStatus('fallback')
+      }
+    }
+
+    void connect()
+
+    // Calm fallback check ONLY when WebSocket isn't live (zero requests while live!)
+    const fallbackTimer = setInterval(() => {
+      if (document.visibilityState !== 'visible') return
+      if (statusRef.current === 'live') return
+      onFallbackRef.current()
+    }, fallbackIntervalMs)
+
+    return () => {
+      cancelled = true
+      clearInterval(fallbackTimer)
+      stopAutoRenew?.()
+      unsubscribe?.()
+      client?.close()
+    }
+  }, [signalEndpoint, enabled, fallbackIntervalMs])
+
+  return status
+}

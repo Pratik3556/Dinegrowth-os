@@ -18,6 +18,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
+import { useOrdersRealtime } from '@/lib/hooks/use-orders-realtime'
 import type { ActiveTableSessionView, OrderWithItems } from '@/lib/services/orders'
 import { formatInr } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -178,25 +179,33 @@ export function OwnerFloorMap({
     }
   }, [])
 
-  // Live poll every 5s when tab is visible
-  useEffect(() => {
-    const poll = setInterval(async () => {
-      if (document.visibilityState !== 'visible') return
-      try {
-        const res = await fetch('/api/orders/version', { cache: 'no-store' })
-        if (!res.ok) return
-        const { version } = (await res.json()) as { version: number }
-        if (version !== versionRef.current) await refreshData()
-      } catch {
-        /* ignore */
-      }
-    }, 5000)
-    const tick = setInterval(() => setClockTick((t) => t + 1), 30_000)
-    return () => {
-      clearInterval(poll)
-      clearInterval(tick)
+  // Instant Neon Realtime WebSocket sync (zero polling while live; calm 30s fallback if disconnected)
+  const fallbackCheck = useCallback(async () => {
+    try {
+      const res = await fetch('/api/orders/version', { cache: 'no-store' })
+      if (!res.ok) return
+      const { version } = (await res.json()) as { version: number }
+      if (version !== versionRef.current) await refreshData()
+    } catch {
+      /* ignore */
     }
   }, [refreshData])
+
+  const realtimeStatus = useOrdersRealtime({
+    signalEndpoint: '/api/orders/live-signal',
+    initialVersion,
+    onVersionBump: () => {
+      void refreshData()
+    },
+    onFallbackTick: () => {
+      void fallbackCheck()
+    },
+  })
+
+  useEffect(() => {
+    const tick = setInterval(() => setClockTick((t) => t + 1), 30_000)
+    return () => clearInterval(tick)
+  }, [])
 
   // Pointer drag handling for Edit Layout studio
   useEffect(() => {
@@ -377,8 +386,8 @@ export function OwnerFloorMap({
       <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/[0.08] bg-[#101521]/80 px-4 py-2.5 backdrop-blur-xl">
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-emerald-300">
-            <Radio className="size-3 animate-pulse" />
-            Live Spatial
+            <Radio className={cn('size-3', realtimeStatus === 'live' && 'animate-pulse')} />
+            {realtimeStatus === 'live' ? 'Realtime Live' : realtimeStatus === 'connecting' ? 'Connecting…' : 'Sync Mode'}
           </span>
           <div className="flex flex-wrap items-center gap-1">
             <button

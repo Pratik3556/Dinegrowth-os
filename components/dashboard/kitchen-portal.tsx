@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Bell, ChefHat, Maximize2, PackageX, Search, Volume2, VolumeX, X } from 'lucide-react'
 import { ShiftBreakBar } from '@/components/dashboard/shift-break-bar'
+import { useOrdersRealtime } from '@/lib/hooks/use-orders-realtime'
 import type { ActiveShiftView } from '@/lib/services/shifts'
 import type { KitchenStation } from '@/lib/db/schema'
 import type { OrderWithItems } from '@/lib/services/orders'
@@ -113,24 +114,33 @@ export function KitchenPortal({
     return () => clearInterval(bellLoop)
   }, [orders, sound, shiftStatus])
 
-  useEffect(() => {
-    const poll = setInterval(async () => {
-      if (document.visibilityState !== 'visible') return
-      try {
-        const res = await fetch('/api/orders/version', { cache: 'no-store' })
-        if (!res.ok) return
-        const { version } = (await res.json()) as { version: number }
-        if (version !== versionRef.current) await refreshAll(true)
-      } catch {
-        /* ignore */
-      }
-    }, 5000)
-    const clock = setInterval(() => setTick((t) => t + 1), 30_000)
-    return () => {
-      clearInterval(poll)
-      clearInterval(clock)
+  // Instant Neon Realtime WebSocket sync (zero polling while live; calm 30s fallback if disconnected)
+  const fallbackCheck = useCallback(async () => {
+    try {
+      const res = await fetch('/api/orders/version', { cache: 'no-store' })
+      if (!res.ok) return
+      const { version } = (await res.json()) as { version: number }
+      if (version !== versionRef.current) await refreshAll(true)
+    } catch {
+      /* ignore */
     }
   }, [refreshAll])
+
+  const realtimeStatus = useOrdersRealtime({
+    signalEndpoint: '/api/orders/live-signal',
+    initialVersion,
+    onVersionBump: () => {
+      void refreshAll(true)
+    },
+    onFallbackTick: () => {
+      void fallbackCheck()
+    },
+  })
+
+  useEffect(() => {
+    const clock = setInterval(() => setTick((t) => t + 1), 30_000)
+    return () => clearInterval(clock)
+  }, [])
 
   async function updateOrder(id: string, body: Record<string, unknown>) {
     setBusyId(id)
@@ -355,6 +365,12 @@ export function KitchenPortal({
             <PackageX className="size-4" />
             86 Stock
           </button>
+          {realtimeStatus === 'live' ? (
+            <span className="hidden items-center gap-1.5 rounded-full border border-[#cde0cc] bg-[#f3f8f2] px-2.5 py-1 text-[11px] font-semibold text-[#1f6a32] sm:inline-flex">
+              <span className="size-1.5 rounded-full bg-[#1f6a32]" />
+              Live
+            </span>
+          ) : null}
           <button
             type="button"
             onClick={() => {

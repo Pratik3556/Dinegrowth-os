@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
+import { useOrdersRealtime } from '@/lib/hooks/use-orders-realtime'
 import { Bell, CheckCircle2, KeyRound, Receipt, ShoppingBag, UtensilsCrossed, X } from 'lucide-react'
 import { formatInr } from '@/lib/format'
 import type { PublicMenuCategory } from '@/lib/services/public'
@@ -76,23 +77,31 @@ export function DineInOrderBar({
   const sc = Math.round((subtotal * serviceChargePercent) / 100)
   const total = subtotal + tax + sc
 
-  useEffect(() => {
+  const refreshTracked = useCallback(async () => {
     if (!activeOrder || ['completed', 'cancelled', 'served'].includes(activeOrder.status)) return
-    const timer = setInterval(async () => {
-      if (document.visibilityState !== 'visible') return
-      try {
-        const res = await fetch(`/api/public/${slug}/orders?order=${encodeURIComponent(activeOrder.orderNumber)}`, {
-          cache: 'no-store',
-        })
-        if (!res.ok) return
-        const data = (await res.json()) as { order?: { orderNumber: string; status: string; totalInr: number; tableLabel: string } }
-        if (data.order) setActiveOrder(data.order)
-      } catch {
-        /* ignore */
-      }
-    }, 6000)
-    return () => clearInterval(timer)
+    try {
+      const res = await fetch(`/api/public/${slug}/orders?order=${encodeURIComponent(activeOrder.orderNumber)}`, {
+        cache: 'no-store',
+      })
+      if (!res.ok) return
+      const data = (await res.json()) as { order?: { orderNumber: string; status: string; totalInr: number; tableLabel: string } }
+      if (data.order) setActiveOrder(data.order)
+    } catch {
+      /* ignore */
+    }
   }, [activeOrder, slug])
+
+  useOrdersRealtime({
+    signalEndpoint: `/api/public/${slug}/live-signal`,
+    initialVersion: 0,
+    enabled: Boolean(activeOrder && !['completed', 'cancelled', 'served'].includes(activeOrder.status)),
+    onVersionBump: () => {
+      void refreshTracked()
+    },
+    onFallbackTick: () => {
+      void refreshTracked()
+    },
+  })
 
   async function submitPin(e: React.FormEvent) {
     e.preventDefault()

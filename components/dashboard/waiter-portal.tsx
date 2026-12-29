@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { ShiftBreakBar } from '@/components/dashboard/shift-break-bar'
 import { TableFloorMap } from '@/components/dashboard/table-floor-map'
+import { useOrdersRealtime } from '@/lib/hooks/use-orders-realtime'
 import type { ActiveShiftView } from '@/lib/services/shifts'
 import type { ModifierGroup, SelectedModifier } from '@/lib/db/schema'
 import { formatInr } from '@/lib/format'
@@ -170,21 +171,28 @@ export function WaiterPortal({
     return () => clearInterval(bellLoop)
   }, [orders, requests, sound, shiftStatus])
 
-  // Lightweight polling
-  useEffect(() => {
-    const timer = setInterval(async () => {
-      if (document.visibilityState !== 'visible') return
-      try {
-        const res = await fetch('/api/orders/version', { cache: 'no-store' })
-        if (!res.ok) return
-        const { version } = (await res.json()) as { version: number }
-        if (version !== versionRef.current) await refreshAll(true)
-      } catch {
-        /* transient */
-      }
-    }, 5000)
-    return () => clearInterval(timer)
+  // Instant Neon Realtime WebSocket sync (zero polling while live; calm 30s fallback if disconnected)
+  const fallbackCheck = useCallback(async () => {
+    try {
+      const res = await fetch('/api/orders/version', { cache: 'no-store' })
+      if (!res.ok) return
+      const { version } = (await res.json()) as { version: number }
+      if (version !== versionRef.current) await refreshAll(true)
+    } catch {
+      /* transient */
+    }
   }, [refreshAll])
+
+  const realtimeStatus = useOrdersRealtime({
+    signalEndpoint: '/api/orders/live-signal',
+    initialVersion,
+    onVersionBump: () => {
+      void refreshAll(true)
+    },
+    onFallbackTick: () => {
+      void fallbackCheck()
+    },
+  })
 
   async function updateStatus(orderId: string, status: string, reason?: string) {
     setBusyId(orderId)
@@ -385,7 +393,15 @@ export function WaiterPortal({
             <Bell className={cn('size-4', priorityQueue.length > 0 ? 'animate-bounce text-red' : 'text-muted')} />
             Urgent priority queue ({priorityQueue.length})
           </h2>
-          <span className="text-[11.5px] text-muted">Ready → Pings → Verify</span>
+          <span className="text-[11.5px] text-muted">
+            {realtimeStatus === 'live' ? (
+              <span className="inline-flex items-center gap-1 font-medium text-[#1f6a32]">
+                <span className="size-1.5 rounded-full bg-[#1f6a32]" /> Live push · Ready → Pings → Verify
+              </span>
+            ) : (
+              'Ready → Pings → Verify'
+            )}
+          </span>
         </div>
 
         {priorityQueue.length === 0 ? (

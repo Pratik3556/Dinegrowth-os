@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import {
   Bell,
@@ -16,6 +16,7 @@ import {
 import type { PublicMenuCategory, PublicRestaurantView } from '@/lib/services/public'
 import type { ModifierGroup, SelectedModifier } from '@/lib/db/schema'
 import type { OrderFlowMode } from '@/lib/branding'
+import { useOrdersRealtime } from '@/lib/hooks/use-orders-realtime'
 import { formatInr } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -177,36 +178,44 @@ export function DineInTableExperience({
     }
   }, [restaurant.slug, storageKey])
 
-  // Live poll tracked order status every 5 seconds
-  useEffect(() => {
+  // Fetch latest tracked order state (called immediately on Neon Realtime push or 30s fallback)
+  const fetchTrackedOrder = useCallback(async () => {
     if (!tracked?.orderNumber || sessionPaid) return
-    const timer = setInterval(async () => {
-      if (document.visibilityState !== 'visible') return
-      try {
-        const res = await fetch(
-          `/api/public/${restaurant.slug}/orders?order=${encodeURIComponent(tracked.orderNumber)}`,
-          { cache: 'no-store' },
-        )
-        if (!res.ok) return
-        const data = (await res.json()) as { ok?: boolean; order?: TrackedOrder }
-        if (data.ok && data.order) {
-          setTracked(data.order)
-          if (data.order.sessionStatus === 'bill_requested') setBillRequested(true)
-          if (data.order.sessionStatus === 'closed' || data.order.status === 'completed') {
-            setSessionPaid(true)
-            try {
-              window.localStorage.removeItem(storageKey)
-            } catch {
-              /* ignore */
-            }
+    try {
+      const res = await fetch(
+        `/api/public/${restaurant.slug}/orders?order=${encodeURIComponent(tracked.orderNumber)}`,
+        { cache: 'no-store' },
+      )
+      if (!res.ok) return
+      const data = (await res.json()) as { ok?: boolean; order?: TrackedOrder }
+      if (data.ok && data.order) {
+        setTracked(data.order)
+        if (data.order.sessionStatus === 'bill_requested') setBillRequested(true)
+        if (data.order.sessionStatus === 'closed' || data.order.status === 'completed') {
+          setSessionPaid(true)
+          try {
+            window.localStorage.removeItem(storageKey)
+          } catch {
+            /* ignore */
           }
         }
-      } catch {
-        /* ignore */
       }
-    }, 5000)
-    return () => clearInterval(timer)
+    } catch {
+      /* ignore */
+    }
   }, [restaurant.slug, storageKey, tracked?.orderNumber, sessionPaid])
+
+  useOrdersRealtime({
+    signalEndpoint: `/api/public/${restaurant.slug}/live-signal`,
+    initialVersion: 0,
+    enabled: Boolean(tracked?.orderNumber && !sessionPaid && !isDemo),
+    onVersionBump: () => {
+      void fetchTrackedOrder()
+    },
+    onFallbackTick: () => {
+      void fetchTrackedOrder()
+    },
+  })
 
   const cartLines = useMemo(() => Object.values(cart), [cart])
   const cartCount = useMemo(() => cartLines.reduce((s, l) => s + l.quantity, 0), [cartLines])
