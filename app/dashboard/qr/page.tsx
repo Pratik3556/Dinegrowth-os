@@ -7,7 +7,9 @@ import { restaurantTables, trackingLinks } from '@/lib/db/schema'
 import { requireContext } from '@/lib/auth/context'
 import { getThemePreset, resolveBranding } from '@/lib/branding'
 import { channelLabel } from '@/lib/services/dashboard'
+import { formatPhoneDisplay } from '@/lib/phone'
 import { resolveAppUrl } from '@/lib/urls'
+import type { QrDesignOptions } from '@/lib/qr-svg'
 
 export const metadata = { title: 'QR Studio' }
 export const dynamic = 'force-dynamic'
@@ -52,11 +54,16 @@ export default async function QrPage({
         restaurant={{
           slug: restaurant.slug,
           name: restaurant.name,
+          place: [restaurant.locality, restaurant.city].filter(Boolean).join(', '),
+          phone: formatPhoneDisplay(restaurant.phone),
           logoUrl: restaurant.logoUrl ?? '',
           primaryColor: branding.primaryColor,
           paperColor: theme.paper,
           inkColor: theme.ink,
+          mutedColor: theme.muted,
+          lineColor: theme.line,
         }}
+        initialSavedDesign={(branding.qrDesign ?? null) as QrDesignOptions | null}
         links={links.map((link) => ({
           id: link.id,
           code: link.code,

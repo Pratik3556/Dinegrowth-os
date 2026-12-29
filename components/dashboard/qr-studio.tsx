@@ -17,6 +17,7 @@ import {
   Printer,
   QrCode,
   RotateCcw,
+  Save,
   Sparkles,
   Trash2,
   X,
@@ -26,14 +27,16 @@ import { ImageUploader } from '@/components/ui/image-uploader'
 import { LinkForm } from '@/components/dashboard/link-form'
 import { Modal } from '@/components/ui/modal'
 import { POSTER_TEMPLATES, type PosterTemplate } from '@/lib/poster-meta'
-import type {
-  PosterFontStyle,
-  QrDesignOptions,
-  QrDotStyle,
-  QrEyeStyle,
-  QrFrameStyle,
-  QrLogoShape,
-} from '@/lib/qr'
+import {
+  renderPosterSvgSync,
+  renderQrSvgSync,
+  type PosterFontStyle,
+  type QrDesignOptions,
+  type QrDotStyle,
+  type QrEyeStyle,
+  type QrFrameStyle,
+  type QrLogoShape,
+} from '@/lib/qr-svg'
 import { cn } from '@/lib/utils'
 
 export type StudioLink = {
@@ -133,6 +136,7 @@ function previewLabels(mode: 'range' | 'list', prefix: string, start: number, en
 
 export function QrStudio({
   restaurant,
+  initialSavedDesign,
   links,
   initialTables,
   appUrl,
@@ -142,23 +146,32 @@ export function QrStudio({
   restaurant: {
     slug: string
     name: string
+    place: string
+    phone: string
     logoUrl: string
     primaryColor: string
     paperColor: string
     inkColor: string
+    mutedColor: string
+    lineColor: string
   }
+  initialSavedDesign?: QrDesignOptions | null
   links: StudioLink[]
   initialTables: StudioTable[]
   appUrl: string
   initialSelectedTableCode?: string
   initialTab?: StudioTab
 }) {
+  const s = initialSavedDesign ?? {}
   const [tables, setTables] = useState<StudioTable[]>(initialTables)
   const [tab, setTab] = useState<StudioTab>(initialTab ?? 'tables')
   const [section, setSection] = useState<DesignSection>('qr')
   const [zoneFilter, setZoneFilter] = useState<string>('all')
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null)
+  const [designVersion, setDesignVersion] = useState(1)
+  const [savingDesign, setSavingDesign] = useState(false)
+  const [pendingLeaveHref, setPendingLeaveHref] = useState<string | null>(null)
 
   // Add Table modal
   const [showAdd, setShowAdd] = useState(false)
@@ -178,51 +191,52 @@ export function QrStudio({
   const [useCase, setUseCase] = useState<UseCaseKey>(
     initialTbl ? 'table_dine' : 'general_dine',
   )
-  const [template, setTemplate] = useState<PosterTemplate>('table_tent')
+  const [template, setTemplate] = useState<PosterTemplate>(s.template ?? 'table_tent')
   const [selectedTableCode, setSelectedTableCode] = useState(initialTbl?.qrCode ?? '')
   const [selectedLinkCode, setSelectedLinkCode] = useState(links[0]?.code ?? '')
   const [tableBadgeText, setTableBadgeText] = useState(initialTbl?.label ?? 'T1')
 
-  // Advanced QR & Poster Design State
-  const [primaryColor, setPrimaryColor] = useState(restaurant.primaryColor || '#800e16')
-  const [paperColor, setPaperColor] = useState(restaurant.paperColor || '#f8f6f2')
-  const [inkColor, setInkColor] = useState(restaurant.inkColor || '#241514')
-  const [qrColor, setQrColor] = useState(restaurant.inkColor || '#241514')
-  const [qrColor2, setQrColor2] = useState(restaurant.primaryColor || '#800e16')
-  const [qrGradient, setQrGradient] = useState(false)
-  const [eyeColor, setEyeColor] = useState(restaurant.primaryColor || '#800e16')
-  const [qrBgColor, setQrBgColor] = useState('#ffffff')
-  const [dotStyle, setDotStyle] = useState<QrDotStyle>('rounded')
-  const [eyeStyle, setEyeStyle] = useState<QrEyeStyle>('rounded')
-  const [errorLevel, setErrorLevel] = useState<'M' | 'Q' | 'H'>('M')
-  const [logoScale, setLogoScale] = useState(0.22)
-  const [scanBrackets, setScanBrackets] = useState(false)
-  const [cardShadow, setCardShadow] = useState(true)
-  const [fontStyle, setFontStyle] = useState<PosterFontStyle>('sans')
-  const [frameStyle, setFrameStyle] = useState<QrFrameStyle>('card')
+  // Advanced QR & Poster Design State (initialized from saved Neon JSON!)
+  const [primaryColor, setPrimaryColor] = useState(s.primaryColor || restaurant.primaryColor || '#800e16')
+  const [paperColor, setPaperColor] = useState(s.paperColor || restaurant.paperColor || '#f8f6f2')
+  const [inkColor, setInkColor] = useState(s.inkColor || restaurant.inkColor || '#241514')
+  const [qrColor, setQrColor] = useState(s.qrColor || restaurant.inkColor || '#241514')
+  const [qrColor2, setQrColor2] = useState(s.qrColor2 || restaurant.primaryColor || '#800e16')
+  const [qrGradient, setQrGradient] = useState(Boolean(s.qrGradient))
+  const [eyeColor, setEyeColor] = useState(s.eyeColor || restaurant.primaryColor || '#800e16')
+  const [qrBgColor, setQrBgColor] = useState(s.qrBgColor || '#ffffff')
+  const [dotStyle, setDotStyle] = useState<QrDotStyle>(s.dotStyle ?? 'rounded')
+  const [eyeStyle, setEyeStyle] = useState<QrEyeStyle>(s.eyeStyle ?? 'rounded')
+  const [errorLevel, setErrorLevel] = useState<'M' | 'Q' | 'H'>(s.errorLevel ?? 'M')
+  const [logoScale, setLogoScale] = useState(s.logoScale ?? 0.22)
+  const [scanBrackets, setScanBrackets] = useState(Boolean(s.scanBrackets))
+  const [cardShadow, setCardShadow] = useState(s.cardShadow ?? true)
+  const [fontStyle, setFontStyle] = useState<PosterFontStyle>(s.fontStyle ?? 'sans')
+  const [frameStyle, setFrameStyle] = useState<QrFrameStyle>(s.frameStyle ?? 'card')
   const [logoMode, setLogoMode] = useState<'restaurant' | 'custom' | 'none'>(
-    restaurant.logoUrl ? 'restaurant' : 'none',
+    s.showLogo === false ? 'none' : s.logoUrl && s.logoUrl !== restaurant.logoUrl ? 'custom' : restaurant.logoUrl ? 'restaurant' : 'none',
   )
-  const [customLogoUrl, setCustomLogoUrl] = useState('')
-  const [logoShape, setLogoShape] = useState<QrLogoShape>('rounded')
+  const [customLogoUrl, setCustomLogoUrl] = useState(
+    s.logoUrl && s.logoUrl !== restaurant.logoUrl ? s.logoUrl : '',
+  )
+  const [logoShape, setLogoShape] = useState<QrLogoShape>(s.logoShape ?? 'rounded')
 
   // Copy & extra strips
-  const [headline, setHeadline] = useState('')
-  const [subheadline, setSubheadline] = useState('')
-  const [ctaText, setCtaText] = useState('')
-  const [footerText, setFooterText] = useState('')
-  const [wifiName, setWifiName] = useState('')
-  const [wifiPassword, setWifiPassword] = useState('')
-  const [instagramHandle, setInstagramHandle] = useState('')
-  const [showPhone, setShowPhone] = useState(true)
-  const [showUrl, setShowUrl] = useState(true)
-  const [showTableBadge, setShowTableBadge] = useState(true)
-  const [showStars, setShowStars] = useState(false)
+  const [headline, setHeadline] = useState(s.headline ?? '')
+  const [subheadline, setSubheadline] = useState(s.subheadline ?? '')
+  const [ctaText, setCtaText] = useState(s.ctaText ?? '')
+  const [footerText, setFooterText] = useState(s.footerText ?? '')
+  const [wifiName, setWifiName] = useState(s.wifiName ?? '')
+  const [wifiPassword, setWifiPassword] = useState(s.wifiPassword ?? '')
+  const [instagramHandle, setInstagramHandle] = useState(s.instagramHandle ?? '')
+  const [showPhone, setShowPhone] = useState(s.showPhone ?? true)
+  const [showUrl, setShowUrl] = useState(s.showUrl ?? true)
+  const [showTableBadge, setShowTableBadge] = useState(s.showTableBadge ?? true)
+  const [showStars, setShowStars] = useState(Boolean(s.showStars))
 
-  // Live preview
+  // Instant browser preview state (zero network roundtrips!)
   const [previewMode, setPreviewMode] = useState<'poster' | 'qr'>('poster')
-  const [previewSvg, setPreviewSvg] = useState('')
-  const [previewLoading, setPreviewLoading] = useState(false)
+  const [logoDataUri, setLogoDataUri] = useState<string | null>(null)
   const [downloadingPng, setDownloadingPng] = useState(false)
 
   // Bulk export state
@@ -252,6 +266,7 @@ export function QrStudio({
 
   const design: QrDesignOptions = useMemo(
     () => ({
+      template,
       primaryColor,
       paperColor,
       inkColor,
@@ -269,7 +284,7 @@ export function QrStudio({
       fontStyle,
       frameStyle,
       showLogo: logoMode !== 'none' && Boolean(activeLogoUrl),
-      logoUrl: activeLogoUrl || undefined,
+      logoUrl: logoMode === 'custom' ? (customLogoUrl || undefined) : logoMode === 'restaurant' ? (restaurant.logoUrl || undefined) : undefined,
       logoShape,
       headline: headline.trim() || undefined,
       subheadline: subheadline.trim() || undefined,
@@ -284,43 +299,191 @@ export function QrStudio({
       showStars,
     }),
     [
-      primaryColor, paperColor, inkColor, qrColor, qrColor2, qrGradient, eyeColor, qrBgColor,
+      template, primaryColor, paperColor, inkColor, qrColor, qrColor2, qrGradient, eyeColor, qrBgColor,
       dotStyle, eyeStyle, errorLevel, logoScale, scanBrackets, cardShadow, fontStyle, frameStyle,
-      logoMode, activeLogoUrl, logoShape, headline, subheadline, ctaText, footerText,
-      wifiName, wifiPassword, instagramHandle, showPhone, showUrl, showTableBadge, showStars,
+      logoMode, activeLogoUrl, customLogoUrl, restaurant.logoUrl, logoShape, headline, subheadline,
+      ctaText, footerText, wifiName, wifiPassword, instagramHandle, showPhone, showUrl, showTableBadge, showStars,
     ],
   )
 
-  // Live debounced SVG preview
+  // Snapshot of the last saved design JSON so we detect unsaved changes accurately
+  const [savedSnapshot, setSavedSnapshot] = useState(() => JSON.stringify(design))
+  const currentSnapshot = useMemo(() => JSON.stringify(design), [design])
+  const isDirty = currentSnapshot !== savedSnapshot
+
+  // Convert active logo URL ONCE to a cached data URI (so editing stays 100% instant & offline-fast!)
   useEffect(() => {
-    if (tab !== 'designer') return
-    let active = true
-    const timer = setTimeout(async () => {
-      setPreviewLoading(true)
-      try {
-        const res = await fetch('/api/qr/preview', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            target: targetUrl,
-            kind: previewMode,
-            template,
-            tableLabel: useCase === 'table_dine' || useCase === 'general_dine' ? tableBadgeText : undefined,
-            design,
-          }),
-        })
-        if (!res.ok) return
-        const svg = await res.text()
-        if (active) setPreviewSvg(svg)
-      } finally {
-        if (active) setPreviewLoading(false)
-      }
-    }, 180)
-    return () => {
-      active = false
-      clearTimeout(timer)
+    if (logoMode === 'none' || !activeLogoUrl) {
+      setLogoDataUri(null)
+      return
     }
-  }, [tab, targetUrl, previewMode, template, tableBadgeText, useCase, design])
+    if (activeLogoUrl.startsWith('data:image/')) {
+      setLogoDataUri(activeLogoUrl)
+      return
+    }
+    let cancelled = false
+    fetch(activeLogoUrl)
+      .then((res) => (res.ok ? res.blob() : null))
+      .then((blob) => {
+        if (!blob || cancelled) return
+        const reader = new FileReader()
+        reader.onloadend = () => {
+          if (!cancelled && typeof reader.result === 'string') {
+            setLogoDataUri(reader.result)
+          }
+        }
+        reader.readAsDataURL(blob)
+      })
+      .catch(() => {
+        if (!cancelled) setLogoDataUri(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [logoMode, activeLogoUrl])
+
+  // SILKY INSTANT (<5ms) IN-BROWSER SVG RENDER — ZERO SERVER ROUNDTRIPS!
+  const previewSvg = useMemo(() => {
+    const activeLogo = logoMode !== 'none' ? logoDataUri : null
+    if (previewMode === 'qr') {
+      return renderQrSvgSync(targetUrl, qrColor, {
+        lightColor: qrBgColor,
+        eyeColor,
+        gradientColor: qrColor2,
+        useGradient: qrGradient,
+        dotStyle,
+        eyeStyle,
+        errorLevel,
+        logoDataUri: activeLogo,
+        logoShape,
+        logoScale,
+        scanBrackets,
+        idSeed: 'live',
+      })
+    }
+    return renderPosterSvgSync({
+      template,
+      target: targetUrl,
+      restaurantName: restaurant.name,
+      place: restaurant.place,
+      phone: restaurant.phone,
+      menuUrl: `${appUrl}/r/${restaurant.slug}`,
+      tableLabel: useCase === 'table_dine' || useCase === 'general_dine' ? tableBadgeText : undefined,
+      primaryColor,
+      paperColor,
+      inkColor,
+      mutedColor: restaurant.mutedColor,
+      lineColor: restaurant.lineColor,
+      design,
+      logoDataUri: activeLogo,
+    })
+  }, [
+    previewMode, targetUrl, qrColor, qrBgColor, eyeColor, qrColor2, qrGradient, dotStyle, eyeStyle,
+    errorLevel, logoMode, logoDataUri, logoShape, logoScale, scanBrackets, template,
+    restaurant.name, restaurant.place, restaurant.phone, restaurant.slug, restaurant.mutedColor,
+    restaurant.lineColor, appUrl, useCase, tableBadgeText, primaryColor, paperColor, inkColor, design,
+  ])
+
+  // Unsaved changes guard: browser tab close / reload
+  useEffect(() => {
+    if (!isDirty) return
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = ''
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [isDirty])
+
+  // Unsaved changes guard: in-app link clicks (sidebar / header navigation)
+  useEffect(() => {
+    if (!isDirty) return
+    const onClickCapture = (e: MouseEvent) => {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+      const target = e.target as HTMLElement | null
+      const anchor = target?.closest('a[href]') as HTMLAnchorElement | null
+      if (!anchor) return
+      if (anchor.target === '_blank' || anchor.hasAttribute('download')) return
+      const href = anchor.getAttribute('href')
+      if (!href || href.startsWith('#') || href.startsWith('mailto:') || href.startsWith('tel:')) return
+      if (href === window.location.pathname || href.startsWith('/api/')) return
+      e.preventDefault()
+      e.stopPropagation()
+      setPendingLeaveHref(href)
+    }
+    document.addEventListener('click', onClickCapture, true)
+    return () => document.removeEventListener('click', onClickCapture, true)
+  }, [isDirty])
+
+  function applyDesignObject(d: QrDesignOptions) {
+    setTemplate(d.template ?? 'table_tent')
+    setPrimaryColor(d.primaryColor || restaurant.primaryColor || '#800e16')
+    setPaperColor(d.paperColor || restaurant.paperColor || '#f8f6f2')
+    setInkColor(d.inkColor || restaurant.inkColor || '#241514')
+    setQrColor(d.qrColor || restaurant.inkColor || '#241514')
+    setQrColor2(d.qrColor2 || restaurant.primaryColor || '#800e16')
+    setQrGradient(Boolean(d.qrGradient))
+    setEyeColor(d.eyeColor || restaurant.primaryColor || '#800e16')
+    setQrBgColor(d.qrBgColor || '#ffffff')
+    setDotStyle(d.dotStyle ?? 'rounded')
+    setEyeStyle(d.eyeStyle ?? 'rounded')
+    setErrorLevel(d.errorLevel ?? 'M')
+    setLogoScale(d.logoScale ?? 0.22)
+    setScanBrackets(Boolean(d.scanBrackets))
+    setCardShadow(d.cardShadow ?? true)
+    setFontStyle(d.fontStyle ?? 'sans')
+    setFrameStyle(d.frameStyle ?? 'card')
+    setLogoMode(
+      d.showLogo === false ? 'none' : d.logoUrl && d.logoUrl !== restaurant.logoUrl ? 'custom' : restaurant.logoUrl ? 'restaurant' : 'none',
+    )
+    setCustomLogoUrl(d.logoUrl && d.logoUrl !== restaurant.logoUrl ? d.logoUrl : '')
+    setLogoShape(d.logoShape ?? 'rounded')
+    setHeadline(d.headline ?? '')
+    setSubheadline(d.subheadline ?? '')
+    setCtaText(d.ctaText ?? '')
+    setFooterText(d.footerText ?? '')
+    setWifiName(d.wifiName ?? '')
+    setWifiPassword(d.wifiPassword ?? '')
+    setInstagramHandle(d.instagramHandle ?? '')
+    setShowPhone(d.showPhone ?? true)
+    setShowUrl(d.showUrl ?? true)
+    setShowTableBadge(d.showTableBadge ?? true)
+    setShowStars(Boolean(d.showStars))
+  }
+
+  function discardChanges() {
+    try {
+      const parsed = JSON.parse(savedSnapshot) as QrDesignOptions
+      applyDesignObject(parsed)
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function saveDesign(): Promise<boolean> {
+    setSavingDesign(true)
+    try {
+      const res = await fetch('/api/qr/design', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(design),
+      })
+      const json = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }
+      if (!res.ok || !json.ok) {
+        notify(false, json.error ?? 'Could not save design.')
+        return false
+      }
+      setSavedSnapshot(currentSnapshot)
+      setDesignVersion((v) => v + 1)
+      notify(true, 'Design settings saved to Neon (no images stored).')
+      return true
+    } catch {
+      notify(false, 'Network error while saving design.')
+      return false
+    } finally {
+      setSavingDesign(false)
+    }
+  }
 
   function notify(ok: boolean, text: string) {
     setToast({ ok, text })
@@ -373,22 +536,9 @@ export function QrStudio({
     setInstagramHandle('')
   }
 
-  async function downloadSvg() {
-    const res = await fetch('/api/qr/preview', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        target: targetUrl,
-        kind: previewMode,
-        template,
-        tableLabel: useCase === 'table_dine' || useCase === 'general_dine' ? tableBadgeText : undefined,
-        download: true,
-        filename: `${restaurant.slug}-${useCase === 'table_dine' ? tableBadgeText : useCase}-${previewMode}`,
-        design,
-      }),
-    })
-    if (!res.ok) return notify(false, 'Download failed.')
-    const blob = await res.blob()
+  function downloadSvg() {
+    if (!previewSvg) return notify(false, 'Nothing to export yet.')
+    const blob = new Blob([previewSvg], { type: 'image/svg+xml;charset=utf-8' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
@@ -595,9 +745,33 @@ export function QrStudio({
           })}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {isDirty ? (
+            <>
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11.5px] font-semibold text-amber-800">
+                <span className="size-1.5 rounded-full bg-amber-500" />
+                Unsaved changes
+              </span>
+              <button
+                type="button"
+                onClick={discardChanges}
+                className="dg-btn dg-btn-outline dg-btn-sm"
+              >
+                Discard
+              </button>
+            </>
+          ) : null}
+          <button
+            type="button"
+            disabled={savingDesign || !isDirty}
+            onClick={() => void saveDesign()}
+            className="inline-flex h-8.5 items-center gap-1.5 rounded-full bg-ink px-3.5 text-[12px] font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+          >
+            {savingDesign ? <Loader2 className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}
+            {savingDesign ? 'Saving…' : isDirty ? 'Save Design' : 'Saved'}
+          </button>
           <Link href="/dashboard/floor" className="dg-btn dg-btn-outline dg-btn-sm">
-            Spatial Floor Map
+            Floor Map
           </Link>
           <button
             type="button"
@@ -664,7 +838,7 @@ export function QrStudio({
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {visibleTables.map((tbl) => {
                 const scanUrl = `${appUrl}/r/${restaurant.slug}/dine-${tbl.qrCode}`
-                const thumbSrc = `/api/qr/table?label=${encodeURIComponent(tbl.label)}&kind=qr`
+                const thumbSrc = `/api/qr/table?label=${encodeURIComponent(tbl.label)}&kind=qr&v=${designVersion}`
                 return (
                   <article key={tbl.id} className="flex flex-col rounded-xl border border-line bg-white p-3.5 transition-colors hover:border-ink/25">
                     <div className="flex items-start gap-3">
@@ -1223,13 +1397,9 @@ export function QrStudio({
                   </button>
                 ))}
               </div>
-              {previewLoading ? (
-                <Loader2 className="size-4 animate-spin text-muted" />
-              ) : (
-                <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1f6a32]">
-                  <Sparkles className="size-3" /> Live
-                </span>
-              )}
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#1f6a32]">
+                <Sparkles className="size-3" /> Instant preview
+              </span>
             </div>
 
             <div className="flex min-h-[380px] items-center justify-center overflow-hidden rounded-xl border border-line bg-[#ebe7e0] p-4">
@@ -1516,6 +1686,53 @@ export function QrStudio({
               </button>
             </div>
           </form>
+        </Modal>
+      ) : null}
+
+      {/* Unsaved Changes Confirmation Modal */}
+      {pendingLeaveHref ? (
+        <Modal
+          title="Unsaved QR design changes"
+          subtitle="You made changes to your QR/poster settings. Save them before leaving, or discard to continue."
+          onClose={() => setPendingLeaveHref(null)}
+          widthClass="max-w-md"
+        >
+          <div className="flex flex-wrap items-center justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setPendingLeaveHref(null)}
+              className="dg-btn dg-btn-outline dg-btn-sm"
+            >
+              Keep Editing
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const href = pendingLeaveHref
+                setPendingLeaveHref(null)
+                setSavedSnapshot(currentSnapshot)
+                window.location.assign(href)
+              }}
+              className="rounded-full border border-red/30 px-3.5 py-2 text-[12px] font-semibold text-red hover:bg-red/[0.06]"
+            >
+              Discard &amp; Leave
+            </button>
+            <button
+              type="button"
+              disabled={savingDesign}
+              onClick={async () => {
+                const href = pendingLeaveHref
+                const ok = await saveDesign()
+                if (ok) {
+                  setPendingLeaveHref(null)
+                  window.location.assign(href)
+                }
+              }}
+              className="dg-btn dg-btn-primary dg-btn-sm"
+            >
+              {savingDesign ? 'Saving…' : 'Save & Leave'}
+            </button>
+          </div>
         </Modal>
       ) : null}
     </div>

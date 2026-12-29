@@ -23,6 +23,7 @@ export type RestaurantBranding = {
   showSpiceLevel: boolean
   showSearch: boolean
   showSocials: boolean
+  qrDesign?: Record<string, unknown>
 }
 
 export type RestaurantSocialLinks = {
@@ -207,6 +208,7 @@ export function resolveBranding(raw: Partial<RestaurantBranding> | null | undefi
     showSpiceLevel: raw?.showSpiceLevel ?? true,
     showSearch: raw?.showSearch ?? true,
     showSocials: raw?.showSocials ?? true,
+    ...(raw?.qrDesign ? { qrDesign: raw.qrDesign } : {}),
   }
 }
 

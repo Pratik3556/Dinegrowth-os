@@ -60,12 +60,16 @@ export async function saveBrandingAction(input: {
     await deleteMediaObject(extractKeyFromMediaUrl(restaurant.coverImageUrl))
   }
 
+  const existingQrDesign = (restaurant.branding as { qrDesign?: Record<string, unknown> } | null)?.qrDesign
   await db
     .update(restaurants)
     .set({
       logoUrl,
       coverImageUrl,
-      branding: parsed.data,
+      branding: {
+        ...parsed.data,
+        ...(existingQrDesign ? { qrDesign: existingQrDesign } : {}),
+      },
       profileCompletedAt: restaurant.profileCompletedAt ?? new Date(),
       updatedAt: new Date(),
     })
