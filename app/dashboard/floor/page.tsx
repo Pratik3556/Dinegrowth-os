@@ -6,11 +6,12 @@ import { OwnerFloorMap } from '@/components/dashboard/owner-floor-map'
 import { TableFloorMap } from '@/components/dashboard/table-floor-map'
 import { requireContext } from '@/lib/auth/context'
 import { getThemePreset, resolveBranding } from '@/lib/branding'
+import { resolveFloorScene } from '@/lib/floor-scene'
 import { listLivePortalData } from '@/lib/services/orders'
 import { countActiveFloorStaff } from '@/lib/services/shifts'
 import { resolveAppUrl } from '@/lib/urls'
 
-export const metadata = { title: 'Floor Map' }
+export const metadata = { title: 'Floor Plan' }
 export const dynamic = 'force-dynamic'
 
 export default async function FloorMapPage() {
@@ -27,13 +28,16 @@ export default async function FloorMapPage() {
     countActiveFloorStaff(restaurant.id),
   ])
 
+  const tableZones = Array.from(new Set(portalData.tables.map((t) => t.zone)))
+  const initialScene = resolveFloorScene(branding.floorScene, tableZones)
+
   return (
     <div className="grid gap-4">
       <PageHeader
-        title={canSpatial ? 'Floor Plan' : 'Live Floor Map'}
+        title={canSpatial ? '3D Floor Plan' : 'Live Floor Map'}
         description={
           canSpatial
-            ? 'Interactive 3D view of your dining room — arrange tables, check live bills, and seat guests effortlessly.'
+            ? 'Orbit 360°, create zones like Terrace or Garden, place trees, fountains & bridges, and manage live tables.'
             : 'Tap any occupied table to open its bill.'
         }
         actions={
@@ -50,6 +54,7 @@ export default async function FloorMapPage() {
           appUrl={appUrl}
           initialVersion={portalData.version}
           initialTables={portalData.tables}
+          initialScene={initialScene}
           initialSessions={portalData.activeSessions}
           initialOrders={portalData.orders}
           canEditLayout={canSpatial}
