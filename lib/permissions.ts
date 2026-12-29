@@ -127,15 +127,15 @@ export const NAV_ITEMS: Array<{
   href: string
   label: string
   capability: Capability
-  group: 'Desk' | 'Grow' | 'Account'
+  group: 'Desk' | 'Grow' | 'Manage'
   featureFlag?: 'bookings' | 'ordering' | 'waiter' | 'kitchen' | 'vouchers'
 }> = [
   { href: '/dashboard', label: 'Home', capability: 'dashboard:read', group: 'Desk' },
+  { href: '/dashboard/floor', label: 'Floor Map', capability: 'orders:read', group: 'Desk', featureFlag: 'waiter' },
   { href: '/dashboard/bookings', label: 'Bookings', capability: 'bookings:read', group: 'Desk', featureFlag: 'bookings' },
   { href: '/dashboard/waiter', label: 'Waiter Portal', capability: 'orders:read', group: 'Desk', featureFlag: 'waiter' },
   { href: '/dashboard/kitchen', label: 'Kitchen KDS', capability: 'kitchen:read', group: 'Desk', featureFlag: 'kitchen' },
-  { href: '/dashboard/shifts', label: 'Shifts & Hours', capability: 'shifts:read', group: 'Desk' },
-  { href: '/dashboard/vouchers', label: 'Vouchers', capability: 'vouchers:read', group: 'Desk', featureFlag: 'vouchers' },
+  { href: '/dashboard/vouchers', label: 'Vouchers', capability: 'vouchers:read', group: 'Grow', featureFlag: 'vouchers' },
   { href: '/dashboard/guests', label: 'Guests', capability: 'guests:read', group: 'Grow' },
   { href: '/dashboard/menu', label: 'Menu', capability: 'menu:read', group: 'Grow' },
   { href: '/dashboard/qr', label: 'QR Studio', capability: 'links:write', group: 'Grow' },
@@ -153,13 +153,15 @@ export const NAV_ITEMS: Array<{
     capability: 'analytics:read',
     group: 'Grow',
   },
-  { href: '/dashboard/manual', label: 'User Manual', capability: 'manual:read', group: 'Account' },
+  { href: '/dashboard/staff', label: 'My Staff', capability: 'shifts:read', group: 'Manage' },
+  { href: '/dashboard/shifts', label: 'Shifts & Hours', capability: 'shifts:read', group: 'Manage' },
+  { href: '/dashboard/finance', label: 'Finances', capability: 'finance:read', group: 'Manage' },
+  { href: '/dashboard/billing', label: 'Billing', capability: 'billing:manage', group: 'Manage' },
   {
     href: '/dashboard/settings',
     label: 'Settings',
     capability: 'settings:write',
-    group: 'Account',
+    group: 'Manage',
   },
-  { href: '/dashboard/finance', label: 'Finances', capability: 'finance:read', group: 'Account' },
-  { href: '/dashboard/billing', label: 'Billing', capability: 'billing:manage', group: 'Account' },
+  { href: '/dashboard/manual', label: 'User Manual', capability: 'manual:read', group: 'Manage' },
 ]

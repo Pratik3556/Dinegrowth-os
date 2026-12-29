@@ -90,7 +90,7 @@ export default async function LinksPage() {
   const activeTables = tables.filter((t) => t.isActive)
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       <PageHeader
         eyebrow="Directory"
         title="All restaurant & portal links"

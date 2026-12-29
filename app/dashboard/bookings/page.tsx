@@ -137,7 +137,7 @@ export default async function BookingsPage({
   const waDigits = restaurant.whatsappNumber.replace(/\D/g, '')
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       <PageHeader
         eyebrow="Host stand"
         title={date === today ? 'Tonight’s book' : `Service on ${formatDateLabel(date)}`}

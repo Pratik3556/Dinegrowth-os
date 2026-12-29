@@ -65,19 +65,27 @@ export function PageHeader({
   actions?: React.ReactNode
 }) {
   return (
-    <header className="flex flex-col gap-4 border-b border-line pb-6 md:flex-row md:items-end md:justify-between">
-      <div className="max-w-2xl">
-        {eyebrow ? <p className="eyebrow mb-2.5">{eyebrow}</p> : null}
-        <h1 className="font-display text-balance text-[32px] leading-[1.06] text-ink sm:text-[38px]">
-          {title}
-        </h1>
+    <header className="flex flex-col gap-2.5 border-b border-line pb-3.5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <h1 className="truncate text-[19px] font-semibold tracking-[-0.02em] text-ink">
+            {title}
+          </h1>
+          {eyebrow ? (
+            <span className="inline-flex shrink-0 items-center rounded-md border border-line bg-white px-2 py-0.5 text-[10.5px] font-medium text-muted">
+              {eyebrow}
+            </span>
+          ) : null}
+        </div>
         {description ? (
-          <p className="mt-2.5 max-w-xl text-pretty text-[14.5px] leading-relaxed text-muted">
+          <p className="mt-0.5 max-w-2xl truncate text-[12.5px] text-muted sm:whitespace-normal">
             {description}
           </p>
         ) : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2.5">{actions}</div> : null}
+      {actions ? (
+        <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
+      ) : null}
     </header>
   )
 }

@@ -92,7 +92,7 @@ export default async function AutomationPage() {
   ]
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       <PageHeader
         eyebrow="Automations"
         title="Follow-ups that run without you"

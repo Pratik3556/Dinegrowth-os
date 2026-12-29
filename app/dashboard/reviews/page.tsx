@@ -83,7 +83,7 @@ export default async function ReviewsPage() {
   const canSend = can(role, 'reviews:write')
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       <PageHeader
         eyebrow="Google review booster"
         title="Turn happy plates into Google reviews"

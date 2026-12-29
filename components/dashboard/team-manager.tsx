@@ -27,7 +27,16 @@ export type PendingInvite = {
 const ROLE_OPTIONS_LIST = ROLE_OPTIONS.map((role) => ({
   value: role,
   label: ROLE_LABELS[role],
-  hint: role === 'owner' ? 'Full access' : role === 'manager' ? 'Runs the floor' : 'Host stand only',
+  hint:
+    role === 'owner'
+      ? 'Full access'
+      : role === 'manager'
+        ? 'Runs the floor'
+        : role === 'waiter'
+          ? 'Orders & floor'
+          : role === 'kitchen'
+            ? 'Kitchen KDS'
+            : 'Host stand only',
 }))
 
 export function TeamManager({

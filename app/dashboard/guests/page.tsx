@@ -119,7 +119,7 @@ export default async function GuestsPage() {
   })
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       <PageHeader
         eyebrow="Guest book · +91 phone-first"
         title="Your regulars, in your own list"

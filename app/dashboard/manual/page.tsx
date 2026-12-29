@@ -25,7 +25,7 @@ export default async function ManualPage({
   const manual = ROLE_MANUALS[activeRole]
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       <PageHeader
         eyebrow="Documentation"
         title={manual.title}

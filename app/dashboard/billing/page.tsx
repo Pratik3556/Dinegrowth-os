@@ -52,7 +52,7 @@ export default async function BillingPage({
       : null
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       <PageHeader
         eyebrow="Billing · INR"
         title="Plans, GST invoices & payments"

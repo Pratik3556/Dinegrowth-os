@@ -13,6 +13,7 @@ import {
   Clock,
   CreditCard,
   ExternalLink,
+  Grid2x2,
   LayoutDashboard,
   Link2,
   LogOut,
@@ -23,6 +24,7 @@ import {
   Settings,
   Star,
   Ticket,
+  UserCog,
   Users,
   UtensilsCrossed,
   Wallet,
@@ -38,13 +40,15 @@ import type { SwitcherAccount } from '@/lib/agency/switcher'
 import { signOutAction, switchOutletAction } from '@/app/dashboard/actions'
 import { cn } from '@/lib/utils'
 
-type NavItem = { href: string; label: string; group: 'Desk' | 'Grow' | 'Account' }
+type NavItem = { href: string; label: string; group: 'Desk' | 'Grow' | 'Manage' }
 
 const NAV_ICONS: Record<string, LucideIcon> = {
   '/dashboard': LayoutDashboard,
+  '/dashboard/floor': Grid2x2,
   '/dashboard/bookings': CalendarCheck2,
   '/dashboard/waiter': ClipboardCheck,
   '/dashboard/kitchen': ChefHat,
+  '/dashboard/staff': UserCog,
   '/dashboard/shifts': Clock,
   '/dashboard/vouchers': Ticket,
   '/dashboard/guests': Users,
@@ -99,9 +103,9 @@ export function DashboardShell({
   const [confirmSignOut, setConfirmSignOut] = useState(false)
   const [switching, startSwitching] = useTransition()
   const { width, collapsed, toggleCollapsed, dragging, startResize, resetWidth } =
-    useResizableSidebar(248)
+    useResizableSidebar(232)
 
-  const groups: Array<NavItem['group']> = ['Desk', 'Grow', 'Account']
+  const groups: Array<NavItem['group']> = ['Desk', 'Grow', 'Manage']
 
   useEffect(() => {
     if (!open) return
@@ -138,8 +142,8 @@ export function DashboardShell({
       <div className="flex h-full w-full min-w-0 flex-col bg-white">
         <div
           className={cn(
-            'flex h-16 shrink-0 items-center border-b border-line',
-            isRail ? 'justify-center px-2' : 'justify-between gap-2 px-4',
+            'flex h-12 shrink-0 items-center border-b border-line',
+            isRail ? 'justify-center px-2' : 'justify-between gap-2 px-3.5',
           )}
         >
           {!isRail ? (
@@ -227,14 +231,14 @@ export function DashboardShell({
           )}
         </div>
 
-        <nav aria-label="Dashboard" className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-2 py-3">
+        <nav aria-label="Dashboard" className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-2 py-2.5">
           {groups.map((group) => {
             const items = navItems.filter((item) => item.group === group)
             if (items.length === 0) return null
             return (
-              <div key={group} className="mb-4 last:mb-0">
+              <div key={group} className="mb-3 last:mb-0">
                 {!isRail ? (
-                  <p className="px-3 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.11em] text-muted/80">
+                  <p className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-muted/75">
                     {group}
                   </p>
                 ) : null}
@@ -250,8 +254,8 @@ export function DashboardShell({
                           title={isRail ? item.label : undefined}
                           aria-current={active ? 'page' : undefined}
                           className={cn(
-                            'relative flex items-center rounded-lg py-2 text-[13.5px] font-medium transition-colors duration-150',
-                            isRail ? 'justify-center px-2' : 'gap-2.5 px-3',
+                            'relative flex items-center rounded-md py-1.5 text-[13px] font-medium transition-colors duration-150',
+                            isRail ? 'justify-center px-2' : 'gap-2 px-2.5',
                             active
                               ? 'bg-red/[0.07] font-semibold text-red'
                               : 'text-ink/75 hover:bg-stone/70 hover:text-ink',
@@ -260,12 +264,12 @@ export function DashboardShell({
                           {active && !isRail ? (
                             <span
                               aria-hidden="true"
-                              className="absolute inset-y-1.5 left-0 w-[2.5px] rounded-full bg-red"
+                              className="absolute inset-y-1 left-0 w-[2.5px] rounded-full bg-red"
                             />
                           ) : null}
                           <Icon
                             className={cn(
-                              'size-[16px] shrink-0 transition-colors',
+                              'size-[15px] shrink-0 transition-colors',
                               active ? 'text-red' : 'text-muted',
                             )}
                             strokeWidth={active ? 2.1 : 1.75}
@@ -387,30 +391,30 @@ export function DashboardShell({
         </div>
 
         {/* Desktop utility bar */}
-        <div className="sticky top-0 z-20 hidden h-14 items-center justify-between border-b border-line/80 bg-paper/90 px-9 backdrop-blur-md lg:flex">
-          <div className="flex items-center gap-2 text-[12.5px]">
+        <div className="sticky top-0 z-20 hidden h-12 items-center justify-between border-b border-line bg-white/95 px-6 backdrop-blur-md lg:flex">
+          <div className="flex items-center gap-1.5 text-[12.5px]">
             <span className="text-muted">{restaurant.name}</span>
             <span className="text-[#c9beb2]" aria-hidden="true">/</span>
             <span className="font-semibold text-ink">{activeNav?.label ?? 'Home'}</span>
           </div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             {agencyView ? (
               <button
                 type="button"
                 onClick={exitToAgencyView}
-                className="inline-flex items-center gap-1.5 rounded-full border border-ink/20 bg-white px-3 py-1 text-[12px] font-semibold text-ink transition-colors hover:border-ink/50"
+                className="inline-flex h-7 items-center gap-1.5 rounded-md border border-ink/20 bg-white px-2.5 text-[11.5px] font-semibold text-ink transition-colors hover:border-ink/50"
               >
                 <ArrowLeft className="size-3" aria-hidden="true" />
                 Agency View
               </button>
             ) : null}
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-2.5 py-1 text-[11px] font-semibold text-ink">
+            <span className="inline-flex h-7 items-center gap-1.5 rounded-md border border-line bg-paper px-2 text-[11px] font-semibold text-ink">
               <span aria-hidden="true" className="size-1.5 rounded-full bg-[#2a7a3b]" />
               Live
             </span>
             <Link
               href="/dashboard/manual"
-              className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1 text-[12px] font-semibold text-muted transition-colors hover:border-ink/40 hover:text-ink"
+              className="inline-flex h-7 items-center gap-1.5 rounded-md border border-line bg-white px-2.5 text-[11.5px] font-medium text-muted transition-colors hover:border-ink/40 hover:text-ink"
             >
               <BookOpen className="size-3" aria-hidden="true" />
               Guide
@@ -419,7 +423,7 @@ export function DashboardShell({
               href={`/r/${restaurant.slug}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1 text-[12px] font-semibold text-ink transition-colors hover:border-ink/40"
+              className="inline-flex h-7 items-center gap-1.5 rounded-md border border-line bg-white px-2.5 text-[11.5px] font-medium text-ink transition-colors hover:border-ink/40"
             >
               Public page
               <ExternalLink className="size-3 text-muted" aria-hidden="true" />
@@ -427,7 +431,7 @@ export function DashboardShell({
           </div>
         </div>
 
-        <main className="dg-enter w-full px-4 py-7 sm:px-6 lg:px-10 lg:py-9">
+        <main className="dg-enter w-full px-4 py-4 sm:px-5 lg:px-6 lg:py-4">
           {children}
         </main>
       </div>

@@ -34,7 +34,7 @@ export default async function QrPage() {
   ])
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       <PageHeader
         eyebrow="QR Studio"
         title="Design custom QR codes for every table & channel"

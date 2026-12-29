@@ -61,16 +61,21 @@ export default async function WaiterPage() {
   ])
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       <PageHeader
         eyebrow="Waiter Portal"
         title="Verify orders & run the floor"
-        description="The bell rings continuously for new QR orders and table pings until you approve, cancel, or resolve them."
+        description="Live urgent queue, table pings, and simple floor view."
         actions={
           <>
             <TablePinBadge pin={tablePin.pin} minutesRemaining={tablePin.minutesRemaining} />
+            {context.role === 'owner' || context.role === 'manager' ? (
+              <Link href="/dashboard/floor" className="dg-btn dg-btn-outline dg-btn-sm">
+                Spatial Floor
+              </Link>
+            ) : null}
             <Link href="/dashboard/manual?role=waiter" className="dg-btn dg-btn-outline dg-btn-sm">
-              <BookOpen className="size-4" aria-hidden="true" />
+              <BookOpen className="size-3.5" aria-hidden="true" />
               Guide
             </Link>
             {canConfigure ? (

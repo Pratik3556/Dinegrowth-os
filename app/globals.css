@@ -213,7 +213,7 @@
   .dg-card {
     background: var(--white);
     border: 1px solid var(--line);
-    border-radius: 16px;
+    border-radius: 12px;
     box-shadow: 0 1px 2px rgba(36, 21, 20, 0.02);
     transition:
       transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
@@ -346,16 +346,17 @@
     text-align: left;
     font-size: 10.5px;
     text-transform: uppercase;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.06em;
     color: var(--muted);
     font-weight: 600;
-    padding: 11px 16px;
+    padding: 8px 12px;
     border-bottom: 1px solid var(--line);
+    background: #faf8f5;
     white-space: nowrap;
   }
 
   .dg-table td {
-    padding: 13px 16px;
+    padding: 9px 12px;
     border-bottom: 1px solid #efeae3;
     vertical-align: middle;
   }

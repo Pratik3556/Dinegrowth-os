@@ -55,7 +55,7 @@ export default async function MenuPage() {
   }))
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       <PageHeader
         eyebrow="Menu builder"
         title="Your menu, always current"

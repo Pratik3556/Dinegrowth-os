@@ -17,7 +17,7 @@ export default async function FinancePage({
   const overview = await getFinanceOverview(context.restaurant.id, range)
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       <PageHeader
         eyebrow="Finances · Owner only"
         title="Revenue, expenses & profit"

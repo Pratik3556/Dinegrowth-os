@@ -59,7 +59,7 @@ export default async function KitchenPage() {
   ])
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       <PageHeader
         eyebrow="Kitchen Display System"
         title="Live kitchen tickets"

@@ -596,7 +596,16 @@ export async function listLivePortalData(restaurantId: string) {
       note: r.note,
       createdAt: r.createdAt.toISOString(),
     })),
-    tables: tables.map((t) => ({ id: t.id, label: t.label, zone: t.zone, seats: t.seats })),
+    tables: tables.map((t) => ({
+      id: t.id,
+      label: t.label,
+      zone: t.zone,
+      seats: t.seats,
+      qrCode: t.qrCode,
+      layoutX: t.layoutX,
+      layoutY: t.layoutY,
+      shape: (t.shape || 'square') as 'square' | 'round' | 'booth' | 'rect',
+    })),
   }
 }
 

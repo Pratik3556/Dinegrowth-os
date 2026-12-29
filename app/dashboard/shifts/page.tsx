@@ -39,24 +39,23 @@ export default async function ShiftsPage() {
   const totalWeekMinutes = summaries.reduce((sum, s) => sum + s.weekWorkedMinutes, 0)
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       <PageHeader
-        eyebrow={isManagerView ? 'Team attendance' : 'My attendance'}
-        title={isManagerView ? 'Staff shifts, breaks & hours' : 'My working hours & breaks'}
+        title={isManagerView ? 'Shifts & Working Hours' : 'My Working Hours'}
         description={
           isManagerView
-            ? 'Live floor availability. When staff take a break, new dine-in orders are automatically skipped over them until they resume.'
-            : 'Clock in, take breaks, and track your worked hours and breaks over the last 7 days.'
+            ? 'Live floor availability. Staff on break are automatically skipped when assigning orders.'
+            : 'Clock in, take breaks, and track your worked hours.'
         }
         actions={
           <>
             {isManagerView ? (
-              <Link href="/dashboard/settings#team" className="dg-btn dg-btn-outline dg-btn-sm">
-                Manage team
+              <Link href="/dashboard/staff" className="dg-btn dg-btn-outline dg-btn-sm">
+                My Staff
               </Link>
             ) : null}
             <Link href="/dashboard/manual" className="dg-btn dg-btn-outline dg-btn-sm">
-              User manual
+              Guide
             </Link>
           </>
         }
@@ -64,24 +63,24 @@ export default async function ShiftsPage() {
 
       <ShiftBreakBar initialShift={myShift} roleLabel={ROLE_LABELS[role]} />
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div className="dg-card p-5">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-muted">Active now</p>
-          <p className="mt-2 font-mono text-[32px] font-semibold leading-none text-[#224d28] tabular-nums">{activeCount}</p>
+      <div className="grid grid-cols-2 divide-y divide-line overflow-hidden rounded-xl border border-line bg-white lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+        <div className="px-4 py-2.5">
+          <p className="text-[11px] font-medium text-muted">Active now</p>
+          <p className="mt-0.5 font-mono text-[22px] font-semibold leading-none text-[#224d28] tabular-nums">{activeCount}</p>
         </div>
-        <div className="dg-card p-5">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-muted">On break</p>
-          <p className="mt-2 font-mono text-[32px] font-semibold leading-none text-[#9a5c1f] tabular-nums">{breakCount}</p>
+        <div className="px-4 py-2.5">
+          <p className="text-[11px] font-medium text-muted">On break</p>
+          <p className="mt-0.5 font-mono text-[22px] font-semibold leading-none text-[#9a5c1f] tabular-nums">{breakCount}</p>
         </div>
-        <div className="dg-card p-5">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-muted">Hours today</p>
-          <p className="mt-2 font-mono text-[28px] font-semibold leading-none text-ink tabular-nums">
+        <div className="px-4 py-2.5">
+          <p className="text-[11px] font-medium text-muted">Hours today</p>
+          <p className="mt-0.5 font-mono text-[20px] font-semibold leading-none text-ink tabular-nums">
             {formatDurationMinutes(totalTodayMinutes)}
           </p>
         </div>
-        <div className="dg-card p-5">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-muted">Last 7 days</p>
-          <p className="mt-2 font-mono text-[28px] font-semibold leading-none text-ink tabular-nums">
+        <div className="px-4 py-2.5">
+          <p className="text-[11px] font-medium text-muted">Last 7 days</p>
+          <p className="mt-0.5 font-mono text-[20px] font-semibold leading-none text-ink tabular-nums">
             {formatDurationMinutes(totalWeekMinutes)}
           </p>
         </div>

@@ -70,7 +70,7 @@ export default async function AnalyticsPage() {
   }
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       <PageHeader
         eyebrow="Attribution"
         title="Which channel fills the room"

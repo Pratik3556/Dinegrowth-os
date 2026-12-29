@@ -56,7 +56,7 @@ export default async function VouchersPage() {
   const redeemedCount = voucherRows.filter((row) => row.voucher.status === 'redeemed').length
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       <PageHeader
         eyebrow="Vouchers"
         title="Bring them back with a code, not a discount war"

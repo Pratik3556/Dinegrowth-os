@@ -150,6 +150,7 @@ export async function inviteMember(input: unknown): Promise<InviteResult> {
   })
 
   revalidatePath('/dashboard/settings')
+  revalidatePath('/dashboard/staff')
   return { ok: true, emailed: result.status === 'sent' }
 }
 
@@ -170,6 +171,7 @@ export async function cancelInvite(id: string): Promise<SettingsResult> {
       ),
     )
   revalidatePath('/dashboard/settings')
+  revalidatePath('/dashboard/staff')
   return { ok: true }
 }
 

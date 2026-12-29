@@ -42,15 +42,19 @@ export default async function SettingsPage() {
   ])
 
   return (
-    <div className="grid gap-6">
+    <div className="grid gap-4">
       <PageHeader
-        eyebrow="Settings"
-        title="Outlet profile, team & access"
-        description="Guest-facing details, notification inbox and who can do what. Everything saves live."
+        title="Settings"
+        description="Outlet profile, brand theme, social links, and portal configuration."
         actions={
-          <Link href={`/r/${restaurant.slug}`} target="_blank" className="dg-btn dg-btn-outline dg-btn-sm">
-            View public page ↗
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link href="/dashboard/staff" className="dg-btn dg-btn-outline dg-btn-sm">
+              My Staff &amp; Roles
+            </Link>
+            <Link href={`/r/${restaurant.slug}`} target="_blank" className="dg-btn dg-btn-outline dg-btn-sm">
+              Public page ↗
+            </Link>
+          </div>
         }
       />
 
@@ -64,10 +68,10 @@ export default async function SettingsPage() {
         initialOrderConfig={resolveOrderConfig(restaurant.orderConfig)}
       />
 
-      <section className="dg-card p-5 sm:p-6">
-        <h2 className="text-[24px]">Restaurant profile</h2>
-        <p className="mt-1 text-[14px] text-muted">
-          Public URL: <code className="rounded bg-paper px-1.5 py-0.5 text-[13px]">/r/{restaurant.slug}</code> ·{' '}
+      <section className="rounded-xl border border-line bg-white p-4 sm:p-5">
+        <h2 className="text-[15.5px] font-semibold text-ink">Restaurant profile</h2>
+        <p className="mt-0.5 text-[12.5px] text-muted">
+          Public URL: <code className="rounded bg-paper px-1.5 py-0.5 text-[12px]">/r/{restaurant.slug}</code> ·{' '}
           <Link href="/dashboard/qr" className="font-semibold text-red underline underline-offset-4">
             print QR codes
           </Link>
@@ -96,18 +100,22 @@ export default async function SettingsPage() {
         </div>
       </section>
 
-      <section id="team" className="dg-card scroll-mt-6 p-5 sm:p-6">
-        <div className="flex flex-wrap items-end justify-between gap-3">
+      <section id="team" className="scroll-mt-6 rounded-xl border border-line bg-white p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-[24px]">Team &amp; roles</h2>
-            <p className="mt-1 max-w-2xl text-[14px] text-muted">
-              Owners manage billing and team. Managers run the floor and growth tools. Hosts only see the
-              host stand, enquiries and voucher redemption — they can never export the guest book.
+            <h2 className="text-[15.5px] font-semibold text-ink">Team &amp; roles</h2>
+            <p className="mt-0.5 text-[12.5px] text-muted">
+              Quick roster preview. Use My Staff for the full role permission matrix and shift attendance.
             </p>
           </div>
-          <Link href="/dashboard/billing" className="dg-btn dg-btn-outline dg-btn-sm">
-            Billing &amp; plans
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link href="/dashboard/staff" className="dg-btn dg-btn-primary dg-btn-sm">
+              Open My Staff
+            </Link>
+            <Link href="/dashboard/billing" className="dg-btn dg-btn-outline dg-btn-sm">
+              Billing
+            </Link>
+          </div>
         </div>
         <div className="mt-5">
           <TeamManager

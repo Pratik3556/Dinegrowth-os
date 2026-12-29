@@ -80,23 +80,28 @@ export default async function DashboardHome({
   ]
 
   return (
-    <div className="grid gap-7">
+    <div className="grid gap-4">
       <PageHeader
-        eyebrow={`${formatDateLabel(metrics.today, { year: true })} · ${restaurant.name}`}
-        title={`${greeting()}, ${firstName}.`}
+        eyebrow={formatDateLabel(metrics.today, { year: true })}
+        title={`${greeting()}, ${firstName}`}
         description={
           role === 'owner'
-            ? 'Your floor at a glance — tonight’s covers, guest growth, enquiries and top channels.'
+            ? 'Live floor status, tonight’s covers, enquiries, and guest growth.'
             : 'Today’s service across the host stand and guest book.'
         }
         actions={
           <>
             <TablePinBadge pin={tablePin.pin} minutesRemaining={tablePin.minutesRemaining} />
-            <Link href="/dashboard/bookings" className="dg-btn dg-btn-primary dg-btn-sm">
-              Open host stand
+            {role === 'owner' || role === 'manager' ? (
+              <Link href="/dashboard/floor" className="dg-btn dg-btn-primary dg-btn-sm">
+                Floor Command
+              </Link>
+            ) : null}
+            <Link href="/dashboard/bookings" className="dg-btn dg-btn-outline dg-btn-sm">
+              Host stand
             </Link>
-            <Link href="/dashboard/links" className="dg-btn dg-btn-outline dg-btn-sm">
-              All links
+            <Link href="/dashboard/staff" className="dg-btn dg-btn-outline dg-btn-sm">
+              My Staff
             </Link>
           </>
         }
@@ -105,103 +110,92 @@ export default async function DashboardHome({
       {denied ? (
         <p
           role="alert"
-          className="rounded-xl border border-[#e8cdd0] bg-[#fbf3f4] px-4 py-3 text-[13px] font-medium text-ink"
+          className="rounded-lg border border-[#e8cdd0] bg-[#fbf3f4] px-3.5 py-2 text-[12.5px] font-medium text-ink"
         >
           Your role does not have access to that page. Ask the owner if you need it.
         </p>
       ) : null}
 
-      {/* Minimal 4-card KPI strip */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Link href="/dashboard/bookings" className="dg-card dg-card-lift group flex flex-col justify-between p-5">
+      {/* Compact single-bar KPI strip */}
+      <div className="grid grid-cols-2 divide-y divide-line overflow-hidden rounded-xl border border-line bg-white lg:grid-cols-4 lg:divide-x lg:divide-y-0">
+        <Link href="/dashboard/bookings" className="group flex flex-col justify-between px-4 py-3 transition-colors hover:bg-paper/50">
           <div className="flex items-center justify-between">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-muted">
-              Today&apos;s covers
-            </p>
-            <CalendarCheck2 className="size-4 text-red/75" strokeWidth={1.75} aria-hidden="true" />
+            <span className="text-[11px] font-medium text-muted">Today&apos;s covers</span>
+            <CalendarCheck2 className="size-3.5 text-red/75" strokeWidth={1.8} aria-hidden="true" />
           </div>
-          <p className="mt-4 font-mono text-[34px] font-semibold leading-none tracking-[-0.04em] text-ink tabular-nums">
-            {metrics.coversToday}
-          </p>
-          <p className="mt-2.5 flex items-center justify-between text-[12.5px] text-muted">
-            <span>
-              {metrics.bookingsToday} {metrics.bookingsToday === 1 ? 'booking' : 'bookings'} ·{' '}
-              {metrics.tonight.length} left
+          <div className="mt-1.5 flex items-baseline justify-between gap-2">
+            <span className="font-mono text-[24px] font-semibold leading-none text-ink tabular-nums">
+              {metrics.coversToday}
             </span>
-            <ArrowUpRight className="size-3.5 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true" />
-          </p>
+            <span className="text-[11px] text-muted">
+              {metrics.bookingsToday} booked · {metrics.tonight.length} left
+            </span>
+          </div>
         </Link>
 
-        <Link href="/dashboard/bookings?tab=enquiries" className="dg-card dg-card-lift group flex flex-col justify-between p-5">
+        <Link href="/dashboard/bookings?tab=enquiries" className="group flex flex-col justify-between px-4 py-3 transition-colors hover:bg-paper/50">
           <div className="flex items-center justify-between">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-muted">
-              Open enquiries
-            </p>
-            <Inbox className="size-4 text-muted" strokeWidth={1.75} aria-hidden="true" />
+            <span className="text-[11px] font-medium text-muted">Open enquiries</span>
+            <Inbox className="size-3.5 text-muted" strokeWidth={1.8} aria-hidden="true" />
           </div>
-          <p className="mt-4 font-mono text-[34px] font-semibold leading-none tracking-[-0.04em] text-ink tabular-nums">
-            {metrics.pendingEnquiries}
-          </p>
-          <p className="mt-2.5 flex items-center justify-between text-[12.5px] text-muted">
-            <span>Private dining &amp; catering</span>
-            <ArrowUpRight className="size-3.5 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true" />
-          </p>
+          <div className="mt-1.5 flex items-baseline justify-between gap-2">
+            <span className="font-mono text-[24px] font-semibold leading-none text-ink tabular-nums">
+              {metrics.pendingEnquiries}
+            </span>
+            <span className="inline-flex items-center gap-0.5 text-[11px] text-muted">
+              Events <ArrowUpRight className="size-3 opacity-0 transition-opacity group-hover:opacity-100" />
+            </span>
+          </div>
         </Link>
 
-        <Link href="/dashboard/guests" className="dg-card dg-card-lift group flex flex-col justify-between p-5">
+        <Link href="/dashboard/guests" className="group flex flex-col justify-between px-4 py-3 transition-colors hover:bg-paper/50">
           <div className="flex items-center justify-between">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-muted">
-              New guests · 30d
-            </p>
-            <Users className="size-4 text-muted" strokeWidth={1.75} aria-hidden="true" />
+            <span className="text-[11px] font-medium text-muted">New guests · 30d</span>
+            <Users className="size-3.5 text-muted" strokeWidth={1.8} aria-hidden="true" />
           </div>
-          <p className="mt-4 font-mono text-[34px] font-semibold leading-none tracking-[-0.04em] text-ink tabular-nums">
-            {metrics.newGuests30d}
-          </p>
-          <p className="mt-2.5 flex items-center justify-between text-[12.5px] text-muted">
-            <span>+91 phone-first profiles</span>
-            <ArrowUpRight className="size-3.5 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true" />
-          </p>
+          <div className="mt-1.5 flex items-baseline justify-between gap-2">
+            <span className="font-mono text-[24px] font-semibold leading-none text-ink tabular-nums">
+              {metrics.newGuests30d}
+            </span>
+            <span className="text-[11px] text-muted">+91 profiles</span>
+          </div>
         </Link>
 
-        <Link href="/dashboard/reviews" className="dg-card dg-card-lift group flex flex-col justify-between p-5">
+        <Link href="/dashboard/reviews" className="group flex flex-col justify-between px-4 py-3 transition-colors hover:bg-paper/50">
           <div className="flex items-center justify-between">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-muted">
-              Review clicks · 30d
-            </p>
-            <Star className="size-4 text-muted" strokeWidth={1.75} aria-hidden="true" />
+            <span className="text-[11px] font-medium text-muted">Review clicks · 30d</span>
+            <Star className="size-3.5 text-muted" strokeWidth={1.8} aria-hidden="true" />
           </div>
-          <p className="mt-4 font-mono text-[34px] font-semibold leading-none tracking-[-0.04em] text-ink tabular-nums">
-            {metrics.reviewClicks30d}
-          </p>
-          <p className="mt-2.5 flex items-center justify-between text-[12.5px] text-muted">
-            <span>
+          <div className="mt-1.5 flex items-baseline justify-between gap-2">
+            <span className="font-mono text-[24px] font-semibold leading-none text-ink tabular-nums">
+              {metrics.reviewClicks30d}
+            </span>
+            <span className="text-[11px] text-muted">
               {metrics.feedback30d.total > 0
-                ? `${metrics.feedback30d.average.toFixed(1)} / 5 avg · ${metrics.feedback30d.total} rated`
-                : 'No ratings yet'}
+                ? `${metrics.feedback30d.average.toFixed(1)}/5 avg`
+                : 'No ratings'}
             </span>
-            <ArrowUpRight className="size-3.5 opacity-0 transition-opacity group-hover:opacity-100" aria-hidden="true" />
-          </p>
+          </div>
         </Link>
       </div>
 
       {/* Live Reserved Tables & Open Bills */}
       {activeTables.length > 0 ? (
-        <section className="dg-card overflow-hidden">
-          <div className="flex items-center justify-between border-b border-line px-6 py-4">
-            <div>
-              <h2 className="text-[16px] font-semibold text-ink">
-                Reserved tables &amp; bills ({activeTables.length})
-              </h2>
-              <p className="text-[12px] text-muted">
-                Active dine-in tables. Open any bill to print or mark as paid to free the table.
-              </p>
+        <section className="overflow-hidden rounded-xl border border-line bg-white">
+          <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
+            <h2 className="text-[13.5px] font-semibold text-ink">
+              Active tables &amp; open bills ({activeTables.length})
+            </h2>
+            <div className="flex items-center gap-3 text-[12px]">
+              <Link href="/dashboard/floor" className="font-semibold text-ink hover:underline underline-offset-4">
+                Spatial Map
+              </Link>
+              <Link href="/dashboard/waiter" className="font-semibold text-red hover:underline underline-offset-4">
+                Waiter Portal
+              </Link>
             </div>
-            <Link href="/dashboard/waiter" className="text-[12.5px] font-semibold text-red underline underline-offset-4">
-              Waiter Portal
-            </Link>
           </div>
-          <div className="grid gap-3 p-5 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid gap-2.5 p-3 sm:grid-cols-2 xl:grid-cols-4">
             {activeTables.map((sess) => {
               const billReq = sess.status === 'bill_requested'
               return (
@@ -209,28 +203,29 @@ export default async function DashboardHome({
                   key={sess.id}
                   className={
                     billReq
-                      ? 'rounded-xl border border-[#e0b8bc] bg-[#fbf0f1] p-4'
-                      : 'rounded-xl border border-line bg-paper/60 p-4'
+                      ? 'flex items-center justify-between gap-2 rounded-lg border border-[#e0b8bc] bg-[#fbf0f1] px-3 py-2.5'
+                      : 'flex items-center justify-between gap-2 rounded-lg border border-line bg-paper/60 px-3 py-2.5'
                   }
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-[14px] font-bold text-ink">Table {sess.tableLabel}</span>
-                    <span className={billReq ? 'dg-chip bg-white font-semibold text-red' : 'dg-chip bg-white'}>
-                      {billReq ? 'Bill requested' : 'Reserved'}
-                    </span>
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1.5 font-mono text-[13px] font-bold text-ink">
+                      T{sess.tableLabel.replace(/^t/i, '')}
+                      {billReq ? (
+                        <span className="rounded bg-white px-1.5 py-0.5 font-sans text-[10px] font-semibold text-red">
+                          Bill
+                        </span>
+                      ) : null}
+                    </p>
+                    <p className="truncate text-[11px] text-muted">{sess.guestName || 'Guest'}</p>
                   </div>
-                  <p className="mt-1.5 truncate text-[12.5px] text-muted">
-                    {sess.guestName || 'Guest'}
-                    {sess.guestPhone ? ` · ${sess.guestPhone}` : ''}
-                  </p>
-                  <div className="mt-3 flex items-center justify-between gap-2">
-                    <span className="font-mono text-[15px] font-bold text-ink">{formatInr(sess.totalInr)}</span>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="font-mono text-[13px] font-bold text-ink">{formatInr(sess.totalInr)}</span>
                     <Link
                       href={`/dashboard/tables/${sess.id}/bill`}
                       target="_blank"
-                      className="dg-btn dg-btn-outline dg-btn-sm bg-white"
+                      className="rounded-md border border-line bg-white px-2 py-1 text-[11px] font-semibold text-ink hover:border-ink/40"
                     >
-                      Open bill
+                      Bill
                     </Link>
                   </div>
                 </div>
@@ -240,43 +235,37 @@ export default async function DashboardHome({
         </section>
       ) : null}
 
-      {/* Main 12-column grid */}
-      <div className="grid gap-5 lg:grid-cols-12">
-        {/* Left column: Tonight's host stand + Guest acquisition chart */}
-        <div className="grid gap-5 lg:col-span-7">
-          <section className="dg-card overflow-hidden">
-            <div className="flex items-center justify-between border-b border-line px-6 py-4">
+      {/* Main 12-column structured grid */}
+      <div className="grid gap-4 lg:grid-cols-12">
+        <div className="grid gap-4 lg:col-span-7">
+          <section className="overflow-hidden rounded-xl border border-line bg-white">
+            <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
               <div>
-                <h2 className="text-[16px] font-semibold text-ink">Tonight&apos;s host stand</h2>
-                <p className="text-[12px] text-muted">
-                  {metrics.tonight.length > 0
-                    ? `${metrics.tonight.length} ${metrics.tonight.length === 1 ? 'table' : 'tables'} awaiting seating or completion`
-                    : 'All reservations handled for today'}
-                </p>
+                <h2 className="text-[13.5px] font-semibold text-ink">Tonight&apos;s host stand</h2>
               </div>
-              <Link href="/dashboard/bookings" className="text-[12.5px] font-semibold text-red hover:underline underline-offset-4">
-                View all
+              <Link href="/dashboard/bookings" className="text-[12px] font-semibold text-red hover:underline underline-offset-4">
+                View all ({metrics.tonight.length})
               </Link>
             </div>
             {metrics.tonight.length === 0 ? (
-              <p className="px-6 py-8 text-center text-[13.5px] text-muted">
-                No open tables left today. Share your booking link or QR to fill tomorrow.
+              <p className="px-4 py-6 text-center text-[12.5px] text-muted">
+                No open tables left today.
               </p>
             ) : (
               <ul className="divide-y divide-[#efeae3]">
                 {metrics.tonight.map((booking) => (
                   <li
                     key={booking.id}
-                    className="flex items-center gap-4 px-6 py-3.5 transition-colors hover:bg-[#faf8f5]"
+                    className="flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-[#faf8f5]"
                   >
-                    <span className="w-[68px] shrink-0 font-mono text-[12.5px] font-medium tabular-nums text-muted">
+                    <span className="w-[62px] shrink-0 font-mono text-[12px] font-medium tabular-nums text-muted">
                       {formatTimeLabel(booking.bookingTime)}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[14px] font-semibold text-ink">
+                      <span className="block truncate text-[13px] font-semibold text-ink">
                         {booking.guestName}
                       </span>
-                      <span className="block truncate text-[12px] text-muted">
+                      <span className="block truncate text-[11.5px] text-muted">
                         {booking.partySize} {booking.partySize === 1 ? 'guest' : 'guests'}
                         {booking.occasion ? ` · ${booking.occasion}` : ''}
                         {booking.source !== 'website' ? ` · ${booking.source}` : ''}
@@ -289,18 +278,17 @@ export default async function DashboardHome({
             )}
           </section>
 
-          <section className="dg-card p-6">
+          <section className="rounded-xl border border-line bg-white p-4">
             <div className="flex items-baseline justify-between gap-3">
               <div>
-                <h2 className="text-[16px] font-semibold text-ink">Guest growth</h2>
-                <p className="text-[12px] text-muted">New profiles captured over the last 14 days</p>
+                <h2 className="text-[13.5px] font-semibold text-ink">Guest growth (14d)</h2>
               </div>
-              <Link href="/dashboard/guests" className="text-[12.5px] font-semibold text-red hover:underline underline-offset-4">
+              <Link href="/dashboard/guests" className="text-[12px] font-semibold text-red hover:underline underline-offset-4">
                 Guest book
               </Link>
             </div>
             <div
-              className="mt-6 flex h-28 items-end gap-1.5 border-b border-line pb-2"
+              className="mt-4 flex h-24 items-end gap-1.5 border-b border-line pb-1.5"
               role="img"
               aria-label="New guests per day over the last 14 days"
             >
@@ -315,8 +303,8 @@ export default async function DashboardHome({
                     <span
                       className={
                         day.value > 0
-                          ? 'w-full rounded-t-[4px] bg-red/85 transition-colors duration-150 group-hover:bg-red'
-                          : 'w-full rounded-t-[4px] bg-stone transition-colors duration-150 group-hover:bg-line'
+                          ? 'w-full rounded-t-[3px] bg-red/85 transition-colors duration-150 group-hover:bg-red'
+                          : 'w-full rounded-t-[3px] bg-stone transition-colors duration-150 group-hover:bg-line'
                       }
                       style={{ height: `${height}%` }}
                     />
@@ -324,39 +312,38 @@ export default async function DashboardHome({
                 )
               })}
             </div>
-            <div className="mt-2.5 flex items-center justify-between text-[11.5px] text-muted">
+            <div className="mt-2 flex items-center justify-between text-[11px] text-muted">
               <span>{formatDateLabel(metrics.newGuestsByDay[0]?.day ?? metrics.today)}</span>
               <span>Today</span>
             </div>
           </section>
         </div>
 
-        {/* Right column: Enquiries + Top channels + Vouchers */}
-        <div className="grid gap-5 lg:col-span-5">
-          <section className="dg-card p-6">
+        <div className="grid gap-4 lg:col-span-5">
+          <section className="rounded-xl border border-line bg-white p-4">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-[16px] font-semibold text-ink">Channel attribution</h2>
-              <Link href="/dashboard/analytics" className="text-[12.5px] font-semibold text-red hover:underline underline-offset-4">
+              <h2 className="text-[13.5px] font-semibold text-ink">Channel attribution</h2>
+              <Link href="/dashboard/analytics" className="text-[12px] font-semibold text-red hover:underline underline-offset-4">
                 Details
               </Link>
             </div>
             {topChannels.length === 0 ? (
-              <p className="mt-4 rounded-xl bg-paper px-4 py-3 text-[13px] text-muted">
-                No tracked links clicked yet. Create a link in QR Studio or Analytics.
+              <p className="mt-3 rounded-lg bg-paper px-3 py-2 text-[12px] text-muted">
+                No tracked links clicked yet.
               </p>
             ) : (
-              <div className="mt-5 grid gap-4">
+              <div className="mt-3.5 grid gap-3">
                 {topChannels.map((channel, index) => {
                   const pct = Math.max(5, Math.round(((channel.clicks || channel.conversions) / maxChannel) * 100))
                   return (
                     <div key={channel.channel}>
-                      <div className="flex items-baseline justify-between gap-2 text-[13px]">
+                      <div className="flex items-baseline justify-between gap-2 text-[12.5px]">
                         <span className="font-medium text-ink">{channel.label}</span>
-                        <span className="font-mono text-[12px] text-muted tabular-nums">
+                        <span className="font-mono text-[11.5px] text-muted tabular-nums">
                           <strong className="font-semibold text-ink">{channel.conversions}</strong> booked · {channel.clicks} clicks
                         </span>
                       </div>
-                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-stone">
+                      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-stone">
                         <div
                           className={index === 0 ? 'h-full rounded-full bg-red' : 'h-full rounded-full bg-ink/35'}
                           style={{ width: `${pct}%` }}
@@ -369,46 +356,44 @@ export default async function DashboardHome({
             )}
           </section>
 
-          <section className="dg-card p-6">
+          <section className="rounded-xl border border-line bg-white p-4">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-[16px] font-semibold text-ink">Pending enquiries</h2>
-              <Link href="/dashboard/bookings?tab=enquiries" className="text-[12.5px] font-semibold text-red hover:underline underline-offset-4">
-                Open inbox
+              <h2 className="text-[13.5px] font-semibold text-ink">Pending enquiries</h2>
+              <Link href="/dashboard/bookings?tab=enquiries" className="text-[12px] font-semibold text-red hover:underline underline-offset-4">
+                Inbox
               </Link>
             </div>
             {metrics.latestEnquiries.length > 0 ? (
-              <ul className="mt-4 divide-y divide-[#efeae3]">
+              <ul className="mt-3 divide-y divide-[#efeae3]">
                 {metrics.latestEnquiries.map((enquiry) => (
-                  <li key={enquiry.id} className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-0">
+                  <li key={enquiry.id} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
                     <span className="min-w-0">
-                      <span className="block truncate text-[13.5px] font-semibold text-ink">{enquiry.name}</span>
-                      <span className="block truncate text-[12px] text-muted">
+                      <span className="block truncate text-[12.5px] font-semibold text-ink">{enquiry.name}</span>
+                      <span className="block truncate text-[11px] text-muted">
                         {enquiry.kind} · {enquiry.partySize ? `${enquiry.partySize} guests` : 'General'}
                       </span>
                     </span>
-                    <span className="shrink-0 font-mono text-[11px] text-muted tabular-nums">
+                    <span className="shrink-0 font-mono text-[10.5px] text-muted tabular-nums">
                       {formatDateTimeIST(enquiry.createdAt)}
                     </span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="mt-4 rounded-xl bg-paper px-4 py-3 text-[13px] text-muted">
-                All caught up. New private dining requests appear here immediately.
+              <p className="mt-3 rounded-lg bg-paper px-3 py-2 text-[12px] text-muted">
+                All caught up.
               </p>
             )}
           </section>
 
-          <section className="dg-card flex items-center justify-between gap-4 p-6">
-            <div className="flex items-center gap-3.5">
-              <span className="flex size-10 items-center justify-center rounded-xl border border-line bg-paper text-red">
-                <Ticket className="size-4.5" strokeWidth={1.75} aria-hidden="true" />
+          <section className="flex items-center justify-between gap-3 rounded-xl border border-line bg-white px-4 py-3">
+            <div className="flex items-center gap-3">
+              <span className="flex size-8 items-center justify-center rounded-lg border border-line bg-paper text-red">
+                <Ticket className="size-4" strokeWidth={1.75} aria-hidden="true" />
               </span>
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-muted">
-                  Vouchers at desk
-                </p>
-                <p className="mt-0.5 text-[14px] font-semibold text-ink">
+                <p className="text-[11px] font-medium text-muted">Vouchers</p>
+                <p className="text-[13px] font-semibold text-ink">
                   <span className="font-mono tabular-nums">{metrics.vouchers.active}</span> active ·{' '}
                   <span className="font-mono tabular-nums">{metrics.vouchers.redeemed30d}</span> redeemed
                 </p>
@@ -421,35 +406,35 @@ export default async function DashboardHome({
         </div>
       </div>
 
-      {/* Bottom strip: Outbound logs & Growth rails */}
-      <div className="grid gap-5 lg:grid-cols-12">
-        <section className="dg-card overflow-hidden lg:col-span-7">
-          <div className="flex items-center justify-between border-b border-line px-6 py-4">
-            <h2 className="text-[16px] font-semibold text-ink">Recent messages</h2>
-            <Link href="/dashboard/automation" className="text-[12.5px] font-semibold text-red hover:underline underline-offset-4">
+      {/* Bottom strip */}
+      <div className="grid gap-4 lg:grid-cols-12">
+        <section className="overflow-hidden rounded-xl border border-line bg-white lg:col-span-7">
+          <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
+            <h2 className="text-[13.5px] font-semibold text-ink">Recent messages</h2>
+            <Link href="/dashboard/automation" className="text-[12px] font-semibold text-red hover:underline underline-offset-4">
               Automation log
             </Link>
           </div>
           {metrics.recentLogs.length === 0 ? (
-            <p className="px-6 py-7 text-center text-[13px] text-muted">
-              Confirmations, T-2h reminders and check-ins will appear here.
+            <p className="px-4 py-5 text-center text-[12.5px] text-muted">
+              Confirmations, reminders, and check-ins will appear here.
             </p>
           ) : (
             <ul className="divide-y divide-[#efeae3]">
               {metrics.recentLogs.map((log) => (
-                <li key={log.id} className="flex items-center gap-3.5 px-6 py-3">
-                  <span className="rounded-md border border-line bg-paper px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-muted">
+                <li key={log.id} className="flex items-center gap-3 px-4 py-2.5">
+                  <span className="rounded border border-line bg-paper px-1.5 py-0.5 font-mono text-[9.5px] font-semibold uppercase text-muted">
                     {log.channel}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px] font-medium text-ink">
+                    <span className="block truncate text-[12.5px] font-medium text-ink">
                       {log.subject || log.bodyPreview || log.kind}
                     </span>
-                    <span className="block truncate text-[11.5px] text-muted">
+                    <span className="block truncate text-[11px] text-muted">
                       {log.kind.replace(/_/g, ' ')} → {log.toAddress}
                     </span>
                   </span>
-                  <span className="shrink-0 font-mono text-[11px] text-muted tabular-nums">
+                  <span className="shrink-0 font-mono text-[10.5px] text-muted tabular-nums">
                     {formatDateTimeIST(log.createdAt)}
                   </span>
                 </li>
@@ -458,16 +443,16 @@ export default async function DashboardHome({
           )}
         </section>
 
-        <section className="dg-card p-6 lg:col-span-5">
-          <h2 className="text-[16px] font-semibold text-ink">System status</h2>
-          <ul className="mt-4 divide-y divide-[#efeae3]">
+        <section className="rounded-xl border border-line bg-white p-4 lg:col-span-5">
+          <h2 className="text-[13.5px] font-semibold text-ink">System status</h2>
+          <ul className="mt-3 divide-y divide-[#efeae3]">
             {integrations.map((item) => (
-              <li key={item.label} className="flex items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
+              <li key={item.label} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
                 <div className="min-w-0">
-                  <p className="text-[13px] font-medium text-ink">{item.label}</p>
-                  <p className="truncate text-[11.5px] text-muted">{item.detail}</p>
+                  <p className="text-[12.5px] font-medium text-ink">{item.label}</p>
+                  <p className="truncate text-[11px] text-muted">{item.detail}</p>
                 </div>
-                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-line bg-paper px-2.5 py-0.5 text-[11px] font-semibold text-ink">
+                <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-line bg-paper px-2 py-0.5 text-[10.5px] font-semibold text-ink">
                   <span
                     aria-hidden="true"
                     className={
@@ -486,7 +471,7 @@ export default async function DashboardHome({
           {metrics.feedback30d.low > 0 ? (
             <Link
               href="/dashboard/reviews"
-              className="mt-4 block rounded-xl border border-[#e8cdd0] bg-[#fbf3f4] px-3.5 py-2.5 text-[12px] font-medium text-[#7a232b] transition-colors hover:bg-[#f7e7e9]"
+              className="mt-3 block rounded-lg border border-[#e8cdd0] bg-[#fbf3f4] px-3 py-2 text-[11.5px] font-medium text-[#7a232b] transition-colors hover:bg-[#f7e7e9]"
             >
               {metrics.feedback30d.low} private low {metrics.feedback30d.low === 1 ? 'rating' : 'ratings'} waiting for follow-up →
             </Link>
@@ -494,8 +479,8 @@ export default async function DashboardHome({
         </section>
       </div>
 
-      <p className="text-[11.5px] text-muted">
-        Live data for {istDateString()}. All numbers refresh on visit.
+      <p className="text-[11px] text-muted">
+        Live data · {istDateString()}
       </p>
     </div>
   )
