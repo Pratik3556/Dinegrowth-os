@@ -120,7 +120,25 @@ export function AgencyToolsDashboard({
       ) : null}
 
       {/* One-click Tools */}
-      <section className="grid gap-3 md:grid-cols-3">
+      <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <div className="flex flex-col justify-between gap-3 rounded-xl border border-line bg-white p-4">
+          <div>
+            <div className="flex items-center gap-2 text-ink">
+              <Database className="size-4 text-muted" aria-hidden="true" />
+              <h2 className="text-[13.5px] font-semibold">Infrastructure Health</h2>
+            </div>
+            <p className="mt-1 text-[12px] text-muted">
+              Wake-safe R2 snapshots, capacity estimates, costs (USD/INR), and alerts.
+            </p>
+          </div>
+          <Link
+            href="/agency/infrastructure"
+            className="inline-flex h-8.5 w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-white text-[12.5px] font-medium text-ink transition-colors hover:border-ink/30"
+          >
+            Open Monitor
+            <ArrowUpRight className="size-3.5 text-muted" aria-hidden="true" />
+          </Link>
+        </div>
         <div className="flex flex-col justify-between gap-3 rounded-xl border border-line bg-white p-4">
           <div>
             <div className="flex items-center gap-2 text-ink">

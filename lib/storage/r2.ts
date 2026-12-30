@@ -180,3 +180,76 @@ function inferContentType(key: string): string {
 export async function r2IsConfigured(): Promise<boolean> {
   return Boolean(await getR2Bucket())
 }
+
+/* ------------------------------------------------------------------ */
+/* Private internal JSON store (never exposed via /api/media/...)      */
+/* ------------------------------------------------------------------ */
+
+export function isSafeInfraKey(key: string): boolean {
+  return (
+    key.startsWith('infra/') &&
+    key.endsWith('.json') &&
+    !key.includes('..') &&
+    !key.includes('\\') &&
+    /^[a-zA-Z0-9/_.-]+$/.test(key)
+  )
+}
+
+export async function getPrivateJson<T>(key: string): Promise<T | null> {
+  if (!isSafeInfraKey(key)) return null
+  try {
+    const bucket = await getR2Bucket()
+    if (bucket) {
+      const obj = await bucket.get(key)
+      if (!obj) return null
+      const buf = await obj.arrayBuffer()
+      return JSON.parse(new TextDecoder().decode(buf)) as T
+    }
+
+    if (process.env.NODE_ENV !== 'production') {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const nodeModule = require('node:module') as typeof import('node:module')
+      const req = nodeModule.createRequire(import.meta.url)
+      const fs = req('node:fs') as typeof import('node:fs')
+      const path = req('node:path') as typeof import('node:path')
+      const full = path.join(process.cwd(), '.data', 'r2', key)
+      if (!fs.existsSync(full)) return null
+      return JSON.parse(fs.readFileSync(full, 'utf8')) as T
+    }
+  } catch {
+    return null
+  }
+  return null
+}
+
+export async function putPrivateJson(key: string, value: unknown): Promise<'r2' | 'local' | 'skipped'> {
+  if (!isSafeInfraKey(key)) return 'skipped'
+  const payload = new TextEncoder().encode(JSON.stringify(value))
+  try {
+    const bucket = await getR2Bucket()
+    if (bucket) {
+      await bucket.put(key, payload, {
+        httpMetadata: {
+          contentType: 'application/json',
+          cacheControl: 'private, no-store',
+        },
+      })
+      return 'r2'
+    }
+
+    if (process.env.NODE_ENV !== 'production') {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const nodeModule = require('node:module') as typeof import('node:module')
+      const req = nodeModule.createRequire(import.meta.url)
+      const fs = req('node:fs') as typeof import('node:fs')
+      const path = req('node:path') as typeof import('node:path')
+      const dest = path.join(process.cwd(), '.data', 'r2', key)
+      fs.mkdirSync(path.dirname(dest), { recursive: true })
+      fs.writeFileSync(dest, payload)
+      return 'local'
+    }
+  } catch {
+    return 'skipped'
+  }
+  return 'skipped'
+}

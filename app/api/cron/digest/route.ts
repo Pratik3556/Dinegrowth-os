@@ -8,6 +8,7 @@ import { sendEmail } from '@/lib/email/brevo'
 import { weeklyDigestEmail } from '@/lib/email/templates'
 import { addDaysToDateString, formatDateLabel, istDateString } from '@/lib/format'
 import { resolveAppUrl } from '@/lib/urls'
+import { appendJobRun } from '@/lib/agency/infrastructure/store'
 
 /**
  * Monday 9:00 AM IST owner digest (03:30 UTC). Secured with CRON_SECRET.
@@ -17,6 +18,7 @@ export async function GET(request: Request) {
   const check = verifyCronRequest(request)
   if (!check.ok) return Response.json({ error: check.error }, { status: check.status })
 
+  const startedAt = Date.now()
   const appUrl = resolveAppUrl(await headers())
   const now = new Date()
   const from = new Date(now.getTime() - 7 * 86_400_000)
@@ -86,6 +88,14 @@ export async function GET(request: Request) {
       if (errors.length < 5) errors.push(`${restaurant.slug}: ${(error as Error).message}`)
     }
   }
+
+  await appendJobRun({
+    jobKey: 'cron_digest',
+    status: failed > 0 && sent === 0 ? 'failed' : 'ok',
+    durationMs: Date.now() - startedAt,
+    summary: { outlets: perRestaurant.size, sent, failed },
+    error: errors.length > 0 ? errors.join('; ').slice(0, 260) : null,
+  })
 
   return Response.json({ ok: true, weekLabel, outlets: perRestaurant.size, sent, failed, errors })
 }

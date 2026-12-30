@@ -11,6 +11,8 @@ import { formatDateLabel } from '@/lib/format'
 import { addDaysToDateString, formatTimeLabel, istDateString } from '@/lib/format'
 import { resolveAppUrl } from '@/lib/urls'
 import { archiveOverflowEmailLogs } from '@/lib/agency/sheet-archive'
+import { appendJobRun, readInfraSnapshot } from '@/lib/agency/infrastructure/store'
+import { collectInfrastructureSnapshot } from '@/lib/agency/infrastructure/collector'
 
 const HOUR = 3_600_000
 
@@ -29,6 +31,7 @@ export async function GET(request: Request) {
   const check = verifyCronRequest(request)
   if (!check.ok) return Response.json({ error: check.error }, { status: check.status })
 
+  const startedAt = Date.now()
   const now = Date.now()
   const today = istDateString()
   const appUrl = resolveAppUrl(await headers())
@@ -176,11 +179,47 @@ export async function GET(request: Request) {
   }
 
   // Keep Neon message_logs lean (latest 100 rows); archive older rows to Google Sheets if configured.
+  const archiveStart = Date.now()
   const archiveResult = await archiveOverflowEmailLogs(100).catch((err) => ({
     ok: false,
     archived: 0,
     error: (err as Error).message,
   }))
+  const archiveDurationMs = Date.now() - archiveStart
+
+  if (archiveResult.archived > 0 || !archiveResult.ok) {
+    await appendJobRun({
+      jobKey: 'sheet_archive',
+      status: archiveResult.ok ? 'ok' : 'failed',
+      durationMs: archiveDurationMs,
+      summary: { archived: archiveResult.archived },
+      error: archiveResult.ok ? null : (archiveResult as { error?: string }).error ?? 'Archive failed',
+    })
+  }
+
+  await appendJobRun({
+    jobKey: 'cron_reminders',
+    status: 'ok',
+    durationMs: Date.now() - startedAt,
+    summary: { checked: candidates.length, reminders, checkins, renewalsSent },
+  })
+
+  // Piggyback a lightweight R2 infra snapshot ONLY if > 6h stale (Neon is ALREADY awake right now!).
+  let infraCollected = false
+  try {
+    const prev = await readInfraSnapshot()
+    const ageMs = prev?.lastSyncedAt ? Date.now() - Date.parse(prev.lastSyncedAt) : Infinity
+    if (!Number.isFinite(ageMs) || ageMs >= 6 * 3_600_000) {
+      await collectInfrastructureSnapshot({
+        syncSource: 'cron_piggyback',
+        includeDbQuery: true,
+        sendAlertEmails: true,
+      })
+      infraCollected = true
+    }
+  } catch {
+    // Non-fatal monitoring hook
+  }
 
   return Response.json({
     ok: true,
@@ -190,6 +229,7 @@ export async function GET(request: Request) {
     checkinsSent: checkins,
     renewalsSent,
     archivedEmailLogs: archiveResult.archived,
+    infraCollected,
   })
 }
 

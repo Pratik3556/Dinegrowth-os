@@ -11,6 +11,7 @@ import {
   Mail,
   Megaphone,
   Search,
+  Server,
   Settings,
   Wrench,
 } from 'lucide-react'
@@ -20,6 +21,7 @@ const PAGES = [
   { href: '/agency', label: 'Sub-Accounts', icon: Building2 },
   { href: '/agency/analytics', label: 'Analytics', icon: BarChart3 },
   { href: '/agency/activity', label: 'Activity & Logs', icon: Activity },
+  { href: '/agency/infrastructure', label: 'Infrastructure Health', icon: Server },
   { href: '/agency/broadcasts', label: 'Broadcasts', icon: Megaphone },
   { href: '/agency/billing', label: 'Billing & GST Invoices', icon: CreditCard },
   { href: '/agency/settings', label: 'Settings', icon: Settings },

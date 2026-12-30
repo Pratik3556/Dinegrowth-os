@@ -371,3 +371,37 @@ export function agencyInvoiceEmail(input: {
   )
   return { subject: `Invoice ${input.invoiceNumber} — ${input.restaurantName} (${formatInr(input.totalInr)})`, html }
 }
+
+export function infrastructureAlertEmail(input: {
+  agencyName: string
+  agencyUrl: string
+  alerts: Array<{ severity: 'warning' | 'critical'; title: string; message: string }>
+}): Email {
+  const hasCritical = input.alerts.some((a) => a.severity === 'critical')
+  const badgeColor = hasCritical ? '#b91c1c' : '#b45309'
+  const itemsHtml = input.alerts
+    .map(
+      (a) =>
+        `<div style="margin:0 0 10px;padding:12px 14px;border:1px solid ${LINE};border-left:4px solid ${a.severity === 'critical' ? '#b91c1c' : '#d97706'};border-radius:10px;background:${PAPER};">
+          <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:${a.severity === 'critical' ? '#b91c1c' : '#b45309'};">${escapeHtml(a.severity)}</div>
+          <div style="margin-top:3px;font-size:14px;font-weight:700;color:${INK};">${escapeHtml(a.title)}</div>
+          <div style="margin-top:3px;font-size:13px;line-height:1.5;color:${MUTED};">${escapeHtml(a.message)}</div>
+        </div>`,
+    )
+    .join('')
+
+  const count = input.alerts.length
+  const headline = hasCritical
+    ? `Critical infrastructure alert (${count})`
+    : `Infrastructure warning (${count})`
+
+  const html = shell(
+    `<div style="display:inline-block;padding:4px 10px;border-radius:999px;background:${badgeColor};color:${WHITE};font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:12px;">${escapeHtml(input.agencyName)}</div>
+     ${heading(headline)}
+     ${p('One or more connected services crossed a monitoring threshold or reported an outage.')}
+     <div style="margin:18px 0;">${itemsHtml}</div>
+     <div style="margin:20px 0;">${button('Open Infrastructure Health', input.agencyUrl)}</div>`,
+    `${headline} — ${input.alerts[0]?.title ?? ''}`,
+  )
+  return { subject: `[${hasCritical ? 'CRITICAL' : 'WARNING'}] ${headline}`, html }
+}

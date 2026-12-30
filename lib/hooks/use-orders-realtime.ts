@@ -36,6 +36,22 @@ export function useOrdersRealtime({
   const onBumpRef = useRef(onVersionBump)
   const onFallbackRef = useRef(onFallbackTick)
   const statusRef = useRef<RealtimeStatus>('connecting')
+  const everLiveRef = useRef(false)
+  const lastBeaconRef = useRef<Record<string, number>>({})
+
+  function reportTelemetry(event: 'failed' | 'reconnected' | 'fallback_poll') {
+    const now = Date.now()
+    if (now - (lastBeaconRef.current[event] ?? 0) < 60_000) return
+    lastBeaconRef.current[event] = now
+    try {
+      const blob = new Blob([JSON.stringify({ event })], { type: 'application/json' })
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon('/api/realtime/telemetry', blob)
+      }
+    } catch {
+      // Telemetry is strictly best-effort
+    }
+  }
 
   useEffect(() => {
     onBumpRef.current = onVersionBump
@@ -109,11 +125,16 @@ export function useOrdersRealtime({
         const removeChange = sub.onChange((snapshot) => {
           if (cancelled) return
           if (snapshot.status === 'live') {
+            if (everLiveRef.current && statusRef.current === 'fallback') {
+              reportTelemetry('reconnected')
+            }
+            everLiveRef.current = true
             statusRef.current = 'live'
             setStatus('live')
           } else if (snapshot.status === 'error') {
             statusRef.current = 'fallback'
             setStatus('fallback')
+            reportTelemetry('failed')
           }
 
           const row = snapshot.data?.[0]
@@ -133,6 +154,7 @@ export function useOrdersRealtime({
       } catch {
         statusRef.current = 'fallback'
         setStatus('fallback')
+        reportTelemetry('failed')
       }
     }
 
@@ -143,6 +165,7 @@ export function useOrdersRealtime({
       if (authRedirected) return
       if (document.visibilityState !== 'visible') return
       if (statusRef.current === 'live') return
+      reportTelemetry('fallback_poll')
       onFallbackRef.current()
     }, fallbackIntervalMs)
 
