@@ -1,6 +1,5 @@
 import Link from 'next/link'
 import { PLANS } from '@/lib/billing'
-import { formatInr } from '@/lib/format'
 
 const STEPS = [
   {
@@ -54,18 +53,20 @@ export function MarketingPricing() {
   return (
     <section id="pricing" className="w-full scroll-mt-20 px-5 py-20 sm:px-8 lg:px-12 lg:py-28 xl:px-16">
       <div className="max-w-2xl">
-        <p className="eyebrow mb-4">Pricing in INR</p>
+        <p className="eyebrow mb-4">Pricing in INR · Revealing soon</p>
         <h2 className="font-display text-balance text-[36px] leading-[1.06] sm:text-[46px]">
           Less than one lost table a month.
         </h2>
         <p className="mt-4 text-pretty text-[15.5px] text-muted">
-          Billed in rupees with GST invoices through Razorpay. Zero commission on direct bookings.
+          Simple monthly plans in rupees with GST invoices and zero commission on direct orders or
+          bookings. Full pricing opens with our public launch.
         </p>
       </div>
 
       <div className="mt-12 grid gap-5 lg:grid-cols-3">
         {PLANS.map((plan) => {
           const featured = plan.recommended
+          const maskedPrice = plan.priceInr >= 1000 ? '₹X,XX9' : '₹XX9'
           return (
             <article
               key={plan.key}
@@ -75,20 +76,24 @@ export function MarketingPricing() {
                   : 'dg-card dg-card-lift flex flex-col p-7'
               }
             >
-              {featured ? (
-                <span className="absolute right-6 top-6 rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-soft">
-                  Popular
-                </span>
-              ) : null}
+              <span
+                className={
+                  featured
+                    ? 'absolute right-6 top-6 rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-soft'
+                    : 'absolute right-6 top-6 rounded-full border border-line bg-paper px-2.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted'
+                }
+              >
+                Revealing soon
+              </span>
               <h3 className={`text-[19px] font-semibold leading-tight ${featured ? 'text-white' : 'text-ink'}`}>
                 {plan.name}
               </h3>
               <p className={`mt-2 text-[13.5px] leading-relaxed ${featured ? 'text-white/70' : 'text-muted'}`}>
                 {plan.tagline}
               </p>
-              <p className="mt-7 flex items-baseline gap-1.5 border-b pb-6" style={{ borderColor: featured ? 'rgba(255,255,255,0.12)' : 'var(--line)' }}>
-                <span className={`font-mono text-[34px] font-semibold leading-none tracking-[-0.04em] tabular-nums ${featured ? 'text-white' : 'text-ink'}`}>
-                  {formatInr(plan.priceInr)}
+              <p className="mt-7 flex items-baseline gap-2 border-b pb-6" style={{ borderColor: featured ? 'rgba(255,255,255,0.12)' : 'var(--line)' }}>
+                <span className={`font-mono text-[34px] font-semibold leading-none tracking-[-0.02em] select-none ${featured ? 'text-white' : 'text-ink'}`}>
+                  {maskedPrice}
                 </span>
                 <span className={`text-[12.5px] ${featured ? 'text-white/60' : 'text-muted'}`}>
                   {plan.cadence}
@@ -105,21 +110,25 @@ export function MarketingPricing() {
                 ))}
               </ul>
               <Link
-                href="/login"
+                href="/signup"
                 className={
                   featured
                     ? 'dg-btn mt-8 w-full bg-white text-ink hover:bg-paper'
                     : 'dg-btn dg-btn-outline mt-8 w-full'
                 }
               >
-                Start with {plan.name}
+                Request early access
               </Link>
             </article>
           )
         })}
       </div>
       <p className="mt-6 text-[12.5px] text-muted">
-        Prices exclude 18% GST. Cancel anytime — export your entire guest book as CSV.
+        Early-access pricing is shared privately with invited restaurants. Contact{' '}
+        <a href="mailto:hello@dinegrowth.in" className="font-semibold text-red underline underline-offset-4">
+          hello@dinegrowth.in
+        </a>{' '}
+        for details.
       </p>
     </section>
   )
