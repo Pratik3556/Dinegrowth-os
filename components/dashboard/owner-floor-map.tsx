@@ -166,6 +166,33 @@ export function OwnerFloorMap({
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [busyPayId, setBusyPayId] = useState<string | null>(null)
+  const [busyQrLabel, setBusyQrLabel] = useState<string | null>(null)
+
+  async function switchTableQrMode(tableLabel: string, mode: 'review' | 'ordering') {
+    setBusyQrLabel(tableLabel)
+    try {
+      const res = await fetch('/api/tables/qr-mode', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ tableLabel, mode }),
+      })
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }
+      if (!res.ok || !data.ok) {
+        flash(data.error ?? 'Could not update QR mode.', false)
+        return
+      }
+      flash(
+        mode === 'review'
+          ? `Table ${tableLabel} QR switched to Review portal.`
+          : `Table ${tableLabel} QR reset to Dine-in Ordering.`,
+      )
+      await refreshData()
+    } catch {
+      flash('Network error while updating QR mode.', false)
+    } finally {
+      setBusyQrLabel(null)
+    }
+  }
 
   // Add Zone Modal
   const [showAddZone, setShowAddZone] = useState(false)
@@ -1023,6 +1050,41 @@ export function OwnerFloorMap({
                       <Users className="size-5" />
                     </div>
                     <p className="text-[12.5px] font-semibold text-ink">Ready for guests</p>
+                    <div className="w-full rounded-xl border border-line bg-paper p-2.5 text-center">
+                      <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-muted">
+                        Table QR Mode
+                      </p>
+                      <p
+                        className={cn(
+                          'mt-0.5 text-[12px] font-semibold',
+                          selectedTable.qrMode === 'review' ? 'text-[#1f4d80]' : 'text-[#1f6a32]',
+                        )}
+                      >
+                        {selectedTable.qrMode === 'review'
+                          ? selectedTable.qrSource === 'post_payment_window' && selectedTable.qrReviewSecondsLeft
+                            ? `Review portal (${Math.ceil(selectedTable.qrReviewSecondsLeft / 60)}m left)`
+                            : 'Review portal (manual)'
+                          : 'Dine-in ordering'}
+                      </p>
+                      <div className="mt-2 grid grid-cols-2 gap-1.5">
+                        <button
+                          type="button"
+                          disabled={busyQrLabel === selectedTable.label || selectedTable.qrMode === 'review'}
+                          onClick={() => void switchTableQrMode(selectedTable.label, 'review')}
+                          className="h-7 rounded-md border border-line bg-white px-2 text-[10.5px] font-semibold text-ink hover:border-ink/40 disabled:opacity-45"
+                        >
+                          Review QR
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyQrLabel === selectedTable.label || selectedTable.qrMode !== 'review'}
+                          onClick={() => void switchTableQrMode(selectedTable.label, 'ordering')}
+                          className="h-7 rounded-md border border-ink bg-ink px-2 text-[10.5px] font-semibold text-white disabled:opacity-45"
+                        >
+                          Reset QR
+                        </button>
+                      </div>
+                    </div>
                     <div className="flex gap-1.5">
                       <a href={`${appUrl}/r/${restaurantSlug}/dine-${selectedTable.qrCode}`} target="_blank" rel="noopener noreferrer" className="dg-btn dg-btn-outline dg-btn-sm">
                         Menu <ExternalLink className="size-3" />

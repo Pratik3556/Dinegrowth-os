@@ -22,6 +22,7 @@ import { istDateString } from '@/lib/format'
 import { resolveOrderConfig } from '@/lib/branding'
 import { randomToken } from '@/lib/security'
 import { getInitialOrderStatus, normalizeIdempotencyKey } from '@/lib/order-policy'
+import { readTableQrStateMap, resolveTableQrMode } from '@/lib/table-qr-mode'
 import { countActiveFloorStaff, pickSmartAssignee } from '@/lib/services/shifts'
 
 export type ActiveTableSessionView = {
@@ -604,9 +605,9 @@ export async function createOrder(input: {
 }
 
 export async function listLivePortalData(restaurantId: string) {
-  const [restRow, orderRows, itemRows, requests, tables, openSessions] = await Promise.all([
+  const [restRow, orderRows, itemRows, requests, tables, openSessions, closedSessions] = await Promise.all([
     db
-      .select({ ordersVersion: restaurants.ordersVersion })
+      .select({ ordersVersion: restaurants.ordersVersion, branding: restaurants.branding })
       .from(restaurants)
       .where(eq(restaurants.id, restaurantId))
       .limit(1),
@@ -646,6 +647,12 @@ export async function listLivePortalData(restaurantId: string) {
         ),
       )
       .orderBy(desc(tableSessions.openedAt)),
+    db
+      .select({ tableLabel: tableSessions.tableLabel, closedAt: tableSessions.closedAt })
+      .from(tableSessions)
+      .where(and(eq(tableSessions.restaurantId, restaurantId), eq(tableSessions.status, 'closed')))
+      .orderBy(desc(tableSessions.closedAt))
+      .limit(100),
   ])
 
   const assignedIds = Array.from(
@@ -727,6 +734,16 @@ export async function listLivePortalData(restaurantId: string) {
     }
   })
 
+  const openTableSet = new Set(openSessions.map((s) => s.tableLabel.toLowerCase()))
+  const lastClosedByLabel = new Map<string, number>()
+  for (const row of closedSessions) {
+    const key = row.tableLabel.toLowerCase()
+    if (!lastClosedByLabel.has(key) && row.closedAt) {
+      lastClosedByLabel.set(key, row.closedAt.getTime())
+    }
+  }
+  const qrOverrides = readTableQrStateMap(restRow[0]?.branding)
+
   return {
     version: restRow[0]?.ordersVersion ?? 1,
     orders: hydrated,
@@ -738,16 +755,26 @@ export async function listLivePortalData(restaurantId: string) {
       note: r.note,
       createdAt: r.createdAt.toISOString(),
     })),
-    tables: tables.map((t) => ({
-      id: t.id,
-      label: t.label,
-      zone: t.zone,
-      seats: t.seats,
-      qrCode: t.qrCode,
-      layoutX: t.layoutX,
-      layoutY: t.layoutY,
-      shape: (t.shape || 'square') as 'square' | 'round' | 'booth' | 'rect',
-    })),
+    tables: tables.map((t) => {
+      const qr = resolveTableQrMode({
+        hasActiveSession: openTableSet.has(t.label.toLowerCase()),
+        lastClosedAtMs: lastClosedByLabel.get(t.label.toLowerCase()) ?? null,
+        override: qrOverrides[t.qrCode] ?? null,
+      })
+      return {
+        id: t.id,
+        label: t.label,
+        zone: t.zone,
+        seats: t.seats,
+        qrCode: t.qrCode,
+        layoutX: t.layoutX,
+        layoutY: t.layoutY,
+        shape: (t.shape || 'square') as 'square' | 'round' | 'booth' | 'rect',
+        qrMode: qr.mode,
+        qrSource: qr.source,
+        qrReviewSecondsLeft: qr.reviewSecondsLeft,
+      }
+    }),
   }
 }
 

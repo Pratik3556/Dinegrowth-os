@@ -1,29 +1,73 @@
 'use client'
 
+import { useState } from 'react'
 import Link from 'next/link'
+import { RotateCcw, Star } from 'lucide-react'
 import { formatInr } from '@/lib/format'
 import type { ActiveTableSessionView, OrderWithItems } from '@/lib/services/orders'
 import { cn } from '@/lib/utils'
 
-type TableItem = { id: string; label: string; zone: string; seats: number }
+type TableItem = {
+  id: string
+  label: string
+  zone: string
+  seats: number
+  qrMode?: 'ordering' | 'review'
+  qrSource?: 'active_session' | 'post_payment_window' | 'manual_override' | 'default'
+  qrReviewSecondsLeft?: number
+}
+
+function formatSecsLeft(secs?: number): string {
+  if (!secs || secs <= 0) return ''
+  const m = Math.floor(secs / 60)
+  const s = secs % 60
+  return m > 0 ? `${m}m ${String(s).padStart(2, '0')}s` : `${s}s`
+}
 
 export function TableFloorMap({
   tables,
   sessions,
   orders,
   onSelectFreeTable,
+  onQrModeChanged,
 }: {
   tables: TableItem[]
   sessions: ActiveTableSessionView[]
   orders: OrderWithItems[]
   onSelectFreeTable?: (label: string) => void
+  onQrModeChanged?: () => void
 }) {
+  const [busyLabel, setBusyLabel] = useState<string | null>(null)
+  const [qrError, setQrError] = useState('')
+
   if (tables.length === 0) return null
 
   const sessionByLabel = new Map(sessions.map((s) => [s.tableLabel.toLowerCase(), s]))
   const readySet = new Set(
     orders.filter((o) => o.status === 'ready').map((o) => o.tableLabel.toLowerCase()),
   )
+
+  async function switchQrMode(label: string, mode: 'review' | 'ordering') {
+    setBusyLabel(label)
+    setQrError('')
+    try {
+      const res = await fetch('/api/tables/qr-mode', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ tableLabel: label, mode }),
+      })
+      if (!res.ok) {
+        const d = (await res.json().catch(() => ({}))) as { error?: string }
+        setQrError(d.error ?? 'Could not update table QR mode.')
+        return
+      }
+      onQrModeChanged?.()
+    } catch {
+      setQrError('Network error.')
+    } finally {
+      setBusyLabel(null)
+    }
+  }
 
   return (
     <section className="rounded-xl border border-line bg-white p-4">
@@ -42,21 +86,33 @@ export function TableFloorMap({
           <span className="inline-flex items-center gap-1.5">
             <span className="size-2.5 rounded-full bg-red" /> Bill Requested
           </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="size-2.5 rounded-full bg-[#1f4d80]" /> QR: Review
+          </span>
         </div>
       </div>
+
+      {qrError ? (
+        <p className="mb-3 rounded-lg border border-pink-line bg-pink px-3 py-1.5 text-[11.5px] font-medium text-red">
+          {qrError}
+        </p>
+      ) : null}
 
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
         {tables.map((t) => {
           const key = t.label.toLowerCase()
           const session = sessionByLabel.get(key)
           const hasReady = readySet.has(key)
-          const state: 'free' | 'occupied' | 'ready' | 'bill' = session
+          const inReview = !session && t.qrMode === 'review'
+          const state: 'free' | 'occupied' | 'ready' | 'bill' | 'review' = session
             ? session.status === 'bill_requested'
               ? 'bill'
               : hasReady
                 ? 'ready'
                 : 'occupied'
-            : 'free'
+            : inReview
+              ? 'review'
+              : 'free'
 
           const cardClass = cn(
             'flex flex-col justify-between rounded-xl border p-3 transition-colors',
@@ -66,7 +122,9 @@ export function TableFloorMap({
                 ? 'border-[#b9dfc1] bg-[#edf7ef]'
                 : state === 'occupied'
                   ? 'border-amber-300 bg-amber-50'
-                  : 'border-line bg-white',
+                  : state === 'review'
+                    ? 'border-[#b7cde8] bg-[#eef4fb]'
+                    : 'border-line bg-white',
           )
 
           const inner = (
@@ -98,6 +156,14 @@ export function TableFloorMap({
                           : session.guestName || 'Occupied'}
                     </p>
                   </>
+                ) : inReview ? (
+                  <p className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#1f4d80]">
+                    <Star className="size-3" />
+                    Review QR
+                    {t.qrSource === 'post_payment_window' && t.qrReviewSecondsLeft
+                      ? ` · ${formatSecsLeft(t.qrReviewSecondsLeft)}`
+                      : ''}
+                  </p>
                 ) : (
                   <p className="text-[11px] text-muted">Available</p>
                 )}
@@ -105,22 +171,48 @@ export function TableFloorMap({
             </>
           )
 
-          return session ? (
-            <Link key={t.id} href={`/dashboard/tables/${session.id}/bill`} className={cardClass}>
-              {inner}
-            </Link>
-          ) : onSelectFreeTable ? (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => onSelectFreeTable(t.label)}
-              className={cn(cardClass, 'text-left hover:border-ink/40')}
-            >
-              {inner}
-            </button>
-          ) : (
+          if (session) {
+            return (
+              <Link key={t.id} href={`/dashboard/tables/${session.id}/bill`} className={cardClass}>
+                {inner}
+              </Link>
+            )
+          }
+
+          return (
             <div key={t.id} className={cardClass}>
-              {inner}
+              {onSelectFreeTable ? (
+                <button
+                  type="button"
+                  onClick={() => onSelectFreeTable(t.label)}
+                  className="text-left"
+                >
+                  {inner}
+                </button>
+              ) : (
+                inner
+              )}
+              {inReview ? (
+                <button
+                  type="button"
+                  disabled={busyLabel === t.label}
+                  onClick={() => void switchQrMode(t.label, 'ordering')}
+                  className="mt-2 inline-flex h-6 w-full items-center justify-center gap-1 rounded-md border border-[#b7cde8] bg-white px-2 text-[10px] font-semibold text-[#1f4d80] hover:border-[#1f4d80] disabled:opacity-50"
+                >
+                  <RotateCcw className="size-2.5" />
+                  {busyLabel === t.label ? 'Resetting…' : 'Reset QR'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busyLabel === t.label}
+                  onClick={() => void switchQrMode(t.label, 'review')}
+                  className="mt-2 inline-flex h-6 w-full items-center justify-center gap-1 rounded-md border border-line bg-paper/60 px-2 text-[10px] font-medium text-muted hover:border-ink/30 hover:text-ink disabled:opacity-50"
+                >
+                  <Star className="size-2.5" />
+                  {busyLabel === t.label ? 'Updating…' : 'Review QR'}
+                </button>
+              )}
             </div>
           )
         })}

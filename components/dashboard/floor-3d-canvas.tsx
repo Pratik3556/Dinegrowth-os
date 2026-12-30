@@ -18,6 +18,9 @@ export type CanvasTable = {
   layoutX: number | null
   layoutY: number | null
   shape: 'square' | 'round' | 'booth' | 'rect'
+  qrMode?: 'ordering' | 'review'
+  qrSource?: 'active_session' | 'post_payment_window' | 'manual_override' | 'default'
+  qrReviewSecondsLeft?: number
 }
 
 export type CanvasTableState = 'available' | 'occupied' | 'verify' | 'ready' | 'bill'

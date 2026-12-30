@@ -33,7 +33,15 @@ type ServiceReq = {
   createdAt: string
 }
 
-type TableRow = { id: string; label: string; zone: string; seats: number }
+type TableRow = {
+  id: string
+  label: string
+  zone: string
+  seats: number
+  qrMode?: 'ordering' | 'review'
+  qrSource?: 'active_session' | 'post_payment_window' | 'manual_override' | 'default'
+  qrReviewSecondsLeft?: number
+}
 type QuickMenuItem = {
   id: string
   name: string
@@ -442,6 +450,7 @@ export function WaiterPortal({
           setTableInput(label)
           setNewOrderOpen(true)
         }}
+        onQrModeChanged={() => void refreshAll(false)}
       />
 
       {/* 1. UNIFIED URGENT PRIORITY QUEUE (ALWAYS ON TOP — MOBILE FIRST) */}
