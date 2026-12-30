@@ -560,20 +560,64 @@
   box-shadow: 0 14px 32px rgba(0, 0, 0, 0.42);
 }
 
-/* Always force clean crisp light mode when printing bills / KOTs / invoices */
+/* Keep thermal receipts & print cards crisp black-on-white even in Matte Dark / Matte Black! */
+.dg-keep-light {
+  color-scheme: light !important;
+  background-color: #ffffff !important;
+  color: #000000 !important;
+}
+.dg-keep-light .bg-paper,
+.dg-keep-light .bg-paper\/60 {
+  background-color: #f6f6f6 !important;
+}
+.dg-keep-light .bg-white {
+  background-color: #ffffff !important;
+}
+.dg-keep-light .text-ink {
+  color: #000000 !important;
+}
+.dg-keep-light .text-muted {
+  color: #444444 !important;
+}
+.dg-keep-light .border-line {
+  border-color: #d4d4d4 !important;
+}
+
+/* Always force clean crisp light mode when printing bills / KOTs / invoices (80mm thermal ready!) */
 @media print {
+  @page {
+    size: 80mm auto;
+    margin: 0;
+  }
+  html,
+  body,
   html.dark,
-  .dark {
+  .dark,
+  .black {
     color-scheme: light !important;
     --paper: #ffffff !important;
     --stone: #f5f5f5 !important;
     --surface: #ffffff !important;
-    --ink: #111111 !important;
-    --muted: #555555 !important;
-    --line: #dddddd !important;
+    --ink: #000000 !important;
+    --muted: #333333 !important;
+    --line: #000000 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
   }
-  .dark .bg-white {
+  .dark .bg-white,
+  .black .bg-white {
     background-color: #ffffff !important;
+  }
+  .dg-thermal-receipt {
+    width: 80mm !important;
+    max-width: 80mm !important;
+    margin: 0 auto !important;
+    padding: 3mm 4mm !important;
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    background: #ffffff !important;
+    color: #000000 !important;
   }
 }
 

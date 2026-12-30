@@ -84,7 +84,7 @@ export function DineInOrderBar({
   const total = subtotal + tax + sc
 
   const refreshTracked = useCallback(async () => {
-    if (!activeOrder || ['completed', 'cancelled', 'served'].includes(activeOrder.status)) return
+    if (!activeOrder || ['completed', 'cancelled'].includes(activeOrder.status)) return
     try {
       const res = await fetch(`/api/public/${slug}/orders?order=${encodeURIComponent(activeOrder.orderNumber)}`, {
         cache: 'no-store',
@@ -94,21 +94,29 @@ export function DineInOrderBar({
         order?: {
           orderNumber: string
           status: string
+          sessionStatus?: string
           cancelledReason?: string | null
           totalInr: number
           tableLabel: string
         }
       }
-      if (data.order) setActiveOrder(data.order)
+      if (data.order) {
+        setActiveOrder(data.order)
+        if (data.order.sessionStatus === 'closed' || data.order.status === 'completed') {
+          window.setTimeout(() => {
+            window.location.assign(`/r/${slug}/review${tableCode ? `?t=${encodeURIComponent(tableCode)}` : ''}`)
+          }, 1200)
+        }
+      }
     } catch {
       /* ignore */
     }
-  }, [activeOrder, slug])
+  }, [activeOrder, slug, tableCode])
 
   useOrdersRealtime({
     signalEndpoint: `/api/public/${slug}/live-signal`,
     initialVersion: 0,
-    enabled: Boolean(activeOrder && !['completed', 'cancelled', 'served'].includes(activeOrder.status)),
+    enabled: Boolean(activeOrder && !['completed', 'cancelled'].includes(activeOrder.status)),
     onVersionBump: () => {
       void refreshTracked()
     },

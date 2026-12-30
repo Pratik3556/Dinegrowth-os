@@ -24,14 +24,17 @@ export default async function TableBillPage({
   if (!bill) notFound()
 
   return (
-    <div className="mx-auto max-w-[360px] py-4">
+    <div className="mx-auto max-w-[340px] py-4 print:max-w-[80mm] print:py-0">
       <div className="mb-4 print:hidden">
         <Link href="/dashboard/waiter" className="text-[12.5px] font-semibold text-red underline underline-offset-4">
           ← Back to portal
         </Link>
       </div>
 
-      <div className="rounded-xl border border-line bg-white p-6 font-mono text-[12px] text-black shadow-sm print:border-none print:p-0 print:shadow-none">
+      <div
+        className="dg-keep-light dg-thermal-receipt rounded-xl border border-neutral-300 bg-white p-5 font-mono text-[11.5px] leading-snug text-black shadow-sm print:rounded-none print:border-none print:p-0 print:shadow-none"
+        style={{ backgroundColor: '#ffffff', color: '#000000' }}
+      >
         <div className="border-b border-dashed border-black pb-3 text-center">
           {context.restaurant.logoUrl ? (
             /* eslint-disable-next-line @next/next/no-img-element */
@@ -150,6 +153,7 @@ export default async function TableBillPage({
 
         <TableBillActions
           sessionId={bill.session.id}
+          tableLabel={bill.session.tableLabel}
           alreadyClosed={bill.session.status === 'closed'}
           canMarkPaid={bill.canMarkPaid}
           incompleteCount={bill.incompleteCount}

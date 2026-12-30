@@ -26,6 +26,7 @@ export type RestaurantBranding = {
   qrDesign?: Record<string, unknown>
   floorScene?: Record<string, unknown>
   uiTheme?: Record<string, unknown>
+  tableQrState?: Record<string, unknown>
 }
 
 export type RestaurantSocialLinks = {
@@ -213,6 +214,7 @@ export function resolveBranding(raw: Partial<RestaurantBranding> | null | undefi
     ...(raw?.qrDesign ? { qrDesign: raw.qrDesign } : {}),
     ...(raw?.floorScene ? { floorScene: raw.floorScene } : {}),
     ...(raw?.uiTheme ? { uiTheme: raw.uiTheme } : {}),
+    ...(raw?.tableQrState ? { tableQrState: raw.tableQrState } : {}),
   }
 }
 

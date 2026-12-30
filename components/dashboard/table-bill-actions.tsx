@@ -8,6 +8,7 @@ import { formatInr } from '@/lib/format'
 
 export function TableBillActions({
   sessionId,
+  tableLabel,
   alreadyClosed,
   canMarkPaid = true,
   incompleteCount = 0,
@@ -18,6 +19,7 @@ export function TableBillActions({
   initialSplitCount = 1,
 }: {
   sessionId: string
+  tableLabel: string
   alreadyClosed: boolean
   canMarkPaid?: boolean
   incompleteCount?: number
@@ -38,6 +40,35 @@ export function TableBillActions({
   const [splitCount, setSplitCount] = useState(initialSplitCount)
   const [error, setError] = useState('')
   const [savedMsg, setSavedMsg] = useState('')
+  const [qrMsg, setQrMsg] = useState('')
+  const [qrBusy, setQrBusy] = useState(false)
+
+  async function setTableQrMode(mode: 'review' | 'ordering') {
+    setQrBusy(true)
+    setQrMsg('')
+    setError('')
+    try {
+      const res = await fetch('/api/tables/qr-mode', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ tableLabel, mode }),
+      })
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }
+      if (!res.ok || !data.ok) {
+        setError(data.error ?? 'Could not switch QR mode.')
+        return
+      }
+      setQrMsg(
+        mode === 'review'
+          ? `Table ${tableLabel} QR set to Review portal.`
+          : `Table ${tableLabel} QR reset to Dine-in Ordering.`,
+      )
+    } catch {
+      setError('Network error.')
+    } finally {
+      setQrBusy(false)
+    }
+  }
 
   const adjustedTotal = Math.max(0, rawTotalInr - Math.min(rawTotalInr, discountInr) + tipInr)
   const perPerson = Math.ceil(adjustedTotal / Math.max(1, splitCount))
@@ -208,6 +239,30 @@ export function TableBillActions({
           <div className="flex items-center justify-center gap-1.5 rounded-full border border-[#cde0cc] bg-[#f3f8f2] px-4 py-2 text-[12px] font-bold text-[#224d28]">
             <CheckCircle2 className="size-4" />
             Paid — Table released &amp; available
+          </div>
+          <div className="grid gap-1.5 rounded-xl border border-neutral-300 bg-neutral-50 p-2.5 text-center">
+            <p className="text-[11px] font-medium text-neutral-700">
+              Table {tableLabel} QR automatically opens the <strong>Review portal for 5 min</strong>, then resets to ordering.
+            </p>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                disabled={qrBusy}
+                onClick={() => void setTableQrMode('review')}
+                className="rounded-full border border-neutral-300 bg-white px-2 py-1 text-[10.5px] font-semibold text-black hover:border-black disabled:opacity-50"
+              >
+                Keep as Review
+              </button>
+              <button
+                type="button"
+                disabled={qrBusy}
+                onClick={() => void setTableQrMode('ordering')}
+                className="rounded-full border border-black bg-black px-2 py-1 text-[10.5px] font-semibold text-white hover:bg-black/85 disabled:opacity-50"
+              >
+                Reset to Ordering
+              </button>
+            </div>
+            {qrMsg ? <p className="text-[10.5px] font-semibold text-[#1f6a32]">{qrMsg}</p> : null}
           </div>
           <Link
             href="/dashboard/exceptions?filter=paid"

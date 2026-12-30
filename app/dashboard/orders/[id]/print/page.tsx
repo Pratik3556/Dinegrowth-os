@@ -21,7 +21,10 @@ export default async function OrderPrintPage({ params }: { params: Promise<{ id:
   const items = await db.select().from(orderItems).where(eq(orderItems.orderId, order.id))
 
   return (
-    <div className="mx-auto max-w-[320px] bg-white p-5 font-mono text-[12px] text-black print:p-0">
+    <div
+      className="dg-keep-light dg-thermal-receipt mx-auto max-w-[320px] rounded-xl border border-neutral-300 bg-white p-5 font-mono text-[11.5px] leading-snug text-black shadow-sm print:max-w-[80mm] print:rounded-none print:border-none print:p-0 print:shadow-none"
+      style={{ backgroundColor: '#ffffff', color: '#000000' }}
+    >
       <div className="border-b border-dashed border-black pb-3 text-center">
         <p className="text-[15px] font-bold uppercase">{context.restaurant.name}</p>
         <p className="text-[11px]">{[context.restaurant.locality, context.restaurant.city].filter(Boolean).join(', ')}</p>

@@ -64,6 +64,7 @@ export async function saveBrandingAction(input: {
     qrDesign?: Record<string, unknown>
     floorScene?: Record<string, unknown>
     uiTheme?: Record<string, unknown>
+    tableQrState?: Record<string, unknown>
   }
   await db
     .update(restaurants)
@@ -75,6 +76,7 @@ export async function saveBrandingAction(input: {
         ...(rawExisting.qrDesign ? { qrDesign: rawExisting.qrDesign } : {}),
         ...(rawExisting.floorScene ? { floorScene: rawExisting.floorScene } : {}),
         ...(rawExisting.uiTheme ? { uiTheme: rawExisting.uiTheme } : {}),
+        ...(rawExisting.tableQrState ? { tableQrState: rawExisting.tableQrState } : {}),
       },
       profileCompletedAt: restaurant.profileCompletedAt ?? new Date(),
       updatedAt: new Date(),

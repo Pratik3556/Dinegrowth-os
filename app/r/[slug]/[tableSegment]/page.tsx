@@ -1,9 +1,12 @@
 import { cookies } from 'next/headers'
-import { and, asc, eq } from 'drizzle-orm'
-import { notFound } from 'next/navigation'
-import { DineInTableExperience } from '@/components/site/dinein-table-experience'
+import { and, asc, desc, eq, inArray } from 'drizzle-orm'
+import { notFound, redirect } from 'next/navigation'
+import {
+  DineInTableExperience,
+  type InitialActiveTableSession,
+} from '@/components/site/dinein-table-experience'
 import { db } from '@/lib/db'
-import { restaurantTables } from '@/lib/db/schema'
+import { orderItems, orders, restaurantTables, tableSessions } from '@/lib/db/schema'
 import {
   getPublicMenu,
   getPublicRestaurant,
@@ -21,6 +24,7 @@ import {
   isDemoSlug,
 } from '@/lib/demo-outlet'
 import { tablePinCookieName, verifyTablePinProof } from '@/lib/table-pin'
+import { readTableQrStateMap, resolveTableQrMode } from '@/lib/table-qr-mode'
 
 export const dynamic = 'force-dynamic'
 
@@ -105,11 +109,112 @@ export default async function DineInTablePage({
   if (!isGeneralDine && !lockedTable) notFound()
   const needsTablePicker = isGeneralDine && !lockedTable
 
+  const proof = verifyTablePinProof(jar.get(tablePinCookieName(restaurant.id))?.value, restaurant.id)
+  let initialActiveSession: InitialActiveTableSession | null = null
+
+  // For a specific table QR, check active session AND 5-minute post-payment review window!
+  if (lockedTable) {
+    const [openSessionRows, lastClosedRows] = await Promise.all([
+      db
+        .select()
+        .from(tableSessions)
+        .where(
+          and(
+            eq(tableSessions.restaurantId, restaurant.id),
+            eq(tableSessions.tableLabel, lockedTable.label),
+            inArray(tableSessions.status, ['open', 'bill_requested']),
+          ),
+        )
+        .orderBy(desc(tableSessions.openedAt))
+        .limit(1),
+      db
+        .select({ closedAt: tableSessions.closedAt })
+        .from(tableSessions)
+        .where(
+          and(
+            eq(tableSessions.restaurantId, restaurant.id),
+            eq(tableSessions.tableLabel, lockedTable.label),
+            eq(tableSessions.status, 'closed'),
+          ),
+        )
+        .orderBy(desc(tableSessions.closedAt))
+        .limit(1),
+    ])
+
+    const openSession = openSessionRows[0] ?? null
+    const lastClosedAtMs = lastClosedRows[0]?.closedAt?.getTime() ?? null
+    const qrOverrides = readTableQrStateMap(restaurant.branding)
+    const qrResolution = resolveTableQrMode({
+      hasActiveSession: Boolean(openSession),
+      lastClosedAtMs,
+      override: qrOverrides[lockedTable.qrCode] ?? null,
+    })
+
+    // Redirect straight to the restaurant review portal during the 5-min post-payment window
+    // (or when staff manually switched a free table QR to Review mode).
+    if (qrResolution.mode === 'review') {
+      redirect(`/r/${slug}/review?t=${encodeURIComponent(lockedTable.qrCode)}`)
+    }
+
+    // Hydrate the SAME guest & full order history for this open table ONLY after PIN verification
+    // (never leaks another guest's phone number to an unverified scanner).
+    if (openSession && proof.valid) {
+      const sessOrders = await db
+        .select()
+        .from(orders)
+        .where(and(eq(orders.sessionId, openSession.id), eq(orders.restaurantId, restaurant.id)))
+        .orderBy(desc(orders.createdAt))
+
+      const orderIds = sessOrders.map((o) => o.id)
+      const itemsRows =
+        orderIds.length > 0
+          ? await db
+              .select()
+              .from(orderItems)
+              .where(and(eq(orderItems.restaurantId, restaurant.id), inArray(orderItems.orderId, orderIds)))
+          : []
+
+      const itemsByOrder = new Map<string, typeof itemsRows>()
+      for (const row of itemsRows) {
+        const list = itemsByOrder.get(row.orderId) ?? []
+        list.push(row)
+        itemsByOrder.set(row.orderId, list)
+      }
+
+      const billTotalInr = sessOrders
+        .filter((o) => o.status !== 'cancelled')
+        .reduce((sum, o) => sum + o.totalInr, 0)
+
+      initialActiveSession = {
+        sessionId: openSession.id,
+        tableLabel: openSession.tableLabel,
+        guestName: openSession.guestName ?? '',
+        guestPhone: openSession.guestPhone ?? '',
+        sessionStatus: openSession.status,
+        billTotalInr,
+        orders: sessOrders.map((o) => ({
+          orderNumber: o.orderNumber,
+          tableLabel: o.tableLabel,
+          status: o.status,
+          cancelledReason: o.cancelledReason ?? null,
+          sessionStatus: openSession.status,
+          totalInr: o.totalInr,
+          billTotalInr,
+          items: (itemsByOrder.get(o.id) ?? []).map((it) => ({
+            name: it.nameSnapshot,
+            quantity: it.quantity,
+            isJain: it.isJain,
+            selectedModifiers: it.selectedModifiers ?? [],
+          })),
+        })),
+      }
+    }
+  }
+
   const view = toRestaurantView(restaurant)
   const branding = resolveBranding(restaurant.branding)
   const orderConfig = resolveOrderConfig(restaurant.orderConfig)
   const themeVars = brandingCssVars(branding)
-  const proof = verifyTablePinProof(jar.get(tablePinCookieName(restaurant.id))?.value, restaurant.id)
 
   return (
     <div style={themeVars as React.CSSProperties}>
@@ -122,6 +227,7 @@ export default async function DineInTablePage({
         tableSelectable={needsTablePicker}
         availableTables={needsTablePicker ? activeTables.map((t) => ({ label: t.label, zone: t.zone })) : []}
         initialPinVerified={proof.valid}
+        initialActiveSession={initialActiveSession}
         orderFlow={orderConfig.orderFlow}
         gstPercent={orderConfig.gstPercent}
         serviceChargePercent={orderConfig.serviceChargePercent}

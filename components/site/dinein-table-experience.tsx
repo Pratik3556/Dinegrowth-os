@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
   Bell,
@@ -83,6 +84,16 @@ const DIET_COLOR: Record<string, string> = {
   non_veg: '#9e1c20',
 }
 
+export type InitialActiveTableSession = {
+  sessionId: string
+  tableLabel: string
+  guestName: string
+  guestPhone: string
+  sessionStatus: string
+  billTotalInr: number
+  orders: TrackedOrder[]
+}
+
 export function DineInTableExperience({
   restaurant,
   categories,
@@ -92,6 +103,7 @@ export function DineInTableExperience({
   tableSelectable = false,
   availableTables = [],
   initialPinVerified = false,
+  initialActiveSession = null,
   orderFlow,
   gstPercent,
   serviceChargePercent,
@@ -107,6 +119,7 @@ export function DineInTableExperience({
   tableSelectable?: boolean
   availableTables?: Array<{ label: string; zone: string }>
   initialPinVerified?: boolean
+  initialActiveSession?: InitialActiveTableSession | null
   orderFlow: OrderFlowMode
   gstPercent: number
   serviceChargePercent: number
@@ -114,6 +127,7 @@ export function DineInTableExperience({
   isDemo?: boolean
   demoPin?: string
 }) {
+  const router = useRouter()
   const [selectedTable, setSelectedTable] = useState(
     initialTableLabel || (tableSelectable && availableTables.length === 1 ? availableTables[0]!.label : ''),
   )
@@ -136,17 +150,40 @@ export function DineInTableExperience({
   const [modJain, setModJain] = useState(false)
   const [modError, setModError] = useState('')
   const [checkoutOpen, setCheckoutOpen] = useState(false)
-  const [guestName, setGuestName] = useState('')
-  const [guestPhone, setGuestPhone] = useState('')
+  const [guestName, setGuestName] = useState(initialActiveSession?.guestName ?? '')
+  const [guestPhone, setGuestPhone] = useState(initialActiveSession?.guestPhone ?? '')
   const [notes, setNotes] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [orderError, setOrderError] = useState('')
 
-  const [tracked, setTracked] = useState<TrackedOrder | null>(null)
+  const [sessionOrders, setSessionOrders] = useState<TrackedOrder[]>(initialActiveSession?.orders ?? [])
+  const [tracked, setTracked] = useState<TrackedOrder | null>(initialActiveSession?.orders[0] ?? null)
   const [trackOpen, setTrackOpen] = useState(false)
-  const [billRequested, setBillRequested] = useState(false)
+  const [billRequested, setBillRequested] = useState(initialActiveSession?.sessionStatus === 'bill_requested')
   const [pingMsg, setPingMsg] = useState('')
   const [sessionPaid, setSessionPaid] = useState(false)
+
+  // Keep local state synchronized if server refreshes after PIN verification on an active table!
+  useEffect(() => {
+    if (!initialActiveSession) return
+    if (initialActiveSession.guestName) setGuestName(initialActiveSession.guestName)
+    if (initialActiveSession.guestPhone) setGuestPhone(initialActiveSession.guestPhone)
+    if (initialActiveSession.sessionStatus === 'bill_requested') setBillRequested(true)
+    if (initialActiveSession.orders.length > 0) {
+      setSessionOrders(initialActiveSession.orders)
+      setTracked(initialActiveSession.orders[0]!)
+    }
+  }, [initialActiveSession])
+
+  // Redirect straight to review portal once bill is marked paid!
+  useEffect(() => {
+    if (!sessionPaid || isDemo) return
+    const timer = window.setTimeout(() => {
+      const reviewUrl = `/r/${restaurant.slug}/review${tableCode ? `?t=${encodeURIComponent(tableCode)}` : ''}`
+      window.location.assign(reviewUrl)
+    }, 1200)
+    return () => window.clearTimeout(timer)
+  }, [sessionPaid, isDemo, restaurant.slug, tableCode])
 
   // Restore active order from localStorage if guest reloads the page
   useEffect(() => {
@@ -194,14 +231,21 @@ export function DineInTableExperience({
       if (!res.ok) return
       const data = (await res.json()) as { ok?: boolean; order?: TrackedOrder }
       if (data.ok && data.order) {
-        setTracked(data.order)
-        if (data.order.sessionStatus === 'bill_requested') setBillRequested(true)
+        const latest = data.order
+        setTracked(latest)
+        setSessionOrders((prev) => {
+          const exists = prev.some((o) => o.orderNumber === latest.orderNumber)
+          return exists
+            ? prev.map((o) => (o.orderNumber === latest.orderNumber ? latest : o))
+            : [latest, ...prev]
+        })
+        if (latest.sessionStatus === 'bill_requested') setBillRequested(true)
         if (
-          data.order.sessionStatus === 'closed' ||
-          data.order.status === 'completed' ||
-          data.order.status === 'cancelled'
+          latest.sessionStatus === 'closed' ||
+          latest.status === 'completed' ||
+          latest.status === 'cancelled'
         ) {
-          if (data.order.status !== 'cancelled') setSessionPaid(true)
+          if (latest.status !== 'cancelled') setSessionPaid(true)
           try {
             window.localStorage.removeItem(storageKey)
           } catch {
@@ -446,6 +490,8 @@ export function DineInTableExperience({
       requestAnimationFrame(() => {
         setHeroExpanded(false)
       })
+      // Refresh server data so if this table has an active unpaid session, the guest & order history load immediately!
+      if (!isDemo) router.refresh()
     } catch {
       setPinError('Network error. Please try again.')
     } finally {
@@ -525,7 +571,8 @@ export function DineInTableExperience({
           selectedModifiers: l.selectedModifiers,
         })),
       }
-      setTracked(nextTracked)
+        setTracked(nextTracked)
+        setSessionOrders((prev) => [nextTracked, ...prev.filter((o) => o.orderNumber !== nextTracked.orderNumber)])
       setSessionPaid(false)
       setBillRequested(false)
       setCart({})
@@ -1322,6 +1369,35 @@ export function DineInTableExperience({
                         : 'Tap Request bill when ready to pay. No online payment required.'}
                     </p>
                   </div>
+
+                  {/* Full Order History for this active table session */}
+                  {sessionOrders.length > 1 ? (
+                    <div className="grid gap-1.5 border-t border-line pt-3">
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+                        Table order history ({sessionOrders.length})
+                      </p>
+                      <div className="grid gap-1.5">
+                        {sessionOrders.map((ord) => (
+                          <button
+                            key={ord.orderNumber}
+                            type="button"
+                            onClick={() => setTracked(ord)}
+                            className={cn(
+                              'flex items-center justify-between rounded-lg border px-3 py-2 text-left text-[12px]',
+                              tracked.orderNumber === ord.orderNumber
+                                ? 'border-ink bg-paper font-semibold text-ink'
+                                : 'border-line bg-white text-muted hover:text-ink',
+                            )}
+                          >
+                            <span className="font-mono">{ord.orderNumber}</span>
+                            <span className="capitalize">
+                              {ord.status.replaceAll('_', ' ')} · {formatInr(ord.totalInr)}
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
                 </>
               )}
 
@@ -1471,6 +1547,17 @@ export function DineInTableExperience({
                 )
               })()}
             </div>
+          </div>
+        </div>
+      ) : null}
+      {sessionPaid && !isDemo ? (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-4 backdrop-blur-xs">
+          <div className="dg-card w-full max-w-sm bg-white p-6 text-center shadow-2xl">
+            <CheckCircle2 className="mx-auto size-10 text-[#1f6a32]" />
+            <h2 className="mt-3 font-display text-[24px] text-ink">Bill paid — thank you!</h2>
+            <p className="mt-1.5 text-[13px] text-muted">
+              Taking you to share your feedback about {restaurant.name}…
+            </p>
           </div>
         </div>
       ) : null}
