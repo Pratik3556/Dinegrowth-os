@@ -73,6 +73,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
         orderNumber: order.orderNumber,
         tableLabel: order.tableLabel,
         status: order.status,
+        cancelledReason: order.cancelledReason ?? null,
         sessionStatus: sessionRow[0]?.status ?? 'open',
         subtotalInr: order.subtotalInr,
         taxInr: order.taxInr,

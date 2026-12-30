@@ -49,6 +49,7 @@ type TrackedOrder = {
   orderNumber: string
   tableLabel: string
   status: string
+  cancelledReason?: string | null
   sessionStatus?: string
   totalInr: number
   billTotalInr?: number
@@ -162,7 +163,11 @@ export function DineInTableExperience({
           .then((r) => (r.ok ? r.json() : null))
           .then((data: { ok?: boolean; order?: TrackedOrder } | null) => {
             if (data?.ok && data.order) {
-              if (data.order.sessionStatus === 'closed' || data.order.status === 'completed') {
+              if (
+                data.order.sessionStatus === 'closed' ||
+                data.order.status === 'completed' ||
+                data.order.status === 'cancelled'
+              ) {
                 window.localStorage.removeItem(storageKey)
               } else {
                 setTracked(data.order)
@@ -180,7 +185,7 @@ export function DineInTableExperience({
 
   // Fetch latest tracked order state (called immediately on Neon Realtime push or 30s fallback)
   const fetchTrackedOrder = useCallback(async () => {
-    if (!tracked?.orderNumber || sessionPaid) return
+    if (!tracked?.orderNumber || sessionPaid || tracked.status === 'cancelled') return
     try {
       const res = await fetch(
         `/api/public/${restaurant.slug}/orders?order=${encodeURIComponent(tracked.orderNumber)}`,
@@ -191,8 +196,12 @@ export function DineInTableExperience({
       if (data.ok && data.order) {
         setTracked(data.order)
         if (data.order.sessionStatus === 'bill_requested') setBillRequested(true)
-        if (data.order.sessionStatus === 'closed' || data.order.status === 'completed') {
-          setSessionPaid(true)
+        if (
+          data.order.sessionStatus === 'closed' ||
+          data.order.status === 'completed' ||
+          data.order.status === 'cancelled'
+        ) {
+          if (data.order.status !== 'cancelled') setSessionPaid(true)
           try {
             window.localStorage.removeItem(storageKey)
           } catch {
@@ -203,12 +212,12 @@ export function DineInTableExperience({
     } catch {
       /* ignore */
     }
-  }, [restaurant.slug, storageKey, tracked?.orderNumber, sessionPaid])
+  }, [restaurant.slug, storageKey, tracked?.orderNumber, tracked?.status, sessionPaid])
 
   useOrdersRealtime({
     signalEndpoint: `/api/public/${restaurant.slug}/live-signal`,
     initialVersion: 0,
-    enabled: Boolean(tracked?.orderNumber && !sessionPaid && !isDemo),
+    enabled: Boolean(tracked?.orderNumber && !sessionPaid && tracked?.status !== 'cancelled' && !isDemo),
     onVersionBump: () => {
       void fetchTrackedOrder()
     },
@@ -1037,9 +1046,16 @@ export function DineInTableExperience({
                   <button
                     type="button"
                     onClick={() => setTrackOpen(true)}
-                    className="inline-flex items-center gap-2 rounded-full border border-ink bg-ink px-4 py-2 text-[13px] font-semibold text-white"
+                    className={cn(
+                      'inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[13px] font-semibold text-white',
+                      tracked.status === 'cancelled'
+                        ? 'border-[#b42334] bg-[#b42334]'
+                        : 'border-ink bg-ink',
+                    )}
                   >
-                    Track order · {formatInr(tracked.billTotalInr ?? tracked.totalInr)}
+                    {tracked.status === 'cancelled'
+                      ? 'Order cancelled · View reason'
+                      : `Track order · ${formatInr(tracked.billTotalInr ?? tracked.totalInr)}`}
                   </button>
                 ) : (
                   <span className="text-[12.5px] text-muted">Add dishes to order</span>
@@ -1243,44 +1259,71 @@ export function DineInTableExperience({
             </div>
 
             <div className="no-scrollbar grid gap-5 overflow-y-auto p-5">
-              {/* Stepper */}
-              <ol className="grid gap-2.5">
-                {ORDER_STEPS.map((st, idx) => {
-                  const cur = stepIndex(tracked.status)
-                  const done = idx <= cur
-                  return (
-                    <li key={st.key} className="flex items-center gap-3">
-                      <span
-                        className={cn(
-                          'flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold',
-                          done ? 'text-white' : 'bg-stone text-muted',
-                        )}
-                        style={done ? { background: primaryColor } : undefined}
-                      >
-                        {done ? '✓' : idx + 1}
-                      </span>
-                      <span className={cn('text-[13.5px]', done ? 'font-semibold text-ink' : 'text-muted')}>
-                        {st.label}
-                      </span>
-                    </li>
-                  )
-                })}
-              </ol>
-
-              {/* Current Table Bill Summary */}
-              <div className="rounded-xl border border-line bg-paper p-4">
-                <div className="flex items-center justify-between text-[13px]">
-                  <span className="font-semibold text-ink">Current table bill</span>
-                  <span className="font-mono text-[16px] font-bold text-ink tabular-nums">
-                    {formatInr(tracked.billTotalInr ?? tracked.totalInr)}
-                  </span>
+              {tracked.status === 'cancelled' ? (
+                <div className="grid gap-3 rounded-xl border border-[#e0b8bc] bg-[#fbf0f1] p-4 text-center">
+                  <p className="text-[15px] font-bold text-[#9e1c20]">Order cancelled</p>
+                  <p className="text-[13px] text-ink/85">
+                    {tracked.cancelledReason
+                      ? `Reason: ${tracked.cancelledReason}`
+                      : 'This order was cancelled by the restaurant staff.'}
+                  </p>
+                  <p className="text-[12px] text-muted">
+                    No charge applies for this cancelled order. Need help? Ask your waiter at Table {tracked.tableLabel}.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTracked(null)
+                      setBillRequested(false)
+                      setTrackOpen(false)
+                    }}
+                    className="dg-btn dg-btn-primary mx-auto mt-1"
+                  >
+                    Place a new order
+                  </button>
                 </div>
-                <p className="mt-1 text-[12px] text-muted">
-                  {billRequested
-                    ? 'Bill requested — your waiter or host will bring your bill shortly.'
-                    : 'Tap Request bill when ready to pay. No online payment required.'}
-                </p>
-              </div>
+              ) : (
+                <>
+                  {/* Stepper */}
+                  <ol className="grid gap-2.5">
+                    {ORDER_STEPS.map((st, idx) => {
+                      const cur = stepIndex(tracked.status)
+                      const done = idx <= cur
+                      return (
+                        <li key={st.key} className="flex items-center gap-3">
+                          <span
+                            className={cn(
+                              'flex size-6 shrink-0 items-center justify-center rounded-full text-[11px] font-bold',
+                              done ? 'text-white' : 'bg-stone text-muted',
+                            )}
+                            style={done ? { background: primaryColor } : undefined}
+                          >
+                            {done ? '✓' : idx + 1}
+                          </span>
+                          <span className={cn('text-[13.5px]', done ? 'font-semibold text-ink' : 'text-muted')}>
+                            {st.label}
+                          </span>
+                        </li>
+                      )
+                    })}
+                  </ol>
+
+                  {/* Current Table Bill Summary */}
+                  <div className="rounded-xl border border-line bg-paper p-4">
+                    <div className="flex items-center justify-between text-[13px]">
+                      <span className="font-semibold text-ink">Current table bill</span>
+                      <span className="font-mono text-[16px] font-bold text-ink tabular-nums">
+                        {formatInr(tracked.billTotalInr ?? tracked.totalInr)}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[12px] text-muted">
+                      {billRequested
+                        ? 'Bill requested — your waiter or host will bring your bill shortly.'
+                        : 'Tap Request bill when ready to pay. No online payment required.'}
+                    </p>
+                  </div>
+                </>
+              )}
 
               {tracked.items.length > 0 ? (
                 <ul className="divide-y divide-[#efeae3] text-[13px]">

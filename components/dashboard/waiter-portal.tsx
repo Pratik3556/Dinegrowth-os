@@ -17,6 +17,7 @@ import {
 import { ShiftBreakBar } from '@/components/dashboard/shift-break-bar'
 import { TableFloorMap } from '@/components/dashboard/table-floor-map'
 import { useOrdersRealtime } from '@/lib/hooks/use-orders-realtime'
+import { Modal } from '@/components/ui/modal'
 import type { ActiveShiftView } from '@/lib/services/shifts'
 import type { ModifierGroup, SelectedModifier } from '@/lib/db/schema'
 import { formatInr } from '@/lib/format'
@@ -129,6 +130,10 @@ export function WaiterPortal({
   const [sound, setSound] = useState(soundDefault)
   const [busyId, setBusyId] = useState<string | null>(null)
   const [actionError, setActionError] = useState('')
+  const [cancelTarget, setCancelTarget] = useState<OrderWithItems | null>(null)
+  const [cancelReason, setCancelReason] = useState('')
+  const [cancelWaste, setCancelWaste] = useState(false)
+  const [cancelError, setCancelError] = useState('')
   const [newOrderOpen, setNewOrderOpen] = useState(false)
   const [tableInput, setTableInput] = useState('')
   const [guestName, setGuestName] = useState('')
@@ -194,23 +199,51 @@ export function WaiterPortal({
     },
   })
 
-  async function updateStatus(orderId: string, status: string, reason?: string) {
+  async function updateStatus(
+    orderId: string,
+    status: string,
+    reason?: string,
+    markAsWaste?: boolean,
+  ): Promise<{ ok: boolean; error?: string }> {
     setBusyId(orderId)
     setActionError('')
     try {
       const res = await fetch(`/api/orders/${orderId}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ status, reason }),
+        body: JSON.stringify({ status, reason, markAsWaste }),
       })
       if (!res.ok) {
         const d = (await res.json().catch(() => ({}))) as { error?: string }
-        setActionError(d.error ?? 'Action failed.')
+        const msg = d.error ?? 'Action failed.'
+        setActionError(msg)
+        await refreshAll(false)
+        return { ok: false, error: msg }
       }
       await refreshAll(false)
+      return { ok: true }
     } finally {
       setBusyId(null)
     }
+  }
+
+  async function confirmCancelOrder(e: React.FormEvent) {
+    e.preventDefault()
+    if (!cancelTarget) return
+    const cleanReason = cancelReason.trim()
+    if (cleanReason.length < 3) {
+      setCancelError('Please enter a reason (at least 3 characters).')
+      return
+    }
+    setCancelError('')
+    const res = await updateStatus(cancelTarget.id, 'cancelled', cleanReason, cancelWaste)
+    if (!res.ok) {
+      setCancelError(res.error ?? 'Could not cancel order.')
+      return
+    }
+    setCancelTarget(null)
+    setCancelReason('')
+    setCancelWaste(false)
   }
 
   async function markSessionPaid(sessionId: string) {
@@ -553,7 +586,12 @@ export function WaiterPortal({
                     <button
                       type="button"
                       disabled={busyId === o.id}
-                      onClick={() => updateStatus(o.id, 'cancelled', 'Rejected by waiter')}
+                      onClick={() => {
+                        setCancelTarget(o)
+                        setCancelReason('')
+                        setCancelWaste(false)
+                        setCancelError('')
+                      }}
                       className="dg-btn dg-btn-outline bg-white px-3.5 py-2.5 text-[13px]"
                     >
                       Cancel
@@ -810,6 +848,107 @@ export function WaiterPortal({
             </div>
           </form>
         </div>
+      ) : null}
+
+      {cancelTarget ? (
+        <Modal
+          title={`Cancel order ${cancelTarget.orderNumber}?`}
+          onClose={() => {
+            if (busyId !== cancelTarget.id) setCancelTarget(null)
+          }}
+          widthClass="max-w-md"
+        >
+          <form onSubmit={confirmCancelOrder} className="grid gap-3.5">
+            <p className="text-[12.5px] text-muted">
+              Table <strong className="font-mono text-ink">{cancelTarget.tableLabel}</strong> ·{' '}
+              <strong className="font-mono text-ink">{formatInr(cancelTarget.totalInr)}</strong> — the
+              guest&apos;s live order screen will update immediately with the reason below.
+            </p>
+
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                'Guest changed mind',
+                'Wrong item ordered',
+                'Dish out of stock',
+                'Duplicate order',
+                'Guest left table',
+              ].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => {
+                    setCancelReason(preset)
+                    setCancelError('')
+                  }}
+                  className={cn(
+                    'rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors',
+                    cancelReason === preset
+                      ? 'border-red bg-red text-white'
+                      : 'border-line bg-paper text-ink hover:border-ink/40',
+                  )}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+
+            <label className="grid gap-1">
+              <span className="text-[12px] font-semibold text-ink">Reason (required)</span>
+              <textarea
+                required
+                minLength={3}
+                maxLength={240}
+                rows={2}
+                autoFocus
+                value={cancelReason}
+                onChange={(e) => {
+                  setCancelReason(e.target.value)
+                  setCancelError('')
+                }}
+                placeholder="Explain why this order is being cancelled…"
+                className="dg-input py-2 text-[13px]"
+              />
+            </label>
+
+            {['preparing', 'ready', 'served'].includes(cancelTarget.status) ? (
+              <label className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[12px] text-amber-900">
+                <input
+                  type="checkbox"
+                  checked={cancelWaste}
+                  onChange={(e) => setCancelWaste(e.target.checked)}
+                  className="mt-0.5 accent-red"
+                />
+                <span>
+                  Mark prepared items as waste (do not return to sellable stock).
+                </span>
+              </label>
+            ) : null}
+
+            {cancelError ? (
+              <p role="alert" className="text-[12px] font-semibold text-red">
+                {cancelError}
+              </p>
+            ) : null}
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={busyId === cancelTarget.id}
+                onClick={() => setCancelTarget(null)}
+                className="dg-btn dg-btn-outline dg-btn-sm"
+              >
+                Keep order
+              </button>
+              <button
+                type="submit"
+                disabled={busyId === cancelTarget.id || cancelReason.trim().length < 3}
+                className="dg-btn dg-btn-sm bg-[#b42334] text-white hover:bg-[#8f1b28] disabled:opacity-50"
+              >
+                {busyId === cancelTarget.id ? 'Cancelling…' : 'Confirm cancel'}
+              </button>
+            </div>
+          </form>
+        </Modal>
       ) : null}
     </div>
   )

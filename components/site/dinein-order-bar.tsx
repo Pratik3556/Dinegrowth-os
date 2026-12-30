@@ -62,7 +62,13 @@ export function DineInOrderBar({
   const [cart, setCart] = useState<Record<string, { qty: number; jain: boolean; mods: SelectedModifier[] }>>({})
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
-  const [activeOrder, setActiveOrder] = useState<{ orderNumber: string; status: string; totalInr: number; tableLabel: string } | null>(null)
+  const [activeOrder, setActiveOrder] = useState<{
+    orderNumber: string
+    status: string
+    cancelledReason?: string | null
+    totalInr: number
+    tableLabel: string
+  } | null>(null)
   const [pingMsg, setPingMsg] = useState('')
 
   const allItems = useMemo(() => categories.flatMap((c) => c.items).filter((i) => i.isAvailable), [categories])
@@ -84,7 +90,15 @@ export function DineInOrderBar({
         cache: 'no-store',
       })
       if (!res.ok) return
-      const data = (await res.json()) as { order?: { orderNumber: string; status: string; totalInr: number; tableLabel: string } }
+      const data = (await res.json()) as {
+        order?: {
+          orderNumber: string
+          status: string
+          cancelledReason?: string | null
+          totalInr: number
+          tableLabel: string
+        }
+      }
       if (data.order) setActiveOrder(data.order)
     } catch {
       /* ignore */
@@ -318,30 +332,58 @@ export function DineInOrderBar({
               <>
                 <div className="grid flex-1 gap-4 overflow-y-auto p-5">
                   {activeOrder ? (
-                    <div className="rounded-2xl border border-[#cde0cc] bg-[#f3f8f2] p-4">
-                      <div className="flex items-center justify-between">
-                        <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#224d28]">
-                          <CheckCircle2 className="size-4" />
-                          {STATUS_COPY[activeOrder.status]?.label ?? activeOrder.status}
-                        </span>
-                        <span className="font-mono text-[12px] text-muted">Table {activeOrder.tableLabel}</span>
+                    activeOrder.status === 'cancelled' ? (
+                      <div className="rounded-2xl border border-[#e0b8bc] bg-[#fbf0f1] p-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[13px] font-semibold text-[#9e1c20]">
+                            Order cancelled
+                          </span>
+                          <span className="font-mono text-[12px] text-muted">Table {activeOrder.tableLabel}</span>
+                        </div>
+                        <p className="mt-1.5 text-[12.5px] text-ink/85">
+                          {activeOrder.cancelledReason
+                            ? `Reason: ${activeOrder.cancelledReason}`
+                            : 'This order was cancelled by the staff.'}
+                        </p>
+                        <div className="mt-2.5 flex items-center justify-between">
+                          <span className="text-[11.5px] text-muted">
+                            Ref <strong className="font-mono text-ink">{activeOrder.orderNumber}</strong>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setActiveOrder(null)}
+                            className="text-[12px] font-semibold text-[#9e1c20] underline underline-offset-2"
+                          >
+                            Dismiss
+                          </button>
+                        </div>
                       </div>
-                      <div className="mt-3 flex gap-1">
-                        {[1, 2, 3, 4].map((step) => (
-                          <span
-                            key={step}
-                            className={cn(
-                              'h-1.5 flex-1 rounded-full',
-                              (STATUS_COPY[activeOrder.status]?.step ?? 0) >= step ? 'bg-[#224d28]' : 'bg-white',
-                            )}
-                          />
-                        ))}
+                    ) : (
+                      <div className="rounded-2xl border border-[#cde0cc] bg-[#f3f8f2] p-4">
+                        <div className="flex items-center justify-between">
+                          <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[#224d28]">
+                            <CheckCircle2 className="size-4" />
+                            {STATUS_COPY[activeOrder.status]?.label ?? activeOrder.status}
+                          </span>
+                          <span className="font-mono text-[12px] text-muted">Table {activeOrder.tableLabel}</span>
+                        </div>
+                        <div className="mt-3 flex gap-1">
+                          {[1, 2, 3, 4].map((step) => (
+                            <span
+                              key={step}
+                              className={cn(
+                                'h-1.5 flex-1 rounded-full',
+                                (STATUS_COPY[activeOrder.status]?.step ?? 0) >= step ? 'bg-[#224d28]' : 'bg-white',
+                              )}
+                            />
+                          ))}
+                        </div>
+                        <p className="mt-2.5 text-[12px] text-muted">
+                          Ref <span className="font-mono font-semibold text-ink">{activeOrder.orderNumber}</span> · Total{' '}
+                          <span className="font-mono font-semibold text-ink">{formatInr(activeOrder.totalInr)}</span>
+                        </p>
                       </div>
-                      <p className="mt-2.5 text-[12px] text-muted">
-                        Ref <span className="font-mono font-semibold text-ink">{activeOrder.orderNumber}</span> · Total{' '}
-                        <span className="font-mono font-semibold text-ink">{formatInr(activeOrder.totalInr)}</span>
-                      </p>
-                    </div>
+                    )
                   ) : null}
 
                   <div className="grid gap-3 sm:grid-cols-2">
