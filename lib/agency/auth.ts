@@ -147,6 +147,7 @@ export async function getAgencySettings(): Promise<AgencySettings> {
       gstin: null,
       address: null,
       invoicePrefix: 'DG-INV',
+      uiTheme: {},
       updatedAt: new Date(),
     }
   )

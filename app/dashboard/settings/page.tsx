@@ -4,6 +4,7 @@ import { PageHeader } from '@/components/ui/brand'
 import { SettingsForm } from '@/components/dashboard/settings-form'
 import { BrandStudio } from '@/components/dashboard/brand-studio'
 import { TeamManager } from '@/components/dashboard/team-manager'
+import { AppearanceSettingsPanel } from '@/components/ui/appearance-settings-panel'
 import { resolveBranding, resolveOrderConfig } from '@/lib/branding'
 import { db } from '@/lib/db'
 import { restaurantMembers, teamInvites, users } from '@/lib/db/schema'
@@ -56,6 +57,11 @@ export default async function SettingsPage() {
             </Link>
           </div>
         }
+      />
+
+      <AppearanceSettingsPanel
+        title="Dashboard appearance"
+        description="Customize your workspace theme — switch between Light and Matte Dark mode, colours, fonts and corner shape. Your public diner website theme is edited below in Brand Studio."
       />
 
       <BrandStudio

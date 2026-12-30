@@ -17,7 +17,8 @@
   --color-rose: var(--rose);
   --color-soft: var(--soft);
   --color-line: var(--line);
-  --color-white: var(--white);
+  --color-white: #ffffff;
+  --color-surface: var(--surface);
   --color-peach: var(--peach);
   --color-peach-line: var(--peach-line);
   --color-pink: var(--pink);
@@ -25,17 +26,17 @@
   --color-green: var(--green);
   --color-green-line: var(--green-line);
   --color-blue: var(--blue);
-  --color-card: var(--white);
+  --color-card: var(--surface);
   --color-card-foreground: var(--ink);
   --color-background: var(--paper);
   --color-foreground: var(--ink);
   --color-primary: var(--red);
-  --color-primary-foreground: var(--white);
+  --color-primary-foreground: #ffffff;
   --color-border: var(--line);
   --color-input: var(--line);
   --color-ring: var(--rose);
   --color-destructive: var(--red);
-  --color-popover: var(--white);
+  --color-popover: var(--surface);
   --color-popover-foreground: var(--ink);
 
   --radius-sm: 8px;
@@ -49,10 +50,13 @@
   color-scheme: light;
   --paper: #f8f6f2;
   --stone: #f2eee8;
+  --surface: #ffffff;
+  --surface-hover: #faf8f5;
   --ink: #241514;
   --muted: #6f605b;
   --red: #800e16;
   --red-deep: #5e0910;
+  --red-text: #800e16;
   --rose: #b05c60;
   --soft: #ead0d1;
   --line: #e6dfd7;
@@ -65,15 +69,19 @@
   --green-line: #d4dccb;
   --blue: #eef0f4;
   --radius: 16px;
+  --dg-font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
+  --dg-font-display: 'Newsreader', Georgia, 'Times New Roman', serif;
+  --dg-card-radius: 12px;
+  --dg-control-radius: 9px;
 
   --background: var(--paper);
   --foreground: var(--ink);
-  --card: var(--white);
+  --card: var(--surface);
   --card-foreground: var(--ink);
-  --popover: var(--white);
+  --popover: var(--surface);
   --popover-foreground: var(--ink);
   --primary: var(--red);
-  --primary-foreground: var(--white);
+  --primary-foreground: #ffffff;
   --secondary: var(--stone);
   --secondary-foreground: var(--ink);
   --muted-foreground: var(--muted);
@@ -83,6 +91,26 @@
   --input: var(--line);
   --ring: var(--rose);
   --destructive: var(--red);
+}
+
+/* Matte Dark Mode — velvety low-glare charcoal with soft hairlines */
+.dark {
+  color-scheme: dark;
+  --paper: #151413;
+  --stone: #100f0e;
+  --surface: #1c1a19;
+  --surface-hover: #242220;
+  --ink: #efece8;
+  --muted: #9d958e;
+  --line: #2d2a28;
+  --soft: color-mix(in srgb, var(--red) 28%, #1c1c20);
+  --peach: #251e18;
+  --peach-line: #3d3126;
+  --pink: #291a1c;
+  --pink-line: #47282d;
+  --green: #16231a;
+  --green-line: #284030;
+  --blue: #171f2c;
 }
 
 @keyframes dg-fade-up {
@@ -118,12 +146,13 @@
   body {
     background: var(--paper);
     color: var(--ink);
-    font-family: var(--font-sans);
+    font-family: var(--dg-font-sans, var(--font-sans));
     font-size: 14.5px;
     line-height: 1.55;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
 
   h1,
@@ -155,7 +184,7 @@
 
 @layer components {
   .font-display {
-    font-family: var(--font-serif);
+    font-family: var(--dg-font-display, var(--font-serif));
     font-weight: 500;
     letter-spacing: -0.025em;
   }
@@ -185,7 +214,7 @@
 
   .dg-skeleton {
     border-radius: 14px;
-    background: linear-gradient(90deg, #ede8e0 25%, #f5f2ec 50%, #ede8e0 75%);
+    background: linear-gradient(90deg, var(--stone) 25%, var(--surface-hover) 50%, var(--stone) 75%);
     background-size: 200% 100%;
     animation: dg-shimmer 1.6s ease-in-out infinite;
   }
@@ -211,48 +240,50 @@
   }
 
   .dg-card {
-    background: var(--white);
+    background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 12px;
+    border-radius: var(--dg-card-radius, 12px);
     box-shadow: 0 1px 2px rgba(36, 21, 20, 0.02);
     transition:
       transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
       box-shadow 0.2s cubic-bezier(0.22, 1, 0.36, 1),
-      border-color 0.2s ease;
+      border-color 0.2s ease,
+      background-color 0.2s ease;
   }
 
   .dg-card-lift:hover {
     transform: translateY(-2px);
-    box-shadow: 0 12px 30px rgba(36, 21, 20, 0.045);
-    border-color: #d6cbc0;
+    box-shadow: 0 12px 30px rgba(36, 21, 20, 0.06);
+    border-color: color-mix(in srgb, var(--line) 75%, var(--ink) 25%);
   }
 
   .dg-input {
     width: 100%;
-    background: var(--white);
+    background: var(--surface);
     border: 1px solid var(--line);
-    border-radius: 10px;
+    border-radius: var(--dg-control-radius, 10px);
     padding: 10px 13px;
     font-size: 14.5px;
     color: var(--ink);
     line-height: 1.45;
     transition:
       border-color 0.16s ease,
-      box-shadow 0.16s ease;
+      box-shadow 0.16s ease,
+      background-color 0.2s ease;
   }
 
   .dg-input::placeholder {
-    color: #9e908a;
+    color: color-mix(in srgb, var(--muted) 80%, transparent);
   }
 
   .dg-input:hover:not(:focus) {
-    border-color: #cfc3b8;
+    border-color: color-mix(in srgb, var(--line) 70%, var(--ink) 30%);
   }
 
   .dg-input:focus {
     outline: none;
     border-color: var(--red);
-    box-shadow: 0 0 0 3px rgba(128, 14, 22, 0.08);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--red) 14%, transparent);
   }
 
   .dg-btn {
@@ -299,12 +330,12 @@
   .dg-btn-outline {
     background: transparent;
     color: var(--ink);
-    border-color: #cfc4b9;
+    border-color: color-mix(in srgb, var(--line) 75%, var(--ink) 25%);
   }
 
   .dg-btn-outline:hover:not(:disabled) {
     border-color: var(--ink);
-    background: var(--white);
+    background: var(--surface);
   }
 
   .dg-btn-soft {
@@ -314,7 +345,7 @@
   }
 
   .dg-btn-soft:hover:not(:disabled) {
-    background: #eae4dc;
+    background: var(--surface-hover);
   }
 
   .dg-btn-sm {
@@ -331,7 +362,8 @@
     font-size: 11.5px;
     font-weight: 600;
     border: 1px solid var(--line);
-    background: var(--white);
+    background: var(--surface);
+    color: var(--ink);
     line-height: 1.45;
     letter-spacing: 0.005em;
   }
@@ -351,13 +383,13 @@
     font-weight: 600;
     padding: 8px 12px;
     border-bottom: 1px solid var(--line);
-    background: #faf8f5;
+    background: var(--surface-hover);
     white-space: nowrap;
   }
 
   .dg-table td {
     padding: 9px 12px;
-    border-bottom: 1px solid #efeae3;
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
     vertical-align: middle;
   }
 
@@ -366,11 +398,139 @@
   }
 
   .dg-table tbody tr:hover td {
-    background: #faf8f5;
+    background: var(--surface-hover);
   }
 
   .dg-table tr:last-child td {
     border-bottom: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Matte Dark Mode surface harmonization (protects `text-white`!)      */
+/* ------------------------------------------------------------------ */
+.dark .bg-white:not(.dg-keep-light) {
+  background-color: var(--surface) !important;
+}
+.dark .bg-white\/95:not(.dg-keep-light),
+.dark .bg-white\/92:not(.dg-keep-light),
+.dark .bg-white\/90:not(.dg-keep-light) {
+  background-color: color-mix(in srgb, var(--surface) 92%, transparent) !important;
+}
+.dark .bg-white\/85:not(.dg-keep-light),
+.dark .bg-white\/80:not(.dg-keep-light) {
+  background-color: color-mix(in srgb, var(--surface) 84%, transparent) !important;
+}
+.dark .hover\:bg-white:hover:not(.dg-keep-light) {
+  background-color: var(--surface-hover) !important;
+}
+.dark .bg-paper\/92 {
+  background-color: color-mix(in srgb, var(--paper) 92%, transparent) !important;
+}
+.dark .bg-paper\/60 {
+  background-color: color-mix(in srgb, var(--stone) 80%, transparent) !important;
+}
+
+/* Matte accent text legibility on dark charcoal surfaces */
+.dark .text-red:not(.dg-keep-light) {
+  color: var(--red-text, #e26d75) !important;
+}
+
+/* Inverted high-contrast active pills & buttons (bg-ink + text-white) */
+.dark .bg-ink.text-white:not(.dg-keep-light) {
+  background-color: var(--ink) !important;
+  color: var(--paper) !important;
+}
+.dark .bg-ink.text-white:not(.dg-keep-light):hover {
+  background-color: color-mix(in srgb, var(--ink) 88%, var(--paper)) !important;
+}
+
+/* Soft tinted status pills & neutral strips used across portals */
+.dark .bg-\[\#edf7ef\],
+.dark .bg-\[\#f3f8f2\],
+.dark .bg-\[\#e8f5eb\],
+.dark .bg-\[\#f2f8f1\],
+.dark .bg-\[\#eef2e9\] {
+  background-color: #16241b !important;
+  border-color: #26402e !important;
+}
+.dark .text-\[\#235c31\],
+.dark .text-\[\#1f6b32\],
+.dark .text-\[\#1f6a32\],
+.dark .text-\[\#224d28\],
+.dark .text-\[\#1b3d20\],
+.dark .text-\[\#0b7a34\],
+.dark .text-\[\#2a7a3b\],
+.dark .text-\[\#2f6f3b\] {
+  color: #7ee098 !important;
+}
+.dark .text-\[\#1b3b6f\],
+.dark .text-\[\#1f4d80\] {
+  color: #7db4ff !important;
+}
+.dark .border-\[\#b9dfc1\],
+.dark .border-\[\#c8e4ce\],
+.dark .border-\[\#d4e2d2\] {
+  border-color: #294a33 !important;
+}
+
+.dark .bg-\[\#faf8f5\],
+.dark .bg-\[\#fbf7f2\],
+.dark .bg-\[\#ebe7e0\],
+.dark .bg-\[\#f0ece6\] {
+  background-color: var(--surface-hover) !important;
+  border-color: var(--line) !important;
+}
+
+.dark .bg-amber-50,
+.dark .bg-amber-50\/60,
+.dark .bg-amber-50\/80 {
+  background-color: #292013 !important;
+  border-color: #4a391f !important;
+}
+.dark .text-amber-700,
+.dark .text-amber-800,
+.dark .text-amber-900 {
+  color: #f6c462 !important;
+}
+
+.dark .bg-\[\#fbf0f1\],
+.dark .bg-\[\#fbf3f4\],
+.dark .bg-\[\#fff5f6\],
+.dark .bg-\[\#fff7f8\] {
+  background-color: #29181b !important;
+  border-color: #48282f !important;
+}
+
+.dark .bg-\[\#eef4fb\],
+.dark .bg-\[\#f2f6fb\],
+.dark .bg-\[\#f5f7fa\] {
+  background-color: #151f2c !important;
+  border-color: #263950 !important;
+}
+
+/* Soft borders & shadows in matte dark */
+.dark .dg-card {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.025);
+}
+.dark .dg-card-lift:hover {
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.42);
+}
+
+/* Always force clean crisp light mode when printing bills / KOTs / invoices */
+@media print {
+  html.dark,
+  .dark {
+    color-scheme: light !important;
+    --paper: #ffffff !important;
+    --stone: #f5f5f5 !important;
+    --surface: #ffffff !important;
+    --ink: #111111 !important;
+    --muted: #555555 !important;
+    --line: #dddddd !important;
+  }
+  .dark .bg-white {
+    background-color: #ffffff !important;
   }
 }
 

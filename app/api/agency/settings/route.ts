@@ -5,6 +5,7 @@ import { getAgencyAdmin, getAgencySettings } from '@/lib/agency/auth'
 import { db } from '@/lib/db'
 import { agencySettings } from '@/lib/db/schema'
 import { planValues } from '@/lib/validation'
+import { uiThemeSchema } from '@/lib/ui-theme'
 
 const updateSchema = z.object({
   agencyName: z.string().trim().min(2).max(80),
@@ -19,6 +20,7 @@ const updateSchema = z.object({
   gstin: z.string().trim().max(24).nullable().optional(),
   address: z.string().trim().max(300).nullable().optional(),
   invoicePrefix: z.string().trim().min(2).max(16).optional(),
+  uiTheme: uiThemeSchema.optional(),
 })
 
 export async function GET() {
@@ -56,6 +58,7 @@ export async function PATCH(request: Request) {
       gstin: parsed.data.gstin || null,
       address: parsed.data.address || null,
       invoicePrefix: parsed.data.invoicePrefix?.toUpperCase() || 'DG-INV',
+      ...(parsed.data.uiTheme ? { uiTheme: parsed.data.uiTheme } : {}),
       updatedAt: new Date(),
     })
     .where(eq(agencySettings.id, 'default'))

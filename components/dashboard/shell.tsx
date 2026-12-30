@@ -35,8 +35,11 @@ import {
 import { BrandMark } from '@/components/ui/brand'
 import { SelectMenu } from '@/components/ui/select-menu'
 import { SidebarResizeHandle, useResizableSidebar } from '@/components/ui/resizable-sidebar'
+import { ThemeModeToggle } from '@/components/ui/theme-mode-toggle'
+import { UiThemeProvider } from '@/components/ui/ui-theme-provider'
 import { SubAccountSwitcher } from '@/components/agency/sub-account-switcher'
 import type { SwitcherAccount } from '@/lib/agency/switcher'
+import type { UiThemeConfig } from '@/lib/ui-theme'
 import { signOutAction, switchOutletAction } from '@/app/dashboard/actions'
 import { cn } from '@/lib/utils'
 
@@ -79,6 +82,8 @@ export function DashboardShell({
   userEmail,
   userName,
   agencyView,
+  initialUiTheme,
+  canEditUiTheme = true,
   children,
 }: {
   navItems: NavItem[]
@@ -96,6 +101,8 @@ export function DashboardShell({
   userEmail: string
   userName: string | null
   agencyView?: { agencyName: string; accounts: SwitcherAccount[] }
+  initialUiTheme: UiThemeConfig
+  canEditUiTheme?: boolean
   children: React.ReactNode
 }) {
   const pathname = usePathname()
@@ -342,6 +349,12 @@ export function DashboardShell({
   }
 
   return (
+    <UiThemeProvider
+      initialTheme={initialUiTheme}
+      endpoint="/api/ui-theme"
+      scopeKey={`rest:${restaurant.id}`}
+      canPersistServer={canEditUiTheme}
+    >
     <div
       className="min-h-screen overflow-x-clip bg-paper"
       style={{ '--dg-sidebar-w': `${width}px` } as React.CSSProperties}
@@ -385,9 +398,12 @@ export function DashboardShell({
           <Link href="/dashboard" aria-label="DineGrowth">
             <BrandMark size="sm" />
           </Link>
-          <span className="rounded-full border border-line bg-white px-2.5 py-0.5 text-[10.5px] font-semibold text-muted">
-            {roleLabel}
-          </span>
+          <div className="flex items-center gap-1.5">
+            <ThemeModeToggle />
+            <span className="rounded-full border border-line bg-white px-2.5 py-0.5 text-[10.5px] font-semibold text-muted">
+              {roleLabel}
+            </span>
+          </div>
         </div>
 
         {/* Desktop utility bar */}
@@ -412,6 +428,7 @@ export function DashboardShell({
               <span aria-hidden="true" className="size-1.5 rounded-full bg-[#2a7a3b]" />
               Live
             </span>
+            <ThemeModeToggle />
             <Link
               href="/dashboard/manual"
               className="inline-flex h-7 items-center gap-1.5 rounded-md border border-line bg-white px-2.5 text-[11.5px] font-medium text-muted transition-colors hover:border-ink/40 hover:text-ink"
@@ -469,5 +486,6 @@ export function DashboardShell({
         </div>
       ) : null}
     </div>
+    </UiThemeProvider>
   )
 }

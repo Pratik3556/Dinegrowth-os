@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import { TopProgressBar } from '@/components/ui/top-progress'
+import { UI_THEME_STORAGE_KEY } from '@/lib/ui-theme'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -43,14 +44,16 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode
 }>) {
+  const bootstrapScript = `try{var p=location.pathname;if(p.startsWith('/dashboard')||p.startsWith('/agency')){var raw=localStorage.getItem('${UI_THEME_STORAGE_KEY}');if(raw){var t=JSON.parse(raw);var d=t.mode==='dark'||(t.mode==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);if(d){document.documentElement.classList.add('dark');document.documentElement.style.colorScheme='dark';}}}}catch(e){}`
   return (
-    <html lang="en-IN" className="scroll-smooth bg-paper">
+    <html lang="en-IN" suppressHydrationWarning className="scroll-smooth bg-paper">
       <head>
+        <script dangerouslySetInnerHTML={{ __html: bootstrapScript }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link
           rel="stylesheet"
-          href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+          href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400..500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
         />
       </head>
       <body

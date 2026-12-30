@@ -814,6 +814,7 @@ export const agencySettings = pgTable('agency_settings', {
   gstin: text('gstin'),
   address: text('address'),
   invoicePrefix: text('invoice_prefix').notNull().default('DG-INV'),
+  uiTheme: jsonb('ui_theme').$type<Record<string, unknown>>().notNull().default({}),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 })
 

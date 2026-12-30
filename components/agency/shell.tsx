@@ -21,10 +21,13 @@ import {
 } from 'lucide-react'
 import { BrandMark } from '@/components/ui/brand'
 import { Modal } from '@/components/ui/modal'
+import { ThemeModeToggle } from '@/components/ui/theme-mode-toggle'
+import { UiThemeProvider } from '@/components/ui/ui-theme-provider'
 import { AgencyCommandPalette } from '@/components/agency/command-palette'
 import { SubAccountSwitcher } from '@/components/agency/sub-account-switcher'
 import { SidebarResizeHandle, useResizableSidebar } from '@/components/ui/resizable-sidebar'
 import type { SwitcherAccount } from '@/lib/agency/switcher'
+import type { UiThemeConfig } from '@/lib/ui-theme'
 import { cn } from '@/lib/utils'
 
 type NavItem = { href: string; label: string; icon: LucideIcon }
@@ -50,6 +53,7 @@ export function AgencyShell({
   primaryColor,
   appDomain,
   accounts,
+  initialUiTheme,
   admin,
   children,
 }: {
@@ -57,6 +61,7 @@ export function AgencyShell({
   primaryColor: string
   appDomain: string
   accounts: SwitcherAccount[]
+  initialUiTheme: UiThemeConfig
   admin: { name: string; email: string; role: 'super_admin' | 'member' }
   children: React.ReactNode
 }) {
@@ -219,6 +224,7 @@ export function AgencyShell({
                 <p className="truncate text-[11px] text-muted">{admin.email}</p>
               </div>
             ) : null}
+            <ThemeModeToggle className="border-transparent bg-transparent hover:border-line hover:bg-paper" />
             <button
               type="button"
               onClick={handleLock}
@@ -244,6 +250,12 @@ export function AgencyShell({
   }
 
   return (
+    <UiThemeProvider
+      initialTheme={initialUiTheme}
+      endpoint="/api/agency/ui-theme"
+      scopeKey="agency"
+      canPersistServer={true}
+    >
     <div
       className="flex min-h-screen flex-col overflow-x-clip bg-paper lg:h-dvh lg:overflow-hidden"
       style={
@@ -289,7 +301,7 @@ export function AgencyShell({
             Menu
           </button>
           <span className="truncate text-[12.5px] font-semibold text-ink">{agencyName}</span>
-          <span className="w-10 shrink-0" aria-hidden="true" />
+          <ThemeModeToggle />
         </div>
 
         <main className="no-scrollbar min-h-0 w-full min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-4 py-5 sm:px-5 lg:px-6 lg:py-5">
@@ -329,5 +341,6 @@ export function AgencyShell({
         </Modal>
       ) : null}
     </div>
+    </UiThemeProvider>
   )
 }

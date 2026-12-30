@@ -94,12 +94,12 @@ export default async function AgencySettingsPage({
     },
   ]
 
-  const validTabs = new Set(['general', 'security', 'snapshots', 'emails', 'tools'])
+  const validTabs = new Set(['general', 'appearance', 'security', 'snapshots', 'emails', 'tools'])
   const initialTab = tab && validTabs.has(tab) ? tab : 'general'
 
   return (
     <AgencySettingsHub
-      initialTab={initialTab as 'general' | 'security' | 'snapshots' | 'emails' | 'tools'}
+      initialTab={initialTab as 'general' | 'appearance' | 'security' | 'snapshots' | 'emails' | 'tools'}
       initialSettings={{
         id: settings.id,
         agencyName: settings.agencyName,
@@ -114,6 +114,7 @@ export default async function AgencySettingsPage({
         gstin: settings.gstin,
         address: settings.address,
         invoicePrefix: settings.invoicePrefix,
+        uiTheme: settings.uiTheme,
       }}
       authorizedEmails={authorizedRows}
       currentEmail={admin.email}

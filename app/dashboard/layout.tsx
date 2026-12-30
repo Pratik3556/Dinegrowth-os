@@ -11,6 +11,7 @@ import { getPlan } from '@/lib/billing'
 import { resolveOrderConfig } from '@/lib/branding'
 import { getAgencySettings } from '@/lib/agency/auth'
 import { listSwitcherAccounts } from '@/lib/agency/switcher'
+import { resolveUiTheme } from '@/lib/ui-theme'
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · DineGrowth' },
@@ -111,6 +112,11 @@ export default async function DashboardLayout({ children }: { children: React.Re
     <DashboardShell
       navItems={navItems}
       roleLabel={context.isAgencyView ? 'Agency' : ROLE_LABELS[role]}
+      initialUiTheme={resolveUiTheme(
+        (restaurant.branding as { uiTheme?: unknown } | null)?.uiTheme,
+        (restaurant.branding as { primaryColor?: string } | null)?.primaryColor ?? '#800e16',
+      )}
+      canEditUiTheme={can(role, 'settings:write')}
       restaurant={{
         id: restaurant.id,
         name: restaurant.name,

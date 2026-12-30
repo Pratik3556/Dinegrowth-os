@@ -6,6 +6,7 @@ import { CheckCircle2, KeyRound, Save } from 'lucide-react'
 import { AgencySnapshotsManager } from '@/components/agency/snapshots-manager'
 import { AgencyToolsDashboard } from '@/components/agency/tools-dashboard'
 import { EmailTemplatesViewer } from '@/components/agency/email-templates-viewer'
+import { AppearanceSettingsPanel } from '@/components/ui/appearance-settings-panel'
 import { ColorPicker } from '@/components/ui/color-picker'
 import { SelectMenu } from '@/components/ui/select-menu'
 import type { CodeEmailTemplate } from '@/lib/agency/email-catalog'
@@ -14,7 +15,7 @@ import type { AgencySettings } from '@/lib/db/schema'
 import { formatDateTimeIST } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-type TabKey = 'general' | 'security' | 'snapshots' | 'emails' | 'tools'
+type TabKey = 'general' | 'appearance' | 'security' | 'snapshots' | 'emails' | 'tools'
 
 type AuthorizedRow = {
   email: string
@@ -37,6 +38,7 @@ type SnapshotRow = {
 
 const TABS: Array<{ key: TabKey; label: string }> = [
   { key: 'general', label: 'General' },
+  { key: 'appearance', label: 'Appearance' },
   { key: 'security', label: 'Security & PIN' },
   { key: 'snapshots', label: 'Snapshots' },
   { key: 'emails', label: 'Email Templates' },
@@ -160,7 +162,7 @@ export function AgencySettingsHub({
             onClick={() => switchTab(t.key)}
             className={cn(
               'shrink-0 rounded-md px-3 py-1.5 text-[12.5px] font-medium transition-colors',
-              tab === t.key ? 'bg-ink text-white' : 'text-muted hover:bg-white hover:text-ink',
+              tab === t.key ? 'bg-red text-white' : 'text-muted hover:bg-white hover:text-ink',
             )}
           >
             {t.label}
@@ -311,6 +313,11 @@ export function AgencySettingsHub({
             </button>
           </div>
         </form>
+      ) : tab === 'appearance' ? (
+        <AppearanceSettingsPanel
+          title="Agency appearance"
+          description="Choose how the Agency Control Center looks — Light or Matte Dark mode, surface tones, accent colour, font style, and corner shape."
+        />
       ) : tab === 'security' ? (
         <div className="grid w-full min-w-0 gap-4">
           <form onSubmit={handleChangePin} className="grid gap-4 rounded-xl border border-line bg-white p-5">
