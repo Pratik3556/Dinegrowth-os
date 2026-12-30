@@ -198,8 +198,8 @@ export function OwnerFloorMap({
 
   const refreshData = useCallback(async () => {
     try {
-      const res = await fetch('/api/orders', { cache: 'no-store' })
-      if (!res.ok) return
+      const res = await fetch('/api/orders', { cache: 'no-store', redirect: 'manual' })
+      if (res.type === 'opaqueredirect' || res.status === 401 || res.status === 403 || !res.ok) return
       const data = (await res.json()) as {
         version: number
         orders: OrderWithItems[]

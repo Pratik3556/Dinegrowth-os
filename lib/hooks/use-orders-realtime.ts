@@ -52,13 +52,26 @@ export function useOrdersRealtime({
   useEffect(() => {
     if (!enabled) return
     let cancelled = false
+    let authRedirected = false
     let client: ReturnType<typeof createRealtimeClient> | null = null
     let stopAutoRenew: (() => void) | null = null
     let unsubscribe: (() => void) | null = null
 
     async function fetchSignal(): Promise<SignalResponse | null> {
+      if (authRedirected) return null
       try {
-        const res = await fetch(signalEndpoint, { method: 'POST', cache: 'no-store' })
+        const res = await fetch(signalEndpoint, {
+          method: 'POST',
+          cache: 'no-store',
+          redirect: 'manual',
+        })
+        // If Cloudflare Zero Trust or auth redirects (302), stop retrying immediately instead of spamming CORS errors.
+        if (res.type === 'opaqueredirect' || res.status === 401 || res.status === 403) {
+          authRedirected = true
+          statusRef.current = 'fallback'
+          setStatus('fallback')
+          return null
+        }
         if (!res.ok) return null
         return (await res.json()) as SignalResponse
       } catch {
@@ -125,8 +138,9 @@ export function useOrdersRealtime({
 
     void connect()
 
-    // Calm fallback check ONLY when WebSocket isn't live (zero requests while live!)
+    // Calm fallback check ONLY when WebSocket isn't live (zero requests while live or after auth redirect!)
     const fallbackTimer = setInterval(() => {
+      if (authRedirected) return
       if (document.visibilityState !== 'visible') return
       if (statusRef.current === 'live') return
       onFallbackRef.current()
