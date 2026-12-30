@@ -18,6 +18,7 @@ import { ShiftBreakBar } from '@/components/dashboard/shift-break-bar'
 import { TableFloorMap } from '@/components/dashboard/table-floor-map'
 import { useOrdersRealtime } from '@/lib/hooks/use-orders-realtime'
 import { Modal } from '@/components/ui/modal'
+import { SelectMenu } from '@/components/ui/select-menu'
 import type { ActiveShiftView } from '@/lib/services/shifts'
 import type { ModifierGroup, SelectedModifier } from '@/lib/db/schema'
 import { formatInr } from '@/lib/format'
@@ -96,6 +97,18 @@ const REQUEST_LABELS: Record<string, string> = {
   assistance: 'Needs assistance',
 }
 
+const CANCEL_REASON_OPTIONS = [
+  { value: 'Guest changed mind', label: 'Guest changed mind' },
+  { value: 'Wrong item ordered', label: 'Wrong item ordered' },
+  { value: 'Dish out of stock', label: 'Dish out of stock' },
+  { value: 'Duplicate order', label: 'Duplicate order' },
+  { value: 'Guest requested modification', label: 'Guest requested modification' },
+  { value: 'Long wait time', label: 'Long wait time' },
+  { value: 'Guest left table', label: 'Guest left table' },
+  { value: 'Test / accidental order', label: 'Test / accidental order' },
+  { value: 'Other', label: 'Other (specify below)' },
+]
+
 type PriorityItem =
   | { kind: 'ready'; rank: 1; timeMs: number; order: OrderWithItems }
   | { kind: 'ping'; rank: 2; timeMs: number; request: ServiceReq }
@@ -132,6 +145,7 @@ export function WaiterPortal({
   const [actionError, setActionError] = useState('')
   const [cancelTarget, setCancelTarget] = useState<OrderWithItems | null>(null)
   const [cancelReason, setCancelReason] = useState('')
+  const [cancelOtherNote, setCancelOtherNote] = useState('')
   const [cancelWaste, setCancelWaste] = useState(false)
   const [cancelError, setCancelError] = useState('')
   const [newOrderOpen, setNewOrderOpen] = useState(false)
@@ -230,19 +244,25 @@ export function WaiterPortal({
   async function confirmCancelOrder(e: React.FormEvent) {
     e.preventDefault()
     if (!cancelTarget) return
-    const cleanReason = cancelReason.trim()
-    if (cleanReason.length < 3) {
-      setCancelError('Please enter a reason (at least 3 characters).')
+    const finalReason =
+      cancelReason === 'Other' ? cancelOtherNote.trim() : cancelReason.trim()
+    if (!cancelReason) {
+      setCancelError('Please select a cancellation reason.')
+      return
+    }
+    if (finalReason.length < 3) {
+      setCancelError('Please specify a short reason (at least 3 characters).')
       return
     }
     setCancelError('')
-    const res = await updateStatus(cancelTarget.id, 'cancelled', cleanReason, cancelWaste)
+    const res = await updateStatus(cancelTarget.id, 'cancelled', finalReason, cancelWaste)
     if (!res.ok) {
       setCancelError(res.error ?? 'Could not cancel order.')
       return
     }
     setCancelTarget(null)
     setCancelReason('')
+    setCancelOtherNote('')
     setCancelWaste(false)
   }
 
@@ -589,6 +609,7 @@ export function WaiterPortal({
                       onClick={() => {
                         setCancelTarget(o)
                         setCancelReason('')
+                        setCancelOtherNote('')
                         setCancelWaste(false)
                         setCancelError('')
                       }}
@@ -865,50 +886,36 @@ export function WaiterPortal({
               guest&apos;s live order screen will update immediately with the reason below.
             </p>
 
-            <div className="flex flex-wrap gap-1.5">
-              {[
-                'Guest changed mind',
-                'Wrong item ordered',
-                'Dish out of stock',
-                'Duplicate order',
-                'Guest left table',
-              ].map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => {
-                    setCancelReason(preset)
+            <SelectMenu
+              label="Cancellation reason"
+              options={CANCEL_REASON_OPTIONS}
+              defaultValue={cancelReason}
+              placeholder="Choose a reason…"
+              onChange={(val) => {
+                setCancelReason(val)
+                setCancelError('')
+              }}
+            />
+
+            {cancelReason === 'Other' ? (
+              <label className="grid gap-1">
+                <span className="text-[12px] font-semibold text-ink">Specify reason (required)</span>
+                <input
+                  type="text"
+                  required
+                  minLength={3}
+                  maxLength={240}
+                  autoFocus
+                  value={cancelOtherNote}
+                  onChange={(e) => {
+                    setCancelOtherNote(e.target.value)
                     setCancelError('')
                   }}
-                  className={cn(
-                    'rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors',
-                    cancelReason === preset
-                      ? 'border-red bg-red text-white'
-                      : 'border-line bg-paper text-ink hover:border-ink/40',
-                  )}
-                >
-                  {preset}
-                </button>
-              ))}
-            </div>
-
-            <label className="grid gap-1">
-              <span className="text-[12px] font-semibold text-ink">Reason (required)</span>
-              <textarea
-                required
-                minLength={3}
-                maxLength={240}
-                rows={2}
-                autoFocus
-                value={cancelReason}
-                onChange={(e) => {
-                  setCancelReason(e.target.value)
-                  setCancelError('')
-                }}
-                placeholder="Explain why this order is being cancelled…"
-                className="dg-input py-2 text-[13px]"
-              />
-            </label>
+                  placeholder="Enter short reason…"
+                  className="dg-input py-2 text-[13px]"
+                />
+              </label>
+            ) : null}
 
             {['preparing', 'ready', 'served'].includes(cancelTarget.status) ? (
               <label className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-[12px] text-amber-900">
@@ -941,7 +948,11 @@ export function WaiterPortal({
               </button>
               <button
                 type="submit"
-                disabled={busyId === cancelTarget.id || cancelReason.trim().length < 3}
+                disabled={
+                  busyId === cancelTarget.id ||
+                  !cancelReason ||
+                  (cancelReason === 'Other' && cancelOtherNote.trim().length < 3)
+                }
                 className="dg-btn dg-btn-sm bg-[#b42334] text-white hover:bg-[#8f1b28] disabled:opacity-50"
               >
                 {busyId === cancelTarget.id ? 'Cancelling…' : 'Confirm cancel'}
