@@ -691,6 +691,9 @@ export const orders = pgTable(
     totalInr: integer('total_inr').notNull().default(0),
     verifiedByUserId: uuid('verified_by_user_id').references(() => users.id, { onDelete: 'set null' }),
     assignedToUserId: uuid('assigned_to_user_id').references(() => users.id, { onDelete: 'set null' }),
+    idempotencyKey: text('idempotency_key'),
+    revision: integer('revision').notNull().default(1),
+    exceptionFlag: boolean('exception_flag').notNull().default(false),
     verifiedAt: timestamp('verified_at', { withTimezone: true }),
     kitchenStartedAt: timestamp('kitchen_started_at', { withTimezone: true }),
     readyAt: timestamp('ready_at', { withTimezone: true }),
@@ -728,8 +731,42 @@ export const orderItems = pgTable(
     selectedModifiers: jsonb('selected_modifiers').$type<SelectedModifier[]>().notNull().default([]),
     notes: text('notes'),
     prepared: boolean('prepared').notNull().default(false),
+    stockDeducted: boolean('stock_deducted').notNull().default(false),
+    stockRestoredQty: integer('stock_restored_qty').notNull().default(0),
+    wasteQty: integer('waste_qty').notNull().default(0),
   },
   (t) => [index('order_items_order_idx').on(t.orderId)],
+)
+
+export const orderEvents = pgTable(
+  'order_events',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    restaurantId: uuid('restaurant_id')
+      .notNull()
+      .references(() => restaurants.id, { onDelete: 'cascade' }),
+    orderId: uuid('order_id').references(() => orders.id, { onDelete: 'set null' }),
+    sessionId: uuid('session_id').references(() => tableSessions.id, { onDelete: 'set null' }),
+    eventType: text('event_type').notNull(),
+    fromStatus: text('from_status'),
+    toStatus: text('to_status'),
+    actorUserId: uuid('actor_user_id').references(() => users.id, { onDelete: 'set null' }),
+    actorRole: text('actor_role'),
+    actorName: text('actor_name'),
+    reason: text('reason'),
+    requiresApproval: boolean('requires_approval').notNull().default(false),
+    approvedByUserId: uuid('approved_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    approvedAt: timestamp('approved_at', { withTimezone: true }),
+    amountDeltaInr: integer('amount_delta_inr').notNull().default(0),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('order_events_restaurant_created_idx').on(t.restaurantId, t.createdAt),
+    index('order_events_order_created_idx').on(t.orderId, t.createdAt),
+    index('order_events_session_created_idx').on(t.sessionId, t.createdAt),
+    index('order_events_restaurant_type_idx').on(t.restaurantId, t.eventType, t.createdAt),
+  ],
 )
 
 export const serviceRequests = pgTable(
@@ -935,6 +972,7 @@ export type RestaurantTable = typeof restaurantTables.$inferSelect
 export type TableSession = typeof tableSessions.$inferSelect
 export type Order = typeof orders.$inferSelect
 export type OrderItem = typeof orderItems.$inferSelect
+export type OrderEvent = typeof orderEvents.$inferSelect
 export type ServiceRequest = typeof serviceRequests.$inferSelect
 export type StaffShift = typeof staffShifts.$inferSelect
 export type FinanceEntry = typeof financeEntries.$inferSelect

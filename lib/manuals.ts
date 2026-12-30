@@ -88,9 +88,11 @@ export const ROLE_MANUALS: Record<MemberRole, RoleManual> = {
         ],
       },
       {
-        heading: '3. After Service',
+        heading: '3. After Service & Order Exceptions',
         steps: [
-          'Ensure open served tables are marked Completed so bills close cleanly.',
+          'Ensure open served tables are marked Paid so bills lock and tables free cleanly.',
+          'Open Order History to review every cancellation, post-prep void, item edit, stock restoration vs waste entry, and paid-bill adjustment.',
+          'Paid bills are locked and cannot be edited silently — use Record Paid Bill Adjustment with a clear reason.',
           'Check Reviews for any private low-rating feedback and call guests back promptly.',
         ],
       },

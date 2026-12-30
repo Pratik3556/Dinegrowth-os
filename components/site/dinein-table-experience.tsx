@@ -467,20 +467,26 @@ export function DineInTableExperience({
 
     setSubmitting(true)
     try {
+      const payloadLines = cartLines.map((l) => ({
+        menuItemId: l.item.id,
+        quantity: l.quantity,
+        isJain: l.isJain,
+        selectedModifiers: l.selectedModifiers,
+      }))
+      const idemKey = `qr_${tableLabel.replace(/\W+/g, '')}_${phoneDigits.slice(-4)}_${payloadLines.length}_${subtotalInr}_${Math.floor(Date.now() / 15_000)}`
       const res = await fetch(`/api/public/${restaurant.slug}/orders`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: {
+          'content-type': 'application/json',
+          'idempotency-key': idemKey,
+        },
         body: JSON.stringify({
           tableLabel,
           guestName: guestName.trim(),
           guestPhone: guestPhone.trim(),
           notes: notes.trim() || undefined,
-          items: cartLines.map((l) => ({
-            menuItemId: l.item.id,
-            quantity: l.quantity,
-            isJain: l.isJain,
-            selectedModifiers: l.selectedModifiers,
-          })),
+          idempotencyKey: idemKey,
+          items: payloadLines,
         }),
       })
       const data = (await res.json()) as { ok?: boolean; error?: string; requiresPin?: boolean; order?: TrackedOrder }

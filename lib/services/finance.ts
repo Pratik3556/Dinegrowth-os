@@ -2,6 +2,7 @@ import { and, desc, eq, inArray } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import {
   financeEntries,
+  orderEvents,
   orderItems,
   orders,
   tableSessions,
@@ -51,6 +52,8 @@ export type FinanceOverview = {
   rangeDineInRevenueInr: number
   rangeOtherIncomeInr: number
   rangeTotalRevenueInr: number
+  paidAdjustmentsInr: number
+  netAdjustedRevenueInr: number
   rangeExpensesInr: number
   rangeNetProfitInr: number
   openBillsInr: number
@@ -90,7 +93,7 @@ export async function getFinanceOverview(
           ? addDaysToDateString(today, -89)
           : '1970-01-01'
 
-  const [allOrders, allSessions, allEntries, allItems] = await Promise.all([
+  const [allOrders, allSessions, allEntries, allItems, adjEvents] = await Promise.all([
     db
       .select()
       .from(orders)
@@ -113,6 +116,18 @@ export async function getFinanceOverview(
       })
       .from(orderItems)
       .where(eq(orderItems.restaurantId, restaurantId)),
+    db
+      .select({
+        amountDeltaInr: orderEvents.amountDeltaInr,
+        createdAt: orderEvents.createdAt,
+      })
+      .from(orderEvents)
+      .where(
+        and(
+          eq(orderEvents.restaurantId, restaurantId),
+          inArray(orderEvents.eventType, ['session_adjusted', 'session_reversed']),
+        ),
+      ),
   ])
 
   const sessionMap = new Map(allSessions.map((s) => [s.id, s]))
@@ -147,8 +162,12 @@ export async function getFinanceOverview(
     .filter((e) => e.type === 'expense')
     .reduce((s, e) => s + e.amountInr, 0)
 
+  const paidAdjustmentsInr = adjEvents
+    .filter((e) => toIstDateKey(e.createdAt) >= cutoffDate)
+    .reduce((s, e) => s + e.amountDeltaInr, 0)
   const rangeTotalRevenueInr = rangeDineInRevenueInr + rangeOtherIncomeInr
-  const rangeNetProfitInr = rangeTotalRevenueInr - rangeExpensesInr
+  const netAdjustedRevenueInr = rangeTotalRevenueInr + paidAdjustmentsInr
+  const rangeNetProfitInr = netAdjustedRevenueInr - rangeExpensesInr
 
   const gstCollectedInr = rangeCompleted.reduce((s, o) => s + o.taxInr, 0)
   const serviceChargeInr = rangeCompleted.reduce((s, o) => s + o.serviceChargeInr, 0)
@@ -246,6 +265,8 @@ export async function getFinanceOverview(
     rangeDineInRevenueInr,
     rangeOtherIncomeInr,
     rangeTotalRevenueInr,
+    paidAdjustmentsInr,
+    netAdjustedRevenueInr,
     rangeExpensesInr,
     rangeNetProfitInr,
     openBillsInr,

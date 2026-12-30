@@ -140,6 +140,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     guestName?: string
     guestPhone?: string
     notes?: string
+    idempotencyKey?: string
     items?: Array<{
       menuItemId: string
       quantity: number
@@ -177,6 +178,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     return Response.json({ error: 'Please enter a valid 10-digit mobile number.' }, { status: 400 })
   }
 
+  const headerKey = request.headers.get('idempotency-key')
   const result = await createOrder({
     restaurant,
     tableLabel: body.tableLabel ?? '',
@@ -184,9 +186,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     guestPhone: cleanPhone,
     notes: body.notes,
     source: 'qr',
+    idempotencyKey: headerKey || body.idempotencyKey || null,
     items: Array.isArray(body.items) ? body.items : [],
   })
 
   if (!result.ok) return Response.json({ error: result.error }, { status: result.status })
-  return Response.json({ ok: true, order: result.order }, { status: 201 })
+  return Response.json(
+    { ok: true, duplicate: Boolean(result.duplicate), order: result.order },
+    { status: result.duplicate ? 200 : 201 },
+  )
 }

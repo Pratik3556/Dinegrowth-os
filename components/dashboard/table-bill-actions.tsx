@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { CheckCircle2, Printer, Users } from 'lucide-react'
+import Link from 'next/link'
+import { CheckCircle2, Lock, Printer, Users } from 'lucide-react'
 import { formatInr } from '@/lib/format'
 
 export function TableBillActions({
@@ -203,9 +204,18 @@ export function TableBillActions({
       </button>
 
       {done ? (
-        <div className="flex items-center justify-center gap-1.5 rounded-full border border-[#cde0cc] bg-[#f3f8f2] px-4 py-2 text-[12px] font-bold text-[#224d28]">
-          <CheckCircle2 className="size-4" />
-          Paid — Table released &amp; available
+        <div className="grid gap-2">
+          <div className="flex items-center justify-center gap-1.5 rounded-full border border-[#cde0cc] bg-[#f3f8f2] px-4 py-2 text-[12px] font-bold text-[#224d28]">
+            <CheckCircle2 className="size-4" />
+            Paid — Table released &amp; available
+          </div>
+          <Link
+            href="/dashboard/exceptions?filter=paid"
+            className="flex items-center justify-center gap-1.5 rounded-full border border-black/15 bg-neutral-50 px-3 py-1.5 text-[11px] font-semibold text-neutral-700 hover:border-black/40"
+          >
+            <Lock className="size-3" />
+            Bill locked · Record refund or adjustment
+          </Link>
         </div>
       ) : !canMarkPaid ? (
         <div className="rounded-xl border border-[#e6d6c3] bg-[#fbf7f2] px-4 py-2.5 text-center text-[11.5px] font-semibold text-[#7a4b1f]">

@@ -261,13 +261,18 @@ export function WaiterPortal({
 
     setCreating(true)
     try {
+      const idemKey = `wtr_${tableInput.trim().replace(/\W+/g, '')}_${JSON.stringify(lines).length}_${Math.floor(Date.now() / 10_000)}`
       const res = await fetch('/api/orders', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: {
+          'content-type': 'application/json',
+          'idempotency-key': idemKey,
+        },
         body: JSON.stringify({
           tableLabel: tableInput.trim(),
           guestName: guestName.trim() || undefined,
           notes: orderNote.trim() || undefined,
+          idempotencyKey: idemKey,
           items: lines,
         }),
       })

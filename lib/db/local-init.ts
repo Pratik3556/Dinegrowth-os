@@ -39,6 +39,12 @@ async function run() {
       console.log('Local embedded Postgres schema already exists.')
     }
 
+    // Apply additive OPS-01 migration safely on local PGlite dev DB
+    const ops01Path = path.join(process.cwd(), 'drizzle', '0001_ops01_order_lifecycle.sql')
+    if (fs.existsSync(ops01Path)) {
+      await client.exec(fs.readFileSync(ops01Path, 'utf8'))
+    }
+
     const seeded = await client.query<{ count: string }>(
       `select count(*)::text as count from restaurants where slug = 'dinegrowth-example'`,
     )

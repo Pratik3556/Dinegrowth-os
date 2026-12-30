@@ -9,6 +9,8 @@ export type Capability =
   | 'orders:read'
   | 'orders:write'
   | 'orders:verify'
+  | 'orders:void'
+  | 'orders:exceptions'
   | 'kitchen:read'
   | 'kitchen:write'
   | 'guests:read'
@@ -71,6 +73,8 @@ const MANAGER: readonly Capability[] = [
   'orders:read',
   'orders:write',
   'orders:verify',
+  'orders:void',
+  'orders:exceptions',
   'kitchen:read',
   'kitchen:write',
   'guests:read',
@@ -135,6 +139,7 @@ export const NAV_ITEMS: Array<{
   { href: '/dashboard/bookings', label: 'Bookings', capability: 'bookings:read', group: 'Desk', featureFlag: 'bookings' },
   { href: '/dashboard/waiter', label: 'Waiter Portal', capability: 'orders:read', group: 'Desk', featureFlag: 'waiter' },
   { href: '/dashboard/kitchen', label: 'Kitchen KDS', capability: 'kitchen:read', group: 'Desk', featureFlag: 'kitchen' },
+  { href: '/dashboard/exceptions', label: 'Order History', capability: 'orders:exceptions', group: 'Desk', featureFlag: 'waiter' },
   { href: '/dashboard/vouchers', label: 'Vouchers', capability: 'vouchers:read', group: 'Grow', featureFlag: 'vouchers' },
   { href: '/dashboard/guests', label: 'Guests', capability: 'guests:read', group: 'Grow' },
   { href: '/dashboard/menu', label: 'Menu', capability: 'menu:read', group: 'Grow' },

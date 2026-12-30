@@ -4,6 +4,7 @@ import {
   guests,
   menuCategories,
   menuItems,
+  orderEvents,
   orderItems,
   orders,
   restaurantTables,
@@ -12,6 +13,7 @@ import {
   tableSessions,
   users,
   type KitchenStation,
+  type MemberRole,
   type OrderStatus,
   type Restaurant,
   type SelectedModifier,
@@ -19,6 +21,7 @@ import {
 import { istDateString } from '@/lib/format'
 import { resolveOrderConfig } from '@/lib/branding'
 import { randomToken } from '@/lib/security'
+import { getInitialOrderStatus, normalizeIdempotencyKey } from '@/lib/order-policy'
 import { countActiveFloorStaff, pickSmartAssignee } from '@/lib/services/shifts'
 
 export type ActiveTableSessionView = {
@@ -95,6 +98,7 @@ export async function createOrder(input: {
   guestPhone?: string | null
   notes?: string | null
   source: 'qr' | 'waiter'
+  idempotencyKey?: string | null
   items: Array<{
     menuItemId: string
     quantity: number
@@ -103,13 +107,79 @@ export async function createOrder(input: {
     selectedModifiers?: SelectedModifier[]
   }>
   actorUserId?: string | null
-}): Promise<{ ok: true; order: OrderWithItems } | { ok: false; error: string; status: number }> {
+  actorRole?: MemberRole | null
+  actorName?: string | null
+}): Promise<{ ok: true; order: OrderWithItems; duplicate?: boolean } | { ok: false; error: string; status: number }> {
   const config = resolveOrderConfig(input.restaurant.orderConfig)
   if (!config.enableDineInOrdering && input.source === 'qr') {
     return { ok: false, error: 'Dine-in ordering is currently paused for this restaurant.', status: 409 }
   }
-  if (input.source === 'qr' && config.orderFlow === 'waiter_only') {
-    return { ok: false, error: 'Please ask your server to place this order.', status: 409 }
+
+  const initialDecision = getInitialOrderStatus({
+    source: input.source,
+    orderFlow: config.orderFlow,
+    enableWaiterPortal: config.enableWaiterPortal,
+  })
+  if (!initialDecision.ok) {
+    return { ok: false, error: initialDecision.error, status: initialDecision.statusCode }
+  }
+  const initialStatus = initialDecision.status
+
+  const idempotencyKey = normalizeIdempotencyKey(input.idempotencyKey)
+
+  // Fast idempotency check: prevent duplicate KDS tickets & double stock decrements on repeated submits.
+  if (idempotencyKey) {
+    const [existingDup] = await db
+      .select()
+      .from(orders)
+      .where(and(eq(orders.restaurantId, input.restaurant.id), eq(orders.idempotencyKey, idempotencyKey)))
+      .limit(1)
+    if (existingDup) {
+      const existingItems = await db
+        .select()
+        .from(orderItems)
+        .where(and(eq(orderItems.orderId, existingDup.id), eq(orderItems.restaurantId, input.restaurant.id)))
+      return {
+        ok: true,
+        duplicate: true,
+        order: {
+          id: existingDup.id,
+          orderNumber: existingDup.orderNumber,
+          sessionId: existingDup.sessionId,
+          tableLabel: existingDup.tableLabel,
+          guestName: existingDup.guestName,
+          guestPhone: existingDup.guestPhone,
+          source: existingDup.source,
+          status: existingDup.status,
+          notes: existingDup.notes,
+          subtotalInr: existingDup.subtotalInr,
+          taxInr: existingDup.taxInr,
+          serviceChargeInr: existingDup.serviceChargeInr,
+          totalInr: existingDup.totalInr,
+          assignedToUserId: existingDup.assignedToUserId,
+          assignedToName: null,
+          createdAt: existingDup.createdAt.toISOString(),
+          verifiedAt: existingDup.verifiedAt?.toISOString() ?? null,
+          kitchenStartedAt: existingDup.kitchenStartedAt?.toISOString() ?? null,
+          readyAt: existingDup.readyAt?.toISOString() ?? null,
+          servedAt: existingDup.servedAt?.toISOString() ?? null,
+          items: existingItems.map((i) => ({
+            id: i.id,
+            menuItemId: i.menuItemId,
+            nameSnapshot: i.nameSnapshot,
+            priceInrSnapshot: i.priceInrSnapshot,
+            dietSnapshot: i.dietSnapshot,
+            isJainSnapshot: i.isJainSnapshot,
+            station: i.station,
+            quantity: i.quantity,
+            isJain: i.isJain,
+            notes: i.notes,
+            prepared: i.prepared,
+            selectedModifiers: i.selectedModifiers ?? [],
+          })),
+        },
+      }
+    }
   }
 
   const cleanTable = input.tableLabel.trim().slice(0, 24)
@@ -152,6 +222,7 @@ export async function createOrder(input: {
     isJain: boolean
     selectedModifiers: SelectedModifier[]
     notes: string | null
+    stockDeducted: boolean
   }> = []
   const stockDecrements: Array<{ id: string; qty: number; dailyStock: number; currentRemaining: number }> = []
 
@@ -221,6 +292,7 @@ export async function createOrder(input: {
       isJain: Boolean(line.isJain),
       selectedModifiers: verifiedModifiers,
       notes: line.notes?.trim().slice(0, 200) || null,
+      stockDeducted: item.dailyStock !== null && item.dailyStock > 0,
     })
   }
 
@@ -231,15 +303,6 @@ export async function createOrder(input: {
   const taxInr = Math.round((subtotalInr * config.gstPercent) / 100)
   const serviceChargeInr = Math.round((subtotalInr * config.serviceChargePercent) / 100)
   const totalInr = subtotalInr + taxInr + serviceChargeInr
-
-  // Determine initial status from owner's customizable order path!
-  let initialStatus: OrderStatus = 'pending_verification'
-  if (input.source === 'waiter' || config.orderFlow === 'direct_to_kitchen') {
-    initialStatus = 'sent_to_kitchen'
-  }
-  if (!config.enableWaiterPortal && initialStatus === 'pending_verification') {
-    initialStatus = 'sent_to_kitchen'
-  }
 
   const [tableRow] = cleanTable
     ? await db
@@ -364,6 +427,7 @@ export async function createOrder(input: {
         serviceChargeInr,
         totalInr,
         assignedToUserId,
+        idempotencyKey,
         verifiedByUserId: input.source === 'waiter' ? input.actorUserId ?? null : null,
         verifiedAt: input.source === 'waiter' ? new Date() : null,
       })
@@ -379,6 +443,29 @@ export async function createOrder(input: {
         })),
       )
       .returning()
+
+    // Immutable creation audit event
+    await tx.insert(orderEvents).values({
+      restaurantId: input.restaurant.id,
+      orderId: orderRow!.id,
+      sessionId,
+      eventType: 'created',
+      fromStatus: null,
+      toStatus: initialStatus,
+      actorUserId: input.actorUserId ?? null,
+      actorRole: input.actorRole ?? (input.source === 'qr' ? 'guest' : 'waiter'),
+      actorName: input.actorName ?? (input.guestName?.trim().slice(0, 80) || null),
+      reason: null,
+      requiresApproval: false,
+      amountDeltaInr: totalInr,
+      metadata: {
+        orderNumber: orderRow!.orderNumber,
+        tableLabel: tableKey,
+        source: input.source,
+        itemCount: insertedItems.length,
+        orderFlow: config.orderFlow,
+      },
+    })
 
     // Decrement daily stock atomically & auto-86 items reaching 0!
     for (const dec of stockDecrements) {
@@ -410,6 +497,61 @@ export async function createOrder(input: {
       return { orderRow: orderRow!, insertedItems }
     })
   } catch (err) {
+    // Handle concurrent duplicate submissions colliding on unique (restaurant_id, idempotency_key)
+    const pgCode = (err as { code?: string; cause?: { code?: string } })?.code ?? (err as { cause?: { code?: string } })?.cause?.code
+    if (pgCode === '23505' && idempotencyKey) {
+      const [existingDup] = await db
+        .select()
+        .from(orders)
+        .where(and(eq(orders.restaurantId, input.restaurant.id), eq(orders.idempotencyKey, idempotencyKey)))
+        .limit(1)
+      if (existingDup) {
+        const existingItems = await db
+          .select()
+          .from(orderItems)
+          .where(and(eq(orderItems.orderId, existingDup.id), eq(orderItems.restaurantId, input.restaurant.id)))
+        return {
+          ok: true,
+          duplicate: true,
+          order: {
+            id: existingDup.id,
+            orderNumber: existingDup.orderNumber,
+            sessionId: existingDup.sessionId,
+            tableLabel: existingDup.tableLabel,
+            guestName: existingDup.guestName,
+            guestPhone: existingDup.guestPhone,
+            source: existingDup.source,
+            status: existingDup.status,
+            notes: existingDup.notes,
+            subtotalInr: existingDup.subtotalInr,
+            taxInr: existingDup.taxInr,
+            serviceChargeInr: existingDup.serviceChargeInr,
+            totalInr: existingDup.totalInr,
+            assignedToUserId: existingDup.assignedToUserId,
+            assignedToName: null,
+            createdAt: existingDup.createdAt.toISOString(),
+            verifiedAt: existingDup.verifiedAt?.toISOString() ?? null,
+            kitchenStartedAt: existingDup.kitchenStartedAt?.toISOString() ?? null,
+            readyAt: existingDup.readyAt?.toISOString() ?? null,
+            servedAt: existingDup.servedAt?.toISOString() ?? null,
+            items: existingItems.map((i) => ({
+              id: i.id,
+              menuItemId: i.menuItemId,
+              nameSnapshot: i.nameSnapshot,
+              priceInrSnapshot: i.priceInrSnapshot,
+              dietSnapshot: i.dietSnapshot,
+              isJainSnapshot: i.isJainSnapshot,
+              station: i.station,
+              quantity: i.quantity,
+              isJain: i.isJain,
+              notes: i.notes,
+              prepared: i.prepared,
+              selectedModifiers: i.selectedModifiers ?? [],
+            })),
+          },
+        }
+      }
+    }
     if (err instanceof Error && err.message.startsWith('INSUFFICIENT_STOCK:')) {
       return {
         ok: false,

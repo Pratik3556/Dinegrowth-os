@@ -147,14 +147,19 @@ export function DineInOrderBar({
 
     setSubmitting(true)
     try {
+      const idemKey = `bar_${tableLabel.trim().replace(/\W+/g, '')}_${lines.length}_${JSON.stringify(lines).length}_${Math.floor(Date.now() / 15_000)}`
       const res = await fetch(`/api/public/${slug}/orders`, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: {
+          'content-type': 'application/json',
+          'idempotency-key': idemKey,
+        },
         body: JSON.stringify({
           tableLabel: tableLabel.trim(),
           guestName: guestName.trim() || undefined,
           guestPhone: guestPhone.trim() || undefined,
           notes: notes.trim() || undefined,
+          idempotencyKey: idemKey,
           items: lines,
         }),
       })

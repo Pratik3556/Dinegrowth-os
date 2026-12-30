@@ -25,6 +25,7 @@ export async function POST(request: Request) {
     tableLabel?: string
     guestName?: string
     notes?: string
+    idempotencyKey?: string
     items?: Array<{
       menuItemId: string
       quantity: number
@@ -39,16 +40,23 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Invalid request body.' }, { status: 400 })
   }
 
+  const headerKey = request.headers.get('idempotency-key')
   const result = await createOrder({
     restaurant: context.restaurant,
     tableLabel: body.tableLabel ?? '',
     guestName: body.guestName,
     notes: body.notes,
     source: 'waiter',
+    idempotencyKey: headerKey || body.idempotencyKey || null,
     actorUserId: context.user.id,
+    actorRole: context.role,
+    actorName: context.user.name?.trim() || context.user.email,
     items: Array.isArray(body.items) ? body.items : [],
   })
 
   if (!result.ok) return Response.json({ error: result.error }, { status: result.status })
-  return Response.json({ ok: true, order: result.order }, { status: 201 })
+  return Response.json(
+    { ok: true, duplicate: Boolean(result.duplicate), order: result.order },
+    { status: result.duplicate ? 200 : 201 },
+  )
 }
