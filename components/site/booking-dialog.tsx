@@ -78,6 +78,11 @@ export function BookingDialog({
 
   const dialogRef = useRef<HTMLDivElement>(null)
   const headingRef = useRef<HTMLHeadingElement>(null)
+  const onCloseRef = useRef(onClose)
+
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
 
   const { data, error: slotsError, isLoading } = useSWR<SlotsResponse>(
     open && !confirmed && date ? `/api/public/${slug}/slots?date=${date}&partySize=${partySize}` : null,
@@ -95,14 +100,14 @@ export function BookingDialog({
     document.body.style.overflow = 'hidden'
     headingRef.current?.focus()
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape') onCloseRef.current()
     }
     document.addEventListener('keydown', onKeyDown)
     return () => {
       document.body.style.overflow = previous
       document.removeEventListener('keydown', onKeyDown)
     }
-  }, [open, onClose])
+  }, [open])
 
   useEffect(() => {
     if (open) {

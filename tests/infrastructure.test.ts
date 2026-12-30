@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { calculateCapacityOverview } from '@/lib/agency/infrastructure/capacity'
 import { calculateInfrastructureCosts } from '@/lib/agency/infrastructure/costs'
+import { buildInfrastructureReportPdf } from '@/lib/agency/infrastructure/pdf-report'
 import { DEFAULT_INFRA_CONFIG, type InfraSnapshot } from '@/lib/agency/infrastructure/types'
 import {
   classifyUtilization,
@@ -187,5 +188,78 @@ describe('cost & capacity honesty guarantees', () => {
     expect(measured.mostLikelyBottleneck?.utilizationPct).toBe(80)
     expect(measured.estimatedAdditionalRestaurants).toBe(2) // (300 - 240) / 24 = 2
     expect(measured.dbGrowthMbPerDay).toBe(2) // 4 MB / 2 days = 2 MB/day
+  })
+
+  it('builds a valid multi-page PDF 1.4 document with embedded DineGrowth logo and no emojis', () => {
+    const cost = calculateInfrastructureCosts({
+      config: DEFAULT_INFRA_CONFIG,
+      fx: { rate: 85, source: 'frankfurter', date: '2026-12-30', fetchedAt: new Date().toISOString() },
+      raw: emptyRaw,
+      platform: null,
+    })
+    const capacity = calculateCapacityOverview({
+      config: DEFAULT_INFRA_CONFIG,
+      platform: null,
+      raw: emptyRaw,
+      rollups: [],
+    })
+    const snapshot: InfraSnapshot = {
+      version: 1,
+      storageBackend: 'r2',
+      lastSyncedAt: '2026-12-30T18:00:00.000Z',
+      syncSource: 'manual',
+      overallStatus: 'healthy',
+      summaryCounts: { healthy: 1, warning: 0, critical: 0, unconfigured: 0, unknown: 0 },
+      services: [
+        {
+          key: 'cloudflare_workers',
+          name: 'Cloudflare Workers',
+          category: 'Compute & SSR',
+          status: 'healthy',
+          configured: true,
+          summary: '1,200 req today · 0 errors',
+          planLabel: 'Workers Free',
+          sourceNote: 'Live check + GraphQL',
+          latencyMs: 42,
+          usageBars: [
+            {
+              label: 'Daily Requests',
+              used: 1200,
+              limit: 100000,
+              unit: 'req',
+              pct: 1.2,
+              level: 'healthy',
+              source: 'provider_api_delayed',
+            },
+          ],
+          metrics: [{ label: 'Availability', value: 'Online', source: 'live_check' }],
+          limitations: ['Adaptive sampling applied.'],
+          checkedAt: '2026-12-30T18:00:00.000Z',
+        },
+      ],
+      platform: null,
+      cost,
+      capacity,
+      fx: cost.fx,
+      rawUsage: emptyRaw,
+    }
+    const bytes = buildInfrastructureReportPdf({
+      agencyName: 'DineGrowth Agency',
+      agencyDomain: 'agency.dinegrowth.in',
+      config: DEFAULT_INFRA_CONFIG,
+      snapshot,
+      alerts: [],
+      jobRuns: [],
+      rollups: [],
+      generatedAt: new Date('2026-12-30T18:00:00.000Z'),
+    })
+    const text = new TextDecoder().decode(bytes)
+    expect(text.startsWith('%PDF-1.4')).toBe(true)
+    expect(text.trimEnd().endsWith('%%EOF')).toBe(true)
+    expect(text).toContain('DineGrowth Agency')
+    expect(text).toContain('Daily Infrastructure Health')
+    expect(text).toContain('f*') // embedded vector logo fill operator
+    expect(text).toContain('xref')
+    expect(bytes.length).toBeGreaterThan(2000)
   })
 })

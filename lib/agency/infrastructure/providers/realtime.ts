@@ -1,6 +1,9 @@
-import { isRealtimeConfigured } from '@/lib/realtime'
 import { formatCompactNumber } from '../utils'
 import type { RealtimeTelemetryBucket, ServiceReport } from '../types'
+
+function isRealtimeConfigured(): boolean {
+  return Boolean(process.env.NEON_REALTIME_URL?.trim() && process.env.NEON_REALTIME_SECRET?.trim())
+}
 
 /**
  * Monitors Neon Realtime WITHOUT waking Neon Postgres:

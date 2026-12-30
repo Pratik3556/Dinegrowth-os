@@ -118,6 +118,7 @@ export async function collectCloudflareServices(
               filter: { bucketName: $bucketName, datetime_geq: $monthStart, datetime_leq: $now }
               orderBy: [datetime_DESC]
             ) {
+              dimensions { datetime }
               max { payloadSize metadataSize objectCount }
             }
             ops: r2OperationsAdaptiveGroups(

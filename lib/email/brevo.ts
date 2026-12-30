@@ -22,6 +22,70 @@ export type SendEmailResult = {
   error?: string
 }
 
+export type EmailAttachment = {
+  name: string
+  contentBase64: string
+}
+
+/**
+ * Sends a transactional email with binary attachments via Brevo v3.
+ * Deliberately skips `message_logs` insertion when `skipLog: true` (e.g. daily PDF reports
+ * where zero PDF data or report history should be written to Postgres).
+ */
+export async function sendEmailWithAttachment(input: {
+  to: string[]
+  subject: string
+  html: string
+  attachments: EmailAttachment[]
+  skipLog?: boolean
+}): Promise<SendEmailResult> {
+  const apiKey = process.env.BREVO_API_KEY
+  const senderEmail = process.env.BREVO_SENDER_EMAIL ?? 'noreply@dinegrowth.in'
+  const senderName = process.env.BREVO_SENDER_NAME ?? 'DineGrowth'
+
+  if (!apiKey) {
+    return { status: 'dry_run', error: 'BREVO_API_KEY is not configured.' }
+  }
+  if (input.to.length === 0) {
+    return { status: 'failed', error: 'No recipient email addresses configured.' }
+  }
+
+  try {
+    const response = await fetch(BREVO_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'api-key': apiKey,
+        'content-type': 'application/json',
+        accept: 'application/json',
+      },
+      body: JSON.stringify({
+        sender: { name: senderName, email: senderEmail },
+        to: input.to.map((email) => ({ email })),
+        subject: input.subject,
+        htmlContent: input.html,
+        attachment: input.attachments.map((a) => ({
+          name: a.name,
+          content: a.contentBase64,
+        })),
+      }),
+      signal: AbortSignal.timeout(15_000),
+    })
+
+    if (!response.ok) {
+      const detail = await response.text().catch(() => '')
+      return {
+        status: 'failed',
+        error: `Brevo ${response.status}: ${detail.slice(0, 200)}`,
+      }
+    }
+
+    const data = (await response.json().catch(() => ({}))) as { messageId?: string }
+    return { status: 'sent', messageId: data.messageId }
+  } catch (error) {
+    return { status: 'failed', error: (error as Error).message.slice(0, 200) }
+  }
+}
+
 async function logEmail(input: SendEmailInput, result: SendEmailResult) {
   try {
     await db.insert(messageLogs).values({

@@ -13,6 +13,7 @@ import { resolveAppUrl } from '@/lib/urls'
 import { archiveOverflowEmailLogs } from '@/lib/agency/sheet-archive'
 import { appendJobRun, readInfraSnapshot } from '@/lib/agency/infrastructure/store'
 import { collectInfrastructureSnapshot } from '@/lib/agency/infrastructure/collector'
+import { generateAndSendDailyInfraReport } from '@/lib/agency/infrastructure/daily-report'
 
 const HOUR = 3_600_000
 
@@ -204,21 +205,36 @@ export async function GET(request: Request) {
     summary: { checked: candidates.length, reminders, checkins, renewalsSent },
   })
 
-  // Piggyback a lightweight R2 infra snapshot ONLY if > 6h stale (Neon is ALREADY awake right now!).
-  let infraCollected = false
-  try {
-    const prev = await readInfraSnapshot()
-    const ageMs = prev?.lastSyncedAt ? Date.now() - Date.parse(prev.lastSyncedAt) : Infinity
-    if (!Number.isFinite(ageMs) || ageMs >= 6 * 3_600_000) {
-      await collectInfrastructureSnapshot({
-        syncSource: 'cron_piggyback',
-        includeDbQuery: true,
-        sendAlertEmails: true,
-      })
-      infraCollected = true
+  // Daily PDF Infrastructure Health Report at 09:00 IST (03:30 UTC) — zero PDF data saved to DB!
+  // Hourly cron hits once per UTC hour; UTC hour 3 = 08:30–09:29 IST (exactly once daily).
+  let dailyReportSent = false
+  const utcHour = new Date(now).getUTCHours()
+  if (utcHour === 3) {
+    try {
+      const reportRes = await generateAndSendDailyInfraReport({ syncSource: 'cron_piggyback' })
+      dailyReportSent = reportRes.ok
+    } catch {
+      // Non-fatal daily report hook
     }
-  } catch {
-    // Non-fatal monitoring hook
+  }
+
+  // Piggyback a lightweight R2 infra snapshot ONLY if > 6h stale (Neon is ALREADY awake right now!).
+  let infraCollected = dailyReportSent
+  if (!dailyReportSent) {
+    try {
+      const prev = await readInfraSnapshot()
+      const ageMs = prev?.lastSyncedAt ? Date.now() - Date.parse(prev.lastSyncedAt) : Infinity
+      if (!Number.isFinite(ageMs) || ageMs >= 6 * 3_600_000) {
+        await collectInfrastructureSnapshot({
+          syncSource: 'cron_piggyback',
+          includeDbQuery: true,
+          sendAlertEmails: true,
+        })
+        infraCollected = true
+      }
+    } catch {
+      // Non-fatal monitoring hook
+    }
   }
 
   return Response.json({
@@ -230,6 +246,7 @@ export async function GET(request: Request) {
     renewalsSent,
     archivedEmailLogs: archiveResult.archived,
     infraCollected,
+    dailyReportSent,
   })
 }
 

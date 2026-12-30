@@ -11,6 +11,7 @@ import {
   Clock,
   Cloud,
   Database,
+  FileText,
   Mail,
   RefreshCw,
   Server,
@@ -236,7 +237,9 @@ export function InfrastructureDashboard({
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [configOpen, setConfigOpen] = useState(false)
   const [draftConfig, setDraftConfig] = useState<InfraConfig>(initialData.config)
+  const [alertEmailsText, setAlertEmailsText] = useState(initialData.config.alertRecipients.join(', '))
   const [savingConfig, setSavingConfig] = useState(false)
+  const [sendingReport, setSendingReport] = useState(false)
 
   useEffect(() => {
     if (cooldown <= 0) return
@@ -294,15 +297,49 @@ export function InfrastructureDashboard({
     }
   }
 
+  async function handleSendReportNow() {
+    if (sendingReport) return
+    setSendingReport(true)
+    setNotice(null)
+    try {
+      const res = await fetch('/api/agency/infrastructure/report', { method: 'POST' })
+      const json = (await res.json()) as {
+        ok?: boolean
+        error?: string
+        recipients?: string[]
+        fileName?: string
+      }
+      if (!res.ok || !json.ok) {
+        setNotice({ kind: 'err', text: json.error ?? 'Failed to send PDF report.' })
+        return
+      }
+      setNotice({
+        kind: 'ok',
+        text: `PDF report (${json.fileName}) sent to ${json.recipients?.join(', ') ?? 'Alert Recipients'}. Not saved in DB or R2.`,
+      })
+    } catch {
+      setNotice({ kind: 'err', text: 'Network error sending PDF report.' })
+    } finally {
+      setSendingReport(false)
+    }
+  }
+
   async function handleSaveConfig(e: React.FormEvent) {
     e.preventDefault()
     setSavingConfig(true)
     setNotice(null)
     try {
+      const payloadConfig: InfraConfig = {
+        ...draftConfig,
+        alertRecipients: alertEmailsText
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+      }
       const res = await fetch('/api/agency/infrastructure/config', {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(draftConfig),
+        body: JSON.stringify(payloadConfig),
       })
       const json = (await res.json()) as { ok?: boolean; error?: string; config?: InfraConfig }
       if (!res.ok || !json.ok) {
@@ -314,6 +351,7 @@ export function InfrastructureDashboard({
       if (reloadJson.ok && reloadJson.data) {
         setData(reloadJson.data)
         setDraftConfig(reloadJson.data.config)
+        setAlertEmailsText(reloadJson.data.config.alertRecipients.join(', '))
       }
       setConfigOpen(false)
       setNotice({ kind: 'ok', text: 'Pricing rules & alert thresholds saved to R2 (Neon not woken).' })
@@ -352,8 +390,18 @@ export function InfrastructureDashboard({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            disabled={sendingReport}
+            onClick={handleSendReportNow}
+            className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-[12px] font-medium text-ink transition-colors hover:border-ink/30 disabled:opacity-55"
+          >
+            <FileText className="size-3.5 text-muted" aria-hidden="true" />
+            {sendingReport ? 'Sending PDF…' : 'Send PDF Report'}
+          </button>
+          <button
+            type="button"
             onClick={() => {
               setDraftConfig(data.config)
+              setAlertEmailsText(data.config.alertRecipients.join(', '))
               setConfigOpen(true)
             }}
             className="inline-flex h-8.5 items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-[12px] font-medium text-ink transition-colors hover:border-ink/30"
@@ -979,16 +1027,8 @@ export function InfrastructureDashboard({
               <input
                 type="text"
                 placeholder="Leave blank to use Agency support email"
-                value={draftConfig.alertRecipients.join(', ')}
-                onChange={(e) =>
-                  setDraftConfig((c) => ({
-                    ...c,
-                    alertRecipients: e.target.value
-                      .split(',')
-                      .map((s) => s.trim())
-                      .filter(Boolean),
-                  }))
-                }
+                value={alertEmailsText}
+                onChange={(e) => setAlertEmailsText(e.target.value)}
                 className="dg-input py-2 text-[12.5px]"
               />
             </label>

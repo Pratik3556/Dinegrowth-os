@@ -20,22 +20,31 @@ export function Modal({
   widthClass?: string
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null)
+  const onCloseRef = useRef(onClose)
   const [mounted, setMounted] = useState(false)
+
+  useEffect(() => {
+    onCloseRef.current = onClose
+  }, [onClose])
 
   useEffect(() => {
     setMounted(true)
     const previous = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    headingRef.current?.focus()
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape') onCloseRef.current()
     }
     document.addEventListener('keydown', onKeyDown)
     return () => {
       document.body.style.overflow = previous
       document.removeEventListener('keydown', onKeyDown)
     }
-  }, [onClose])
+  }, [])
+
+  // Focus dialog heading strictly once on mount (never steals focus while typing!)
+  useEffect(() => {
+    if (mounted) headingRef.current?.focus()
+  }, [mounted])
 
   if (!mounted) return null
 
