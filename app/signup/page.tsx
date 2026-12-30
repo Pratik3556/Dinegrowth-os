@@ -2,7 +2,9 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { BrandMark } from '@/components/ui/brand'
+import { AccessPinGate } from '@/components/auth/access-pin-gate'
 import { SignupForm } from '@/components/auth/signup-form'
+import { isAppAccessGateUnlocked } from '@/lib/auth/access-gate'
 import { getContext, homePathForRole } from '@/lib/auth/context'
 import { getSessionUser } from '@/lib/auth/session'
 
@@ -19,6 +21,7 @@ export default async function SignupPage() {
     const context = await getContext()
     redirect(context ? homePathForRole(context.role) : '/onboarding')
   }
+  const gateUnlocked = await isAppAccessGateUnlocked()
 
   return (
     <main className="grid min-h-screen lg:grid-cols-[1.08fr_1fr]">
@@ -83,11 +86,17 @@ export default async function SignupPage() {
         </div>
 
         <div className="dg-enter mx-auto flex w-full max-w-[440px] flex-1 flex-col justify-center py-8">
-          <SignupForm />
-          <p className="mt-5 text-center text-[12px] leading-relaxed text-muted">
-            After verifying your email, you&apos;ll complete your restaurant profile (logo, cover
-            image, theme &amp; portal preferences) to go live.
-          </p>
+          {gateUnlocked ? (
+            <>
+              <SignupForm />
+              <p className="mt-5 text-center text-[12px] leading-relaxed text-muted">
+                After verifying your email, you&apos;ll complete your restaurant profile (logo, cover
+                image, theme &amp; portal preferences) to go live.
+              </p>
+            </>
+          ) : (
+            <AccessPinGate mode="signup" />
+          )}
         </div>
       </section>
     </main>

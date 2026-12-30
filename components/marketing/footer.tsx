@@ -13,15 +13,15 @@ export function MarketingCta() {
             Put your menu, bookings and guest book to work tonight.
           </h2>
           <p className="mt-4 max-w-lg text-pretty text-[15px] leading-relaxed text-white/75">
-            Set up your restaurant in three minutes. Import your guest list and watch the Monday
-            digest show you which channel filled your room.
+            DineGrowth OS is currently invite-only. Have an access PIN? Unlock sign-in right away,
+            or explore the interactive pure-veg demo (PIN 1234).
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
-            <Link href="/signup" className="dg-btn bg-white text-ink hover:bg-paper">
-              Create my restaurant
+            <Link href="/login" className="dg-btn bg-white text-ink hover:bg-paper">
+              Enter with access PIN
             </Link>
             <Link href="/r/dinegrowth-example" className="dg-btn border border-white/30 text-white hover:border-white/70 hover:bg-white/10">
-              View example menu
+              Try demo menu (PIN 1234)
             </Link>
           </div>
         </div>
@@ -39,15 +39,16 @@ export function MarketingFooter() {
         <div>
           <BrandMark size="lg" />
           <p className="mt-3 max-w-sm text-[13px] leading-relaxed text-muted">
-            The growth desk for Indian restaurants, cafés, bakeries and cloud kitchens.
-            Edge-ready on Cloudflare, consent-first by design.
+            The complete restaurant operating system for Indian restaurants, cafés, bakeries and
+            cloud kitchens — fast, branded, and consent-first.
           </p>
         </div>
         <nav aria-label="Footer" className="flex flex-wrap gap-x-7 gap-y-2 text-[13px] font-medium text-ink/80">
           <Link href="/login" className="transition-colors hover:text-red">Log in</Link>
-          <Link href="/signup" className="transition-colors hover:text-red">Sign up</Link>
-          <Link href="/r/dinegrowth-example" className="transition-colors hover:text-red">Example menu</Link>
+          <Link href="/signup" className="transition-colors hover:text-red">Early access</Link>
+          <Link href="/r/dinegrowth-example" className="transition-colors hover:text-red">Demo menu</Link>
           <a href="#pricing" className="transition-colors hover:text-red">Pricing</a>
+          <a href="https://dinegrowth.in" className="transition-colors hover:text-red">dinegrowth.in</a>
           <a href="mailto:hello@dinegrowth.in" className="transition-colors hover:text-red">hello@dinegrowth.in</a>
         </nav>
       </div>

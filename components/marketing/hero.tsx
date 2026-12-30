@@ -6,22 +6,22 @@ export function MarketingHero({ signedIn }: { signedIn: boolean }) {
     <section className="relative overflow-hidden border-b border-line">
       <div className="dg-enter grid w-full gap-12 px-5 pb-16 pt-12 sm:px-8 lg:grid-cols-[0.92fr_1.08fr] lg:items-center lg:gap-16 lg:px-12 lg:pb-20 lg:pt-16 xl:px-16">
         <div>
-          <p className="eyebrow mb-6">Restaurant growth, simplified</p>
+          <p className="eyebrow mb-6">Restaurant OS · Invite-only early access</p>
           <h1 className="font-display text-balance text-[46px] leading-[1.02] text-ink sm:text-[62px] xl:text-[72px]">
             Stop renting your regulars from an app.
           </h1>
           <p className="mt-6 max-w-xl text-pretty text-[16.5px] leading-relaxed text-muted">
-            DineGrowth gives your restaurant a refined digital menu, direct table bookings, QR
-            dine-in ordering, Waiter &amp; Kitchen portals, and a +91 guest book — under your own
-            name, with zero commission.
+            DineGrowth OS brings your branded digital menu, PIN-protected table QR ordering,
+            3D Floor Map, Waiter &amp; Kitchen portals, bookings, guest CRM, finances, and staff
+            shifts into one calm workspace — with zero commission.
           </p>
 
           <div className="mt-9 flex flex-wrap items-center gap-3">
-            <Link href={signedIn ? '/dashboard' : '/signup'} className="dg-btn dg-btn-primary">
-              {signedIn ? 'Open dashboard' : 'Create my restaurant'}
+            <Link href={signedIn ? '/dashboard' : '/login'} className="dg-btn dg-btn-primary">
+              {signedIn ? 'Open dashboard' : 'Sign in with PIN'}
             </Link>
             <Link href="/r/dinegrowth-example" className="dg-btn dg-btn-outline">
-              See example menu
+              Try live demo (PIN 1234)
             </Link>
           </div>
 
@@ -73,7 +73,7 @@ export function MarketingHero({ signedIn }: { signedIn: boolean }) {
                   More direct tables. Less chaos.
                 </p>
                 <p className="mt-2 text-[13px] text-muted">
-                  Themes, QR kits, Waiter &amp; Kitchen KDS in one calm workspace.
+                  Themes, QR kits, 3D Floor Map, Waiter &amp; Kitchen KDS in Light, Matte Dark or Matte Black.
                 </p>
               </div>
             </div>

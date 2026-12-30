@@ -23,58 +23,58 @@ type Tile = {
 const TILES: Tile[] = [
   {
     index: '01',
-    tag: 'Public menu',
-    title: 'A menu page that loads before they scroll away',
-    body: 'Mobile-first and server-rendered, with Veg / Non-Veg / Egg / Jain marks, spice levels, INR prices and Google Restaurant schema built in.',
+    tag: 'Digital Menu & QR Ordering',
+    title: 'Branded menus with PIN-protected table ordering',
+    body: 'Mobile-first menus with Veg / Non-Veg / Egg / Jain marks, add-ons, stock alerts, and unique table QR links unlocked by a rotating 4-digit dining PIN. Try our pure-veg demo with PIN 1234.',
     icon: UtensilsCrossed,
     span: 'lg:col-span-7',
-    link: { href: '/r/dinegrowth-example', label: 'Open example menu' },
+    link: { href: '/r/dinegrowth-example', label: 'Open interactive demo' },
   },
   {
     index: '02',
     tag: 'QR Studio',
-    title: 'Print-ready QR kits that match your room',
-    body: 'Table tents, takeaway bill inserts and counter review stands — exported in crisp SVG or PNG, each linked to a tracked channel.',
+    title: 'Instant custom QR kits & bulk ZIP exports',
+    body: 'Six print-ready poster templates with custom dot patterns, eye styles, gradients, logo overlays and instant preview — download individually, as a ZIP, or send by email.',
     icon: QrCode,
     span: 'lg:col-span-5',
   },
   {
     index: '03',
-    tag: 'Host stand',
-    title: 'Tonight’s book, one tap per table',
-    body: 'Custom lunch and dinner slots, cover caps, blackout dates, and a calm tablet-friendly flow from Confirmed to Seated.',
+    tag: 'Waiter, Kitchen KDS & 3D Floor',
+    title: 'One live rhythm from table to pass',
+    body: 'Choose your order path (Waiter-verified, Direct to Kitchen, or Waiter-only). Live bell alerts, station tickets, auto-86 stock, 3D courtyard floor map with IST sky lighting, and smart shift-aware staff routing.',
     icon: CalendarCheck2,
     span: 'lg:col-span-4',
   },
   {
     index: '04',
-    tag: 'Guest book',
-    title: '+91 phone-first guest CRM',
-    body: 'Every booking, enquiry and review builds one profile with visit history, birthdays, anniversaries, tags and consent.',
+    tag: 'Guest Book & Bookings',
+    title: '+91 phone-first CRM & direct reservations',
+    body: 'Every booking, dine-in order, enquiry and review builds one profile with visit history, spend, birthdays, CSV import/export, and slot-based table reservations.',
     icon: Users,
     span: 'lg:col-span-4',
   },
   {
     index: '05',
-    tag: 'Vouchers',
-    title: 'Single-use codes redeemed at the door',
-    body: 'Weekday desserts or welcome-back offers with no POS integration — verify and redeem in a single tap.',
+    tag: 'Order History & Finances',
+    title: 'Full accountability & daily P&L in rupees',
+    body: 'Duplicate-proof ordering, mandatory cancel/void reasons, stock restoration vs waste tracking, locked paid bills with auditable adjustments, GST breakdown, and expense tracking.',
     icon: Ticket,
     span: 'lg:col-span-4',
   },
   {
     index: '06',
-    tag: 'WhatsApp & reviews',
-    title: 'FAQ replies, T-2h reminders and private feedback routing',
-    body: '4–5★ ratings go straight to Google Maps in one tap. 1–3★ feedback alerts the manager privately before it hurts your rating.',
+    tag: 'Reviews & Automations',
+    title: 'Smart review routing (WhatsApp coming soon)',
+    body: '4–5★ ratings go straight to Google Maps in one tap; 1–3★ feedback alerts your manager privately. Automated email reminders & Monday digests run live — WhatsApp automation is coming soon.',
     icon: MessageSquare,
     span: 'lg:col-span-6',
   },
   {
     index: '07',
-    tag: 'Attribution & digest',
-    title: 'Know which channel actually filled the room',
-    body: 'Short /go links for Instagram, Google Business Profile and table tents — plus a crisp Monday 9 AM IST digest straight to the owner.',
+    tag: 'Brand Studio & Themes',
+    title: 'Your brand for guests, your comfort for staff',
+    body: 'Pick from 6 public menu themes, custom fonts and social links — while your team works in Light, Matte Dark or Matte Black mode with role-based portals, shifts & manuals.',
     icon: BarChart3,
     span: 'lg:col-span-6',
   },
@@ -84,13 +84,13 @@ export function MarketingModules() {
   return (
     <section id="modules" className="w-full scroll-mt-20 px-5 py-20 sm:px-8 lg:px-12 lg:py-28 xl:px-16">
       <div className="max-w-2xl">
-        <p className="eyebrow mb-4">Everything in one desk</p>
+        <p className="eyebrow mb-4">Everything in one workspace</p>
         <h2 className="font-display text-balance text-[36px] leading-[1.06] sm:text-[46px]">
-          Seven essentials that replace a stack of disconnected apps.
+          Built to run the entire dining room without scattered apps.
         </h2>
         <p className="mt-4 text-pretty text-[15.5px] leading-relaxed text-muted">
-          Thoughtfully built around how Indian restaurants actually run: one phone number, a calm
-          host stand, and clear Monday numbers.
+          Designed around how Indian restaurants actually run: +91 guest records, calm staff
+          portals, transparent billing, and zero guesswork.
         </p>
       </div>
 

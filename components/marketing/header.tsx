@@ -25,7 +25,7 @@ export function MarketingHeader({ signedIn }: { signedIn: boolean }) {
                 Log in
               </Link>
               <Link href="/signup" className="dg-btn dg-btn-primary dg-btn-sm">
-                Create account ↗
+                Early access ↗
               </Link>
             </>
           )}

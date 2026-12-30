@@ -2,7 +2,9 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { BrandMark } from '@/components/ui/brand'
+import { AccessPinGate } from '@/components/auth/access-pin-gate'
 import { LoginForm } from '@/components/auth/login-form'
+import { isAppAccessGateUnlocked } from '@/lib/auth/access-gate'
 import { getContext, homePathForRole } from '@/lib/auth/context'
 import { getSessionUser } from '@/lib/auth/session'
 
@@ -32,6 +34,7 @@ export default async function LoginPage({
 
   const initialEmail = (params.email ?? '').trim().toLowerCase()
   const initialError = params.error ? ERROR_COPY[params.error] ?? '' : ''
+  const gateUnlocked = await isAppAccessGateUnlocked()
 
   return (
     <main className="grid min-h-screen lg:grid-cols-[1.08fr_1fr]">
@@ -83,10 +86,16 @@ export default async function LoginPage({
         </div>
 
         <div className="dg-enter mx-auto flex w-full max-w-[420px] flex-1 flex-col justify-center py-10">
-          <LoginForm initialEmail={initialEmail} initialError={initialError} />
-          <p className="mt-6 text-center text-[12px] leading-relaxed text-muted">
-            Passwordless sign-in via one-time email verification code.
-          </p>
+          {gateUnlocked ? (
+            <>
+              <LoginForm initialEmail={initialEmail} initialError={initialError} />
+              <p className="mt-6 text-center text-[12px] leading-relaxed text-muted">
+                Passwordless sign-in via one-time email verification code.
+              </p>
+            </>
+          ) : (
+            <AccessPinGate mode="login" />
+          )}
         </div>
       </section>
     </main>
