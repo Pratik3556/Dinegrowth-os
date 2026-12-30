@@ -23,58 +23,58 @@ type Tile = {
 const TILES: Tile[] = [
   {
     index: '01',
-    tag: 'Digital Menu & QR Ordering',
-    title: 'Branded menus with PIN-protected table ordering',
-    body: 'Mobile-first menus with Veg / Non-Veg / Egg / Jain marks, add-ons, stock alerts, and unique table QR links unlocked by a rotating 4-digit dining PIN. Try our pure-veg demo with PIN 1234.',
+    tag: 'Direct Ordering & Menu',
+    title: 'Take table orders directly, with zero commission',
+    body: 'Fast mobile menus with Veg, Non-Veg, Egg and Jain marks, add-ons, and PIN-verified table ordering so guests order confidently and your staff stays in control.',
     icon: UtensilsCrossed,
     span: 'lg:col-span-7',
-    link: { href: '/r/dinegrowth-example', label: 'Open interactive demo' },
+    link: { href: '/r/dinegrowth-example', label: 'Try the demo menu' },
   },
   {
     index: '02',
-    tag: 'QR Studio',
-    title: 'Instant custom QR kits & bulk ZIP exports',
-    body: 'Six print-ready poster templates with custom dot patterns, eye styles, gradients, logo overlays and instant preview — download individually, as a ZIP, or send by email.',
+    tag: 'Print-Ready QR Kits',
+    title: 'Every table connected to your own brand',
+    body: 'Branded table tents, takeaway flyers and counter review stands ready for print — turning dine-in and delivery traffic straight into direct guests.',
     icon: QrCode,
     span: 'lg:col-span-5',
   },
   {
     index: '03',
-    tag: 'Waiter, Kitchen KDS & 3D Floor',
-    title: 'One live rhythm from table to pass',
-    body: 'Choose your order path (Waiter-verified, Direct to Kitchen, or Waiter-only). Live bell alerts, station tickets, auto-86 stock, 3D courtyard floor map with IST sky lighting, and smart shift-aware staff routing.',
+    tag: 'Floor, Waiter & Kitchen',
+    title: 'Faster turns and fewer missed orders',
+    body: 'Live waiter verification, kitchen ticket boards, instant ready alerts, sold-out controls, and a live dining floor view that keeps service moving during peak rush.',
     icon: CalendarCheck2,
     span: 'lg:col-span-4',
   },
   {
     index: '04',
-    tag: 'Guest Book & Bookings',
-    title: '+91 phone-first CRM & direct reservations',
-    body: 'Every booking, dine-in order, enquiry and review builds one profile with visit history, spend, birthdays, CSV import/export, and slot-based table reservations.',
+    tag: 'Bookings & Guest Book',
+    title: 'Own every guest relationship directly',
+    body: 'Accept commission-free table reservations and automatically build a +91 guest book with visit history, spend, birthdays and repeat-visit insights.',
     icon: Users,
     span: 'lg:col-span-4',
   },
   {
     index: '05',
-    tag: 'Order History & Finances',
-    title: 'Full accountability & daily P&L in rupees',
-    body: 'Duplicate-proof ordering, mandatory cancel/void reasons, stock restoration vs waste tracking, locked paid bills with auditable adjustments, GST breakdown, and expense tracking.',
+    tag: 'Billing, Control & Profit',
+    title: 'Track every rupee and prevent costly mistakes',
+    body: 'Clear daily revenue, GST and expense tracking, shift hours for staff, and a full order trail for cancellations, edits and bill adjustments.',
     icon: Ticket,
     span: 'lg:col-span-4',
   },
   {
     index: '06',
-    tag: 'Reviews & Automations',
-    title: 'Smart review routing (WhatsApp coming soon)',
-    body: '4–5★ ratings go straight to Google Maps in one tap; 1–3★ feedback alerts your manager privately. Automated email reminders & Monday digests run live — WhatsApp automation is coming soon.',
+    tag: 'Reviews & Retention',
+    title: 'Protect your rating and fill quieter days',
+    body: 'Send happy diners straight to Google Reviews while unhappy feedback reaches your manager privately first. Automated booking reminders and weekly owner reports included.',
     icon: MessageSquare,
     span: 'lg:col-span-6',
   },
   {
     index: '07',
-    tag: 'Brand Studio & Themes',
-    title: 'Your brand for guests, your comfort for staff',
-    body: 'Pick from 6 public menu themes, custom fonts and social links — while your team works in Light, Matte Dark or Matte Black mode with role-based portals, shifts & manuals.',
+    tag: 'Growth & Attribution',
+    title: 'See exactly what brings tables through the door',
+    body: 'Track bookings and redemptions from Instagram, Google and table QRs — plus a clear Monday morning summary so owners always know what is working.',
     icon: BarChart3,
     span: 'lg:col-span-6',
   },
@@ -84,13 +84,13 @@ export function MarketingModules() {
   return (
     <section id="modules" className="w-full scroll-mt-20 px-5 py-20 sm:px-8 lg:px-12 lg:py-28 xl:px-16">
       <div className="max-w-2xl">
-        <p className="eyebrow mb-4">Everything in one workspace</p>
+        <p className="eyebrow mb-4">Everything in one OS</p>
         <h2 className="font-display text-balance text-[36px] leading-[1.06] sm:text-[46px]">
-          Built to run the entire dining room without scattered apps.
+          Built around what actually grows a restaurant.
         </h2>
         <p className="mt-4 text-pretty text-[15.5px] leading-relaxed text-muted">
-          Designed around how Indian restaurants actually run: +91 guest records, calm staff
-          portals, transparent billing, and zero guesswork.
+          More direct bookings, faster service, tighter control over bills and staff, and a
+          guest list that belongs to you.
         </p>
       </div>
 

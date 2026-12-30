@@ -11,9 +11,9 @@ export function MarketingHero({ signedIn }: { signedIn: boolean }) {
             Stop renting your regulars from an app.
           </h1>
           <p className="mt-6 max-w-xl text-pretty text-[16.5px] leading-relaxed text-muted">
-            DineGrowth OS brings your branded digital menu, PIN-protected table QR ordering,
-            3D Floor Map, Waiter &amp; Kitchen portals, bookings, guest CRM, finances, and staff
-            shifts into one calm workspace — with zero commission.
+            One calm system to take direct bookings, run QR table ordering, coordinate your
+            waiters and kitchen, grow repeat guests, and see your daily revenue clearly — with
+            zero commission.
           </p>
 
           <div className="mt-9 flex flex-wrap items-center gap-3">
@@ -73,7 +73,7 @@ export function MarketingHero({ signedIn }: { signedIn: boolean }) {
                   More direct tables. Less chaos.
                 </p>
                 <p className="mt-2 text-[13px] text-muted">
-                  Themes, QR kits, 3D Floor Map, Waiter &amp; Kitchen KDS in Light, Matte Dark or Matte Black.
+                  Direct orders, floor coordination, guest retention and daily profits in one place.
                 </p>
               </div>
             </div>

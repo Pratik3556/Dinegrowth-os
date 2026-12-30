@@ -11,12 +11,12 @@ const STEPS = [
   {
     num: '02',
     title: 'Growth partnership',
-    body: 'Direct bookings, guest capture, email reminders, vouchers and Google review routing start filling quieter weekdays and turning first-timers into regulars.',
+    body: 'Direct bookings, guest capture, vouchers and Google review routing start filling quieter weekdays and turning first-timers into regulars.',
   },
   {
     num: '03',
     title: 'Automation setup',
-    body: 'Multi-outlet roles, shift-aware order routing, order audit trail, finances, weekly owner digests and billing run quietly in the background.',
+    body: 'Multi-outlet roles, staff shifts, financial tracking, audit control and weekly owner reports run smoothly across every location.',
   },
 ]
 
