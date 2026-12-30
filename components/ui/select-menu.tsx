@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { cn } from '@/lib/utils'
 
 export type SelectOption = { value: string; label: string; hint?: string }
@@ -17,6 +18,14 @@ type SelectMenuProps = {
   required?: boolean
 }
 
+type MenuCoords = {
+  left: number
+  width: number
+  maxHeight: number
+  top?: number
+  bottom?: number
+}
+
 export function SelectMenu({
   name,
   label,
@@ -29,7 +38,8 @@ export function SelectMenu({
   required,
 }: SelectMenuProps) {
   const [open, setOpen] = useState(false)
-  const [openUp, setOpenUp] = useState(false)
+  const [mounted, setMounted] = useState(false)
+  const [coords, setCoords] = useState<MenuCoords>({ left: 0, width: 220, maxHeight: 256, top: 0 })
   const [value, setValue] = useState(defaultValue)
   const [activeIndex, setActiveIndex] = useState(() =>
     Math.max(0, options.findIndex((o) => o.value === defaultValue)),
@@ -43,40 +53,70 @@ export function SelectMenu({
 
   const selected = options.find((o) => o.value === value)
 
-  function computeDirection() {
+  useEffect(() => {
+    setMounted(true)
+  }, [])
+
+  useEffect(() => {
+    setValue(defaultValue)
+  }, [defaultValue])
+
+  const computePosition = useCallback(() => {
     const rect = buttonRef.current?.getBoundingClientRect()
     if (!rect) return
-    const spaceBelow = window.innerHeight - rect.bottom
-    const spaceAbove = rect.top
-    const needed = Math.min(264, options.length * 40 + 16)
-    setOpenUp(spaceBelow < needed && spaceAbove > spaceBelow)
-  }
+    const margin = 12
+    const gap = 6
+    const desired = Math.min(264, options.length * 40 + 16)
+    const spaceBelow = Math.max(0, window.innerHeight - rect.bottom - margin)
+    const spaceAbove = Math.max(0, rect.top - margin)
+    const openUp = spaceBelow < desired && spaceAbove > spaceBelow
+    const maxHeight = Math.max(120, Math.min(264, openUp ? spaceAbove - gap : spaceBelow - gap))
+    const width = Math.min(Math.max(rect.width, 140), window.innerWidth - margin * 2)
+    const left = Math.min(Math.max(margin, rect.left), window.innerWidth - width - margin)
+
+    setCoords(
+      openUp
+        ? { left, width, maxHeight, bottom: window.innerHeight - rect.top + gap }
+        : { left, width, maxHeight, top: rect.bottom + gap },
+    )
+  }, [options.length])
 
   function toggleOpen() {
     if (disabled) return
-    if (!open) computeDirection()
+    if (!open) computePosition()
     setOpen((o) => !o)
   }
 
   useEffect(() => {
     if (!open) return
-    computeDirection()
+    computePosition()
     function onPointerDown(event: PointerEvent) {
-      if (!rootRef.current?.contains(event.target as Node)) setOpen(false)
+      const target = event.target as Node
+      if (!rootRef.current?.contains(target) && !listRef.current?.contains(target)) {
+        setOpen(false)
+      }
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.stopPropagation()
+        setOpen(false)
+        buttonRef.current?.focus()
+      }
     }
     function onViewportChange() {
-      computeDirection()
+      computePosition()
     }
     document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown, true)
     window.addEventListener('resize', onViewportChange)
     window.addEventListener('scroll', onViewportChange, true)
     return () => {
       document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown, true)
       window.removeEventListener('resize', onViewportChange)
       window.removeEventListener('scroll', onViewportChange, true)
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, options.length])
+  }, [open, computePosition])
 
   useEffect(() => {
     if (!open) return
@@ -99,13 +139,14 @@ export function SelectMenu({
       if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(event.key)) {
         event.preventDefault()
         setActiveIndex(Math.max(0, options.findIndex((o) => o.value === value)))
-        computeDirection()
+        computePosition()
         setOpen(true)
       }
       return
     }
     if (event.key === 'Escape') {
       event.preventDefault()
+      event.stopPropagation()
       setOpen(false)
     } else if (event.key === 'ArrowDown') {
       event.preventDefault()
@@ -176,57 +217,66 @@ export function SelectMenu({
           />
         </svg>
       </button>
-      {open ? (
-        <ul
-          ref={listRef}
-          id={listboxId}
-          role="listbox"
-          aria-labelledby={label ? labelId : undefined}
-          tabIndex={-1}
-          className={cn(
-            'no-scrollbar absolute z-50 max-h-64 w-full overflow-y-auto rounded-xl border border-line bg-white p-1.5 shadow-[0_18px_40px_rgba(30,16,15,0.16)]',
-            openUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5',
-          )}
-        >
-          {options.map((option, index) => {
-            const isSelected = option.value === value
-            return (
-              <li
-                key={option.value}
-                role="option"
-                aria-selected={isSelected}
-                data-index={index}
-                onPointerEnter={() => setActiveIndex(index)}
-                onClick={() => choose(index)}
-                className={cn(
-                  'flex cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm',
-                  index === activeIndex ? 'bg-peach text-ink' : 'text-ink',
-                  isSelected && 'font-semibold',
-                )}
-              >
-                <span className="truncate">
-                  {option.label}
-                  {option.hint ? (
-                    <span className="ml-2 text-xs font-normal text-muted">{option.hint}</span>
-                  ) : null}
-                </span>
-                {isSelected ? (
-                  <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3.5 shrink-0 text-red">
-                    <path
-                      d="M3 8.5l3.2 3L13 4.5"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
-                ) : null}
-              </li>
-            )
-          })}
-        </ul>
-      ) : null}
+
+      {open && mounted
+        ? createPortal(
+            <ul
+              ref={listRef}
+              id={listboxId}
+              role="listbox"
+              aria-labelledby={label ? labelId : undefined}
+              tabIndex={-1}
+              style={{
+                position: 'fixed',
+                left: `${coords.left}px`,
+                width: `${coords.width}px`,
+                maxHeight: `${coords.maxHeight}px`,
+                ...(coords.top !== undefined ? { top: `${coords.top}px` } : {}),
+                ...(coords.bottom !== undefined ? { bottom: `${coords.bottom}px` } : {}),
+              }}
+              className="no-scrollbar z-[200] overflow-y-auto rounded-xl border border-line bg-white p-1.5 shadow-[0_20px_50px_rgba(30,16,15,0.22)]"
+            >
+              {options.map((option, index) => {
+                const isSelected = option.value === value
+                return (
+                  <li
+                    key={option.value}
+                    role="option"
+                    aria-selected={isSelected}
+                    data-index={index}
+                    onPointerEnter={() => setActiveIndex(index)}
+                    onClick={() => choose(index)}
+                    className={cn(
+                      'flex cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm',
+                      index === activeIndex ? 'bg-peach text-ink' : 'text-ink',
+                      isSelected && 'font-semibold',
+                    )}
+                  >
+                    <span className="truncate">
+                      {option.label}
+                      {option.hint ? (
+                        <span className="ml-2 text-xs font-normal text-muted">{option.hint}</span>
+                      ) : null}
+                    </span>
+                    {isSelected ? (
+                      <svg aria-hidden="true" viewBox="0 0 16 16" className="size-3.5 shrink-0 text-red">
+                        <path
+                          d="M3 8.5l3.2 3L13 4.5"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    ) : null}
+                  </li>
+                )
+              })}
+            </ul>,
+            document.body,
+          )
+        : null}
     </div>
   )
 }

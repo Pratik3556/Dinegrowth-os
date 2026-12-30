@@ -105,7 +105,7 @@ export function TimePicker({
             ref={popoverRef}
             role="dialog"
             aria-label="Choose time"
-            className="fixed z-[130] w-[248px] rounded-xl border border-line bg-white p-3 shadow-[0_20px_50px_rgba(30,16,15,0.2)]"
+            className="fixed z-[200] w-[248px] rounded-xl border border-line bg-white p-3 shadow-[0_20px_50px_rgba(30,16,15,0.2)]"
             style={{ top: coords.top, left: coords.left }}
           >
             <div className="mb-2 flex items-center justify-between border-b border-line pb-2">

@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Check, Copy } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -92,14 +93,23 @@ export function ColorPicker({
 }) {
   const safeHex = normalizeHex(value) ?? '#800e16'
   const [open, setOpen] = useState(false)
-  const [openUp, setOpenUp] = useState(false)
+  const [mounted, setMounted] = useState(false)
+  const [coords, setCoords] = useState<{ left: number; top?: number; bottom?: number }>({
+    left: 0,
+    top: 0,
+  })
   const [hsv, setHsv] = useState(() => hexToHsv(safeHex))
   const [hexDraft, setHexDraft] = useState(safeHex.toUpperCase())
   const [copied, setCopied] = useState(false)
 
   const rootRef = useRef<HTMLDivElement>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
+  const popoverRef = useRef<HTMLDivElement>(null)
   const svRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    setMounted(true)
+  }, [])
 
   useEffect(() => {
     const norm = normalizeHex(value)
@@ -109,26 +119,51 @@ export function ColorPicker({
     }
   }, [value])
 
+  const computePosition = useCallback(() => {
+    const rect = triggerRef.current?.getBoundingClientRect()
+    if (!rect) return
+    const margin = 12
+    const popW = 252
+    const popH = 316
+    const below = window.innerHeight - rect.bottom - margin
+    const openUp = below < popH && rect.top - margin > below
+    const left = Math.min(Math.max(margin, rect.left), window.innerWidth - popW - margin)
+    setCoords(
+      openUp
+        ? { left, bottom: window.innerHeight - rect.top + 8 }
+        : { left, top: rect.bottom + 8 },
+    )
+  }, [])
+
   useEffect(() => {
     if (!open) return
-    const rect = triggerRef.current?.getBoundingClientRect()
-    if (rect) {
-      const below = window.innerHeight - rect.bottom
-      setOpenUp(below < 320 && rect.top > below)
-    }
+    computePosition()
     function onPointerDown(e: PointerEvent) {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false)
+      const target = e.target as Node
+      if (!rootRef.current?.contains(target) && !popoverRef.current?.contains(target)) {
+        setOpen(false)
+      }
     }
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') setOpen(false)
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        setOpen(false)
+      }
+    }
+    function onViewportChange() {
+      computePosition()
     }
     document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
+    document.addEventListener('keydown', onKeyDown, true)
+    window.addEventListener('resize', onViewportChange)
+    window.addEventListener('scroll', onViewportChange, true)
     return () => {
       document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
+      document.removeEventListener('keydown', onKeyDown, true)
+      window.removeEventListener('resize', onViewportChange)
+      window.removeEventListener('scroll', onViewportChange, true)
     }
-  }, [open])
+  }, [open, computePosition])
 
   function applyHsv(next: { h: number; s: number; v: number }) {
     setHsv(next)
@@ -210,13 +245,18 @@ export function ColorPicker({
         </button>
       </div>
 
-      {open ? (
-        <div
-          className={cn(
-            'absolute left-0 z-[110] w-[252px] rounded-xl border border-line bg-white p-3 shadow-[0_18px_48px_rgba(30,16,15,0.18)]',
-            openUp ? 'bottom-full mb-2' : 'top-full mt-2',
-          )}
-        >
+      {open && mounted
+        ? createPortal(
+            <div
+              ref={popoverRef}
+              style={{
+                position: 'fixed',
+                left: `${coords.left}px`,
+                ...(coords.top !== undefined ? { top: `${coords.top}px` } : {}),
+                ...(coords.bottom !== undefined ? { bottom: `${coords.bottom}px` } : {}),
+              }}
+              className="z-[200] w-[252px] rounded-xl border border-line bg-white p-3 shadow-[0_20px_50px_rgba(30,16,15,0.22)]"
+            >
           {/* 2D Saturation / Brightness canvas */}
           <div
             ref={svRef}
@@ -297,8 +337,10 @@ export function ColorPicker({
               )
             })}
           </div>
-        </div>
-      ) : null}
+        </div>,
+            document.body,
+          )
+        : null}
     </div>
   )
 }
