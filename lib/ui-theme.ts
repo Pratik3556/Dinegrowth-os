@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-export type UiMode = 'light' | 'dark' | 'system'
+export type UiMode = 'light' | 'dark' | 'black' | 'system'
 export type UiSurfaceId = 'alabaster' | 'pure' | 'slate' | 'linen'
 export type UiFontId = 'jakarta' | 'inter' | 'dm_sans' | 'manrope' | 'editorial' | 'mono'
 export type UiRadiusId = 'sharp' | 'soft' | 'rounded'
@@ -22,7 +22,7 @@ export const DEFAULT_UI_THEME: UiThemeConfig = {
 }
 
 export const uiThemeSchema = z.object({
-  mode: z.enum(['light', 'dark', 'system']).default('light'),
+  mode: z.enum(['light', 'dark', 'black', 'system']).default('light'),
   surface: z.enum(['alabaster', 'pure', 'slate', 'linen']).default('alabaster'),
   primaryColor: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, 'Use a valid hex color').default('#800e16'),
   font: z.enum(['jakarta', 'inter', 'dm_sans', 'manrope', 'editorial', 'mono']).default('jakarta'),
@@ -132,10 +132,19 @@ export const UI_RADII: Array<{ id: UiRadiusId; label: string; card: string; cont
   { id: 'rounded', label: 'Rounded', card: '18px', control: '13px' },
 ]
 
+export const MATTE_BLACK_PALETTE = {
+  paper: '#070708',
+  stone: '#020203',
+  surface: '#0f0f11',
+  line: '#1f1f24',
+  ink: '#f3f3f5',
+  muted: '#8c8c96',
+}
+
 export function resolveUiTheme(raw: unknown, fallbackPrimary = '#800e16'): UiThemeConfig {
   const input = (raw && typeof raw === 'object' ? raw : {}) as Partial<UiThemeConfig>
   const mode: UiMode =
-    input.mode === 'dark' || input.mode === 'system' || input.mode === 'light'
+    input.mode === 'dark' || input.mode === 'black' || input.mode === 'system' || input.mode === 'light'
       ? input.mode
       : DEFAULT_UI_THEME.mode
   const surface: UiSurfaceId = UI_SURFACES.some((s) => s.id === input.surface)
@@ -195,13 +204,13 @@ export function lightenForDark(hex: string, amount = 0.34): string {
 export const UI_THEME_STORAGE_KEY = 'dg-ui-theme-v1'
 
 export function resolveEffectiveDark(mode: UiMode): boolean {
-  if (mode === 'dark') return true
+  if (mode === 'dark' || mode === 'black') return true
   if (mode === 'light') return false
   if (typeof window === 'undefined') return false
   return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false
 }
 
-/** Applies the active UI theme CSS variables + `.dark` class synchronously to `document.documentElement`. */
+/** Applies the active UI theme CSS variables + `.dark`/`.black` classes synchronously to `document.documentElement`. */
 export function applyUiThemeToDocument(theme: UiThemeConfig): void {
   if (typeof document === 'undefined') return
   const root = document.documentElement
@@ -209,9 +218,11 @@ export function applyUiThemeToDocument(theme: UiThemeConfig): void {
   const font = getUiFont(theme.font)
   const radius = getUiRadius(theme.radius)
   const isDark = resolveEffectiveDark(theme.mode)
-  const palette = isDark ? surface.dark : surface.light
+  const isBlack = theme.mode === 'black'
+  const palette = isBlack ? MATTE_BLACK_PALETTE : isDark ? surface.dark : surface.light
 
   root.classList.toggle('dark', isDark)
+  root.classList.toggle('black', isBlack)
   root.dataset.uiMode = theme.mode
   root.dataset.uiSurface = theme.surface
   root.dataset.uiFont = theme.font
@@ -221,7 +232,7 @@ export function applyUiThemeToDocument(theme: UiThemeConfig): void {
   root.style.setProperty('--paper', palette.paper)
   root.style.setProperty('--stone', palette.stone)
   root.style.setProperty('--surface', palette.surface)
-  root.style.setProperty('--surface-hover', isDark ? '#242429' : '#faf8f5')
+  root.style.setProperty('--surface-hover', isBlack ? '#17171a' : isDark ? '#242429' : '#faf8f5')
   root.style.setProperty('--line', palette.line)
   root.style.setProperty('--ink', palette.ink)
   root.style.setProperty('--muted', palette.muted)

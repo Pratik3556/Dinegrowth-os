@@ -82,18 +82,18 @@ const SKY_THEMES: Record<
     lampGlow: 1.0,
   },
   night: {
-    bg: '#141d30',
-    fog: '#172138',
-    surround: '#1e2736',
-    hemiTop: '#6c84b8',
-    hemiBottom: '#23202a',
-    hemiInt: 0.72,
-    sunColor: '#b7ccff',
-    sunInt: 0.65,
-    sunPos: [-16, 18, -16],
+    bg: '#142038',
+    fog: '#182642',
+    surround: '#1c2824',
+    hemiTop: '#7e98d1',
+    hemiBottom: '#2d2830',
+    hemiInt: 0.9,
+    sunColor: '#c4d6ff',
+    sunInt: 0.72,
+    sunPos: [-12, 16, -20],
     fillColor: '#f5b971',
-    fillInt: 0.35,
-    lanternGlow: 2.2,
+    fillInt: 0.42,
+    lanternGlow: 2.3,
     lampGlow: 2.1,
   },
 }
@@ -304,20 +304,42 @@ function buildTableGroup(
   foot.receiveShadow = true
   g.add(foot)
 
-  // Glowing tabletop lantern / candle lamp (shines warmly at Sunset & Night!)
+  // Woven linen runner for upscale dressed look on every table
+  const runnerLen = table.shape === 'rect' ? 1.98 : table.shape === 'booth' ? 1.56 : table.shape === 'round' ? 1.05 : 1.18
+  const runner = new THREE.Mesh(
+    new THREE.BoxGeometry(runnerLen, 0.012, 0.28),
+    new THREE.MeshStandardMaterial({ color: isSeated ? primaryColor : '#c7b8a8', roughness: 0.92 }),
+  )
+  runner.position.y = topY + 0.048
+  g.add(runner)
+
+  // Glowing tabletop lantern / candle lamp + subtle warm halo (shines warmly at Sunset & Night!)
   const lampOrb = new THREE.Mesh(
     new THREE.CylinderGeometry(0.065, 0.085, 0.2, 12),
     new THREE.MeshStandardMaterial({
       color: isSeated ? stateColor : '#ffe9ba',
       emissive: isSeated ? stateColor : '#ffbd59',
-      emissiveIntensity: isSeated ? Math.max(0.6, lampBoost) : lampBoost * 0.85,
+      emissiveIntensity: isSeated ? Math.max(0.65, lampBoost) : Math.max(0.35, lampBoost * 0.9),
       roughness: 0.25,
     }),
   )
   lampOrb.position.y = topY + 0.14
   g.add(lampOrb)
+  if (sky !== 'day') {
+    const lampHalo = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 10, 10),
+      new THREE.MeshBasicMaterial({
+        color: isSeated ? stateColor : '#ffcf75',
+        transparent: true,
+        opacity: sky === 'night' ? 0.2 : 0.12,
+        depthWrite: false,
+      }),
+    )
+    lampHalo.position.y = topY + 0.16
+    g.add(lampHalo)
+  }
 
-  // Tiny dining plates when seated or food ready!
+  // Tiny dining plates/glasses so even empty tables look curated & inviting
   if (isSeated) {
     const plateMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.3 })
     for (const [px, pz] of [[-0.32, 0.25], [0.32, -0.25]]) {
@@ -332,6 +354,17 @@ function buildTableGroup(
         dish.position.set(px!, topY + 0.065, pz!)
         g.add(dish)
       }
+    }
+  } else {
+    const napkinMat = new THREE.MeshStandardMaterial({ color: '#ebe4da', roughness: 0.85 })
+    const glassMat = new THREE.MeshStandardMaterial({ color: '#d8e8f2', roughness: 0.15, transparent: true, opacity: 0.72 })
+    for (const [px, pz] of [[-0.3, 0.28], [0.3, -0.28]]) {
+      const napkin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.11), napkinMat)
+      napkin.position.set(px!, topY + 0.055, pz!)
+      g.add(napkin)
+      const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.026, 0.1, 8), glassMat)
+      glass.position.set(px! + (px! > 0 ? -0.14 : 0.14), topY + 0.095, pz!)
+      g.add(glass)
     }
   }
 
@@ -889,15 +922,199 @@ export function Floor3DCanvas({
     scene.add(curb)
     floorEdgeRef.current = curb
 
-    // Lush subtle surround bushes outside the venue so the world never feels empty!
+    // Lush architectural courtyard grounds surrounding the dining room so it feels alive & grounded!
     const surroundDeco = new THREE.Group()
-    const bushMat = new THREE.MeshStandardMaterial({ color: '#4d874b', roughness: 0.85 })
-    for (let i = -3; i <= 3; i++) {
-      const b1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95, 1), bushMat)
-      b1.position.set(i * 4.2, 0.35, -WORLD_D / 2 - 2.3)
+
+    // Warm stone entry patio & stepping stones leading up to the front edge
+    const stoneMat = new THREE.MeshStandardMaterial({ color: '#c9c0b2', roughness: 0.9 })
+    const darkStoneMat = new THREE.MeshStandardMaterial({ color: '#8f8679', roughness: 0.88 })
+    const woodTrimMat = new THREE.MeshStandardMaterial({ color: '#3b2c23', roughness: 0.65 })
+
+    // Front stepped entry stairs
+    const step1 = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.22, 1.1), stoneMat)
+    step1.position.set(0, -0.26, WORLD_D / 2 + 0.55)
+    step1.receiveShadow = true
+    surroundDeco.add(step1)
+    const step2 = new THREE.Mesh(new THREE.BoxGeometry(4.8, 0.14, 1.0), stoneMat)
+    step2.position.set(0, -0.37, WORLD_D / 2 + 1.35)
+    step2.receiveShadow = true
+    surroundDeco.add(step2)
+
+    // Entry stepping-stone walkway
+    for (let i = 0; i < 4; i++) {
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(2.6 + (i % 2) * 0.2, 0.08, 0.95), stoneMat)
+      slab.position.set(0, -0.42, WORLD_D / 2 + 2.6 + i * 1.45)
+      slab.receiveShadow = true
+      surroundDeco.add(slab)
+    }
+
+    // Welcome mat at front threshold
+    const matMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(3.2, 0.03, 1.1),
+      new THREE.MeshStandardMaterial({ color: '#4a352a', roughness: 0.95 }),
+    )
+    matMesh.position.set(0, 0.01, WORLD_D / 2 - 0.65)
+    surroundDeco.add(matMesh)
+
+    // Sleek Maitre-d' Host Podium near entrance
+    const podium = new THREE.Group()
+    const podBody = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.1, 0.58), woodTrimMat)
+    podBody.position.y = 0.55
+    podBody.castShadow = true
+    podium.add(podBody)
+    const podTop = new THREE.Mesh(
+      new THREE.BoxGeometry(1.12, 0.08, 0.72),
+      new THREE.MeshStandardMaterial({ color: '#c49a6c', roughness: 0.4 }),
+    )
+    podTop.position.y = 1.12
+    podium.add(podTop)
+    const podBook = new THREE.Mesh(
+      new THREE.BoxGeometry(0.45, 0.04, 0.34),
+      new THREE.MeshStandardMaterial({ color: primaryColor || '#800e16', roughness: 0.5 }),
+    )
+    podBook.position.set(0, 1.18, 0)
+    podBook.rotation.x = 0.08
+    podium.add(podBook)
+    podium.position.set(3.2, 0, WORLD_D / 2 - 1.1)
+    podium.rotation.y = -0.35
+    surroundDeco.add(podium)
+
+    // Low stone garden parapet bordering back + sides (leaving front entrance open)
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(WORLD_W + 2.4, 0.72, 0.55), darkStoneMat)
+    backWall.position.set(0, 0.06, -WORLD_D / 2 - 1.15)
+    backWall.castShadow = true
+    backWall.receiveShadow = true
+    surroundDeco.add(backWall)
+    const backCap = new THREE.Mesh(new THREE.BoxGeometry(WORLD_W + 2.6, 0.12, 0.72), stoneMat)
+    backCap.position.set(0, 0.46, -WORLD_D / 2 - 1.15)
+    surroundDeco.add(backCap)
+
+    for (const sx of [-1, 1]) {
+      const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.55, WORLD_D + 1.8), darkStoneMat)
+      sideWall.position.set(sx * (WORLD_W / 2 + 1.15), -0.02, -0.2)
+      sideWall.castShadow = true
+      sideWall.receiveShadow = true
+      surroundDeco.add(sideWall)
+    }
+
+    // Perimeter sculpted hedge beds + multi-layered courtyard trees around the garden!
+    const hedgeColors = ['#3c6e42', '#4a8048', '#5b9254']
+    const trunkMat = new THREE.MeshStandardMaterial({ color: '#5c4028', roughness: 0.9 })
+    function addCourtyardTree(tx: number, tz: number, scale = 1) {
+      const tGroup = new THREE.Group()
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16 * scale, 0.24 * scale, 1.8 * scale, 8), trunkMat)
+      trunk.position.y = 0.9 * scale
+      trunk.castShadow = true
+      tGroup.add(trunk)
+      for (const [ox, oy, oz, r, ci] of [
+        [0, 2.25, 0, 1.15, 0],
+        [-0.55, 1.95, 0.35, 0.78, 1],
+        [0.58, 2.05, -0.28, 0.82, 2],
+        [0.12, 2.85, 0.12, 0.72, 1],
+      ] as const) {
+        const leaf = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(r * scale, 1),
+          new THREE.MeshStandardMaterial({ color: hedgeColors[ci], roughness: 0.82 }),
+        )
+        leaf.position.set(ox * scale, oy * scale, oz * scale)
+        leaf.castShadow = true
+        tGroup.add(leaf)
+      }
+      tGroup.position.set(tx, -0.45, tz)
+      surroundDeco.add(tGroup)
+    }
+
+    // Back row landscaped trees & flowering shrubs
+    addCourtyardTree(-10.5, -WORLD_D / 2 - 2.9, 1.18)
+    addCourtyardTree(-4.2, -WORLD_D / 2 - 3.2, 0.95)
+    addCourtyardTree(4.6, -WORLD_D / 2 - 3.1, 1.05)
+    addCourtyardTree(10.8, -WORLD_D / 2 - 2.7, 1.22)
+    // Side framing trees
+    addCourtyardTree(-WORLD_W / 2 - 3.1, -3.2, 1.05)
+    addCourtyardTree(-WORLD_W / 2 - 3.2, 4.6, 0.95)
+    addCourtyardTree(WORLD_W / 2 + 3.0, -2.5, 1.12)
+    addCourtyardTree(WORLD_W / 2 + 3.2, 4.8, 0.92)
+    // Front entrance flanking planters & warm low shrubs
+    for (const fx of [-5.8, -3.6, 3.6, 5.8]) {
+      const pot = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.46, 0.36, 0.56, 12),
+        new THREE.MeshStandardMaterial({ color: '#b56c4b', roughness: 0.78 }),
+      )
+      pot.position.set(fx, -0.17, WORLD_D / 2 + 1.0)
+      pot.castShadow = true
+      surroundDeco.add(pot)
+      const shrub = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.48, 1),
+        new THREE.MeshStandardMaterial({ color: hedgeColors[Math.abs(Math.round(fx)) % 3], roughness: 0.8 }),
+      )
+      shrub.position.set(fx, 0.28, WORLD_D / 2 + 1.0)
+      shrub.castShadow = true
+      surroundDeco.add(shrub)
+    }
+    for (let i = -4; i <= 4; i++) {
+      if (Math.abs(i) === 2) continue
+      const b1 = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.68 + (Math.abs(i) % 2) * 0.14, 1),
+        new THREE.MeshStandardMaterial({ color: hedgeColors[Math.abs(i) % 3], roughness: 0.84 }),
+      )
+      b1.position.set(i * 2.55, 0.05, -WORLD_D / 2 - 2.0)
       b1.castShadow = true
       surroundDeco.add(b1)
     }
+
+    // Perimeter dark-walnut pergola posts + overhead side beams (center kept open for clear top-down view!)
+    const postCoords: Array<[number, number]> = [
+      [-WORLD_W / 2 + 0.18, -WORLD_D / 2 + 0.18],
+      [-WORLD_W / 2 + 0.18, 0],
+      [-WORLD_W / 2 + 0.18, WORLD_D / 2 - 0.18],
+      [WORLD_W / 2 - 0.18, -WORLD_D / 2 + 0.18],
+      [WORLD_W / 2 - 0.18, 0],
+      [WORLD_W / 2 - 0.18, WORLD_D / 2 - 0.18],
+    ]
+    const postH = 4.6
+    for (const [px, pz] of postCoords) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, postH, 0.24), woodTrimMat)
+      post.position.set(px, postH / 2, pz)
+      post.castShadow = true
+      surroundDeco.add(post)
+      const footing = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, 0.42), darkStoneMat)
+      footing.position.set(px, 0.13, pz)
+      surroundDeco.add(footing)
+    }
+    // Side overhead beams
+    for (const sx of [-1, 1]) {
+      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.26, WORLD_D + 0.4), woodTrimMat)
+      beam.position.set(sx * (WORLD_W / 2 - 0.18), postH, 0)
+      beam.castShadow = true
+      surroundDeco.add(beam)
+    }
+    // Back pergola beam + subtle front entrance arch beam
+    const backBeam = new THREE.Mesh(new THREE.BoxGeometry(WORLD_W + 0.4, 0.24, 0.26), woodTrimMat)
+    backBeam.position.set(0, postH, -WORLD_D / 2 + 0.18)
+    backBeam.castShadow = true
+    surroundDeco.add(backBeam)
+
+    // Elegant entrance welcome arch framing the steps
+    for (const ax of [-2.4, 2.4]) {
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.6, 0.22), woodTrimMat)
+      pillar.position.set(ax, 1.8, WORLD_D / 2 + 0.05)
+      pillar.castShadow = true
+      surroundDeco.add(pillar)
+    }
+    const archHeader = new THREE.Mesh(
+      new THREE.BoxGeometry(5.3, 0.28, 0.34),
+      new THREE.MeshStandardMaterial({ color: '#3b2c23', roughness: 0.6 }),
+    )
+    archHeader.position.set(0, 3.65, WORLD_D / 2 + 0.05)
+    archHeader.castShadow = true
+    surroundDeco.add(archHeader)
+    const archTrim = new THREE.Mesh(
+      new THREE.BoxGeometry(3.8, 0.1, 0.38),
+      new THREE.MeshStandardMaterial({ color: '#c8a258', metalness: 0.55, roughness: 0.32 }),
+    )
+    archTrim.position.set(0, 3.65, WORLD_D / 2 + 0.05)
+    surroundDeco.add(archTrim)
+
     scene.add(surroundDeco)
 
     const dynamicGroup = new THREE.Group()
@@ -1090,7 +1307,7 @@ export function Floor3DCanvas({
     while (skyGroup.children.length > 0) skyGroup.remove(skyGroup.children[0]!)
     const sAnims: Array<(t: number) => void> = []
 
-    // Corner courtyard lantern posts around the slab
+    // Corner courtyard lantern posts + warm ambient floor light pools!
     for (const [lx, lz] of [
       [-WORLD_W / 2 - 0.5, -WORLD_D / 2 - 0.5],
       [WORLD_W / 2 + 0.5, -WORLD_D / 2 - 0.5],
@@ -1100,6 +1317,74 @@ export function Floor3DCanvas({
       const lantern = buildLanternPost(skyMode)
       lantern.position.set(lx!, -0.1, lz!)
       skyGroup.add(lantern)
+      if (skyMode !== 'day') {
+        const pool = new THREE.Mesh(
+          new THREE.CircleGeometry(2.6, 20),
+          new THREE.MeshBasicMaterial({
+            color: '#ffb74d',
+            transparent: true,
+            opacity: skyMode === 'night' ? 0.14 : 0.08,
+            depthWrite: false,
+          }),
+        )
+        pool.rotation.x = -Math.PI / 2
+        pool.position.set(lx! * 0.9, 0.02, lz! * 0.9)
+        skyGroup.add(pool)
+      }
+    }
+
+    // Overhead warm Edison bistro string lights spanning across the pergola!
+    const bulbMat = new THREE.MeshBasicMaterial({
+      color: skyMode === 'day' ? '#fff3cc' : '#ffcf75',
+    })
+    const wireMat = new THREE.LineBasicMaterial({
+      color: skyMode === 'day' ? '#524942' : '#2f2c2b',
+      transparent: true,
+      opacity: 0.65,
+    })
+    const bulbMeshes: THREE.Mesh[] = []
+    for (const zLine of [-WORLD_D * 0.34, 0, WORLD_D * 0.34]) {
+      const curvePts: THREE.Vector3[] = []
+      const count = 13
+      for (let i = 0; i <= count; i++) {
+        const u = i / count
+        const x = (u - 0.5) * (WORLD_W - 0.4)
+        const sag = Math.sin(u * Math.PI) * 0.72
+        const y = 4.55 - sag
+        curvePts.push(new THREE.Vector3(x, y, zLine))
+        if (i > 0 && i < count && i % 1 === 0) {
+          const bulb = new THREE.Mesh(new THREE.SphereGeometry(skyMode === 'day' ? 0.065 : 0.1, 8, 8), bulbMat)
+          bulb.position.set(x, y - 0.11, zLine)
+          skyGroup.add(bulb)
+          bulbMeshes.push(bulb)
+          if (skyMode !== 'day') {
+            const halo = new THREE.Mesh(
+              new THREE.SphereGeometry(0.24, 8, 8),
+              new THREE.MeshBasicMaterial({
+                color: '#ffb74d',
+                transparent: true,
+                opacity: skyMode === 'night' ? 0.24 : 0.12,
+                depthWrite: false,
+              }),
+            )
+            halo.position.copy(bulb.position)
+            skyGroup.add(halo)
+          }
+        }
+      }
+      const lineGeo = new THREE.BufferGeometry().setFromPoints(curvePts)
+      skyGroup.add(new THREE.Line(lineGeo, wireMat))
+    }
+
+    if (skyMode === 'night' || skyMode === 'sunset') {
+      const warmBistroLight = new THREE.PointLight(
+        skyMode === 'night' ? '#ffbe6b' : '#ff9e58',
+        skyMode === 'night' ? 28 : 16,
+        36,
+        1.5,
+      )
+      warmBistroLight.position.set(0, 5.2, 0)
+      skyGroup.add(warmBistroLight)
     }
 
     if (skyMode === 'day' || skyMode === 'sunset') {
@@ -1107,7 +1392,7 @@ export function Floor3DCanvas({
         new THREE.SphereGeometry(2.6, 20, 20),
         new THREE.MeshBasicMaterial({ color: skyMode === 'day' ? '#ffe066' : '#ff8c42' }),
       )
-      sunOrb.position.set(skyMode === 'day' ? 18 : -24, skyMode === 'day' ? 20 : 9, -24)
+      sunOrb.position.set(skyMode === 'day' ? -9 : -14, skyMode === 'day' ? 16 : 9, -24)
       skyGroup.add(sunOrb)
 
       const halo = new THREE.Mesh(
@@ -1142,38 +1427,47 @@ export function Floor3DCanvas({
         })
       }
     } else {
-      // Glowing Moon + Twinkling Stars!
+      // Visible Glowing Moon + Twinkling 320-Star Dome positioned cleanly behind the venue!
       const moon = new THREE.Mesh(
-        new THREE.SphereGeometry(2.2, 20, 20),
-        new THREE.MeshBasicMaterial({ color: '#eef4ff' }),
+        new THREE.SphereGeometry(2.3, 24, 24),
+        new THREE.MeshBasicMaterial({ color: '#f1f5ff' }),
       )
-      moon.position.set(-18, 18, -24)
+      moon.position.set(-10, 14, -22)
       skyGroup.add(moon)
       const moonHalo = new THREE.Mesh(
-        new THREE.SphereGeometry(3.4, 16, 16),
-        new THREE.MeshBasicMaterial({ color: '#9bbaff', transparent: true, opacity: 0.18 }),
+        new THREE.SphereGeometry(3.8, 18, 18),
+        new THREE.MeshBasicMaterial({ color: '#9bbaff', transparent: true, opacity: 0.2, depthWrite: false }),
       )
       moonHalo.position.copy(moon.position)
       skyGroup.add(moonHalo)
 
       const starGeo = new THREE.BufferGeometry()
-      const starCount = 180
+      const starCount = 320
       const posArr = new Float32Array(starCount * 3)
       for (let i = 0; i < starCount; i++) {
         const ang = (i * 2.399) % (Math.PI * 2)
-        const rad = 28 + (i % 12) * 2.2
+        const rad = 22 + (i % 16) * 2.1
         posArr[i * 3] = Math.cos(ang) * rad
-        posArr[i * 3 + 1] = 10 + ((i * 7) % 24)
+        posArr[i * 3 + 1] = 6 + ((i * 7) % 26)
         posArr[i * 3 + 2] = Math.sin(ang) * rad
       }
       starGeo.setAttribute('position', new THREE.BufferAttribute(posArr, 3))
       const stars = new THREE.Points(
         starGeo,
-        new THREE.PointsMaterial({ color: '#fff9e6', size: 0.42, transparent: true, opacity: 0.9 }),
+        new THREE.PointsMaterial({ color: '#fff9e6', size: 0.48, transparent: true, opacity: 0.92 }),
       )
       skyGroup.add(stars)
       sAnims.push((t) => {
-        ;(stars.material as THREE.PointsMaterial).opacity = 0.65 + Math.sin(t * 2.2) * 0.25
+        ;(stars.material as THREE.PointsMaterial).opacity = 0.68 + Math.sin(t * 2.2) * 0.24
+      })
+    }
+
+    if (bulbMeshes.length > 0 && skyMode !== 'day') {
+      sAnims.push((t) => {
+        bulbMeshes.forEach((b, idx) => {
+          const s = 0.94 + Math.sin(t * 3 + idx * 0.7) * 0.08
+          b.scale.setScalar(s)
+        })
       })
     }
 
@@ -1313,7 +1607,7 @@ export function Floor3DCanvas({
       </div>
 
       {/* Subtle navigation hint */}
-      <div className="pointer-events-none absolute bottom-3 left-3 rounded-full bg-white/85 px-3 py-1 text-[10.5px] font-medium text-ink/80 shadow-sm backdrop-blur-sm">
+      <div className="pointer-events-none absolute bottom-3 left-3 rounded-full border border-line bg-white/90 px-3 py-1 text-[10.5px] font-medium text-ink shadow-sm backdrop-blur-sm">
         {editMode && placingPropKind
           ? `Click on the floor to place ${placingPropKind}`
           : editMode

@@ -113,6 +113,26 @@
   --blue: #171f2c;
 }
 
+/* Matte Black Mode — deep OLED-friendly stealth black, zero glare */
+.black {
+  color-scheme: dark;
+  --paper: #070708;
+  --stone: #020203;
+  --surface: #0f0f11;
+  --surface-hover: #17171a;
+  --ink: #f3f3f5;
+  --muted: #8c8c96;
+  --line: #1f1f24;
+  --soft: color-mix(in srgb, var(--red) 30%, #111114);
+  --peach: #1a1510;
+  --peach-line: #2f251b;
+  --pink: #1e1214;
+  --pink-line: #381e23;
+  --green: #0f1a13;
+  --green-line: #1f3326;
+  --blue: #101620;
+}
+
 @keyframes dg-fade-up {
   from {
     opacity: 0;
@@ -443,6 +463,29 @@
 }
 .dark .bg-ink.text-white:not(.dg-keep-light):hover {
   background-color: color-mix(in srgb, var(--ink) 88%, var(--paper)) !important;
+}
+
+/* Dark hero/featured cards (`bg-ink text-paper`) stay rich matte dark with crisp white text! */
+.dark .bg-ink.text-paper:not(.dg-keep-light) {
+  background-color: #201d1c !important;
+  color: #f4f2ee !important;
+  border: 1px solid var(--line);
+}
+.black .bg-ink.text-paper:not(.dg-keep-light) {
+  background-color: #131316 !important;
+  color: #f5f5f7 !important;
+  border: 1px solid #26262d;
+}
+.dark .bg-ink.text-paper:not(.dg-keep-light) .text-soft {
+  color: color-mix(in srgb, var(--red-text, #e87e85) 70%, #f5f5f5) !important;
+}
+.dark .bg-ink.text-paper:not(.dg-keep-light) .bg-white.text-ink {
+  background-color: var(--red) !important;
+  color: #ffffff !important;
+}
+.dark .bg-ink.text-paper:not(.dg-keep-light) .bg-peach.text-ink {
+  background-color: color-mix(in srgb, #f59e0b 22%, #1c1915) !important;
+  color: #fcd37b !important;
 }
 
 /* Soft tinted status pills & neutral strips used across portals */

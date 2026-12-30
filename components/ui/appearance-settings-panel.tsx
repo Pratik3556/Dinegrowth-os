@@ -2,11 +2,12 @@
 
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { Check, Laptop, Moon, RotateCcw, Save, Sun } from 'lucide-react'
+import { Check, Laptop, Moon, RotateCcw, Save, Sparkles, Sun } from 'lucide-react'
 import { ColorPicker } from '@/components/ui/color-picker'
 import { useUiTheme } from '@/components/ui/ui-theme-provider'
 import {
   DEFAULT_UI_THEME,
+  MATTE_BLACK_PALETTE,
   UI_COLOR_PRESETS,
   UI_FONTS,
   UI_RADII,
@@ -21,7 +22,8 @@ import { cn } from '@/lib/utils'
 
 const MODES: Array<{ id: UiMode; label: string; desc: string; icon: typeof Sun }> = [
   { id: 'light', label: 'Light', desc: 'Clean bright workspace', icon: Sun },
-  { id: 'dark', label: 'Matte Dark', desc: 'Low-glare velvet charcoal', icon: Moon },
+  { id: 'dark', label: 'Matte Dark', desc: 'Velvet charcoal dark', icon: Moon },
+  { id: 'black', label: 'Matte Black', desc: 'Pure stealth OLED black', icon: Sparkles },
   { id: 'system', label: 'System', desc: 'Match your device', icon: Laptop },
 ]
 
@@ -39,7 +41,12 @@ export function AppearanceSettingsPanel({
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null)
 
   const previewSurface = getUiSurface(draft.surface)
-  const previewPalette = draft.mode === 'dark' ? previewSurface.dark : previewSurface.light
+  const previewPalette =
+    draft.mode === 'black'
+      ? MATTE_BLACK_PALETTE
+      : draft.mode === 'dark'
+        ? previewSurface.dark
+        : previewSurface.light
   const previewFont = getUiFont(draft.font)
   const previewRadius = getUiRadius(draft.radius)
 
@@ -112,7 +119,7 @@ export function AppearanceSettingsPanel({
             <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
               Display mode
             </p>
-            <div className="grid gap-2.5 sm:grid-cols-3">
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
               {MODES.map((m) => {
                 const Icon = m.icon
                 const active = draft.mode === m.id
@@ -131,9 +138,11 @@ export function AppearanceSettingsPanel({
                     <span
                       className={cn(
                         'mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border',
-                        m.id === 'dark'
-                          ? 'border-[#33333a] bg-[#161619] text-[#f4f4f5]'
-                          : 'border-line bg-paper text-ink',
+                        m.id === 'black'
+                          ? 'border-[#25252b] bg-[#070708] text-[#f5f5f7]'
+                          : m.id === 'dark'
+                            ? 'border-[#33333a] bg-[#161619] text-[#f4f4f5]'
+                            : 'border-line bg-paper text-ink',
                       )}
                     >
                       <Icon className="size-4" aria-hidden="true" />
@@ -320,7 +329,7 @@ export function AppearanceSettingsPanel({
                 className="px-2 py-0.5 text-[10px] font-semibold text-white"
                 style={{ backgroundColor: draft.primaryColor, borderRadius: previewRadius.control }}
               >
-                {draft.mode === 'dark' ? 'Matte Dark' : draft.mode === 'system' ? 'System' : 'Light'}
+                {draft.mode === 'black' ? 'Matte Black' : draft.mode === 'dark' ? 'Matte Dark' : draft.mode === 'system' ? 'System' : 'Light'}
               </span>
             </div>
             <div

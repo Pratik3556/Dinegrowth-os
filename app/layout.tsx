@@ -44,7 +44,7 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode
 }>) {
-  const bootstrapScript = `try{var p=location.pathname;if(p.startsWith('/dashboard')||p.startsWith('/agency')){var raw=localStorage.getItem('${UI_THEME_STORAGE_KEY}');if(raw){var t=JSON.parse(raw);var d=t.mode==='dark'||(t.mode==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);if(d){document.documentElement.classList.add('dark');document.documentElement.style.colorScheme='dark';}}}}catch(e){}`
+  const bootstrapScript = `try{var p=location.pathname;if(p.startsWith('/dashboard')||p.startsWith('/agency')){var raw=localStorage.getItem('${UI_THEME_STORAGE_KEY}');if(raw){var t=JSON.parse(raw);var b=t.mode==='black';var d=b||t.mode==='dark'||(t.mode==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);if(d){document.documentElement.classList.add('dark');if(b)document.documentElement.classList.add('black');document.documentElement.style.colorScheme='dark';}}}}catch(e){}`
   return (
     <html lang="en-IN" suppressHydrationWarning className="scroll-smooth bg-paper">
       <head>

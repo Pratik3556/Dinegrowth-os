@@ -47,7 +47,7 @@ export function UiThemeProvider({
     let effective = resolveUiTheme(initialTheme)
     try {
       const override = localStorage.getItem(`${OVERRIDE_KEY_PREFIX}${scopeKey}`)
-      if (override === 'light' || override === 'dark' || override === 'system') {
+      if (override === 'light' || override === 'dark' || override === 'black' || override === 'system') {
         effective = { ...effective, mode: override }
       }
     } catch {
@@ -77,7 +77,7 @@ export function UiThemeProvider({
       if (typeof document !== 'undefined') {
         const path = window.location.pathname
         if (!path.startsWith('/dashboard') && !path.startsWith('/agency')) {
-          document.documentElement.classList.remove('dark')
+          document.documentElement.classList.remove('dark', 'black')
           document.documentElement.style.colorScheme = 'light'
           document.documentElement.style.removeProperty('--paper')
           document.documentElement.style.removeProperty('--stone')
@@ -141,6 +141,7 @@ export function UiThemeProvider({
   const toggleModeQuick = useCallback(() => {
     const isCurrentlyDark =
       theme.mode === 'dark' ||
+      theme.mode === 'black' ||
       (theme.mode === 'system' &&
         typeof window !== 'undefined' &&
         window.matchMedia('(prefers-color-scheme: dark)').matches)

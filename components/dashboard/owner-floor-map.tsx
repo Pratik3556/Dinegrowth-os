@@ -20,6 +20,7 @@ import {
   ReceiptText,
   RotateCw,
   Save,
+  Sparkles,
   Sun,
   Sunset,
   Trash2,
@@ -495,18 +496,69 @@ export function OwnerFloorMap({
     setTimeout(() => setCopiedId(null), 1500)
   }
 
+  function applyAutoDecorPreset(preset: 'courtyard' | 'bistro' | 'lounge' | 'clear') {
+    const zone = activeZone.name
+    const keepOtherZones = props.filter((p) => p.zone.toLowerCase() !== zone.toLowerCase())
+    if (preset === 'clear') {
+      setProps(keepOtherZones)
+      setSelectedEntity(null)
+      flash(`Cleared decor in ${zone}.`)
+      return
+    }
+    const uid = (tag: string) => `p-${preset}-${tag}-${Date.now().toString(36)}`
+    let nextProps: FloorProp[] = []
+    if (preset === 'courtyard') {
+      nextProps = [
+        { id: uid('arch'), kind: 'arch', zone, x: 500, y: 925, rotation: 0, scale: 1.15 },
+        { id: uid('fnt'), kind: 'fountain', zone, x: 185, y: 195, rotation: 0, scale: 1.05 },
+        { id: uid('t1'), kind: 'tree', zone, x: 110, y: 115, rotation: 0, scale: 1.15 },
+        { id: uid('t2'), kind: 'tree', zone, x: 890, y: 115, rotation: 40, scale: 1.1 },
+        { id: uid('t3'), kind: 'tree', zone, x: 95, y: 865, rotation: 110, scale: 1.0 },
+        { id: uid('t4'), kind: 'tree', zone, x: 905, y: 865, rotation: 210, scale: 1.0 },
+        { id: uid('p1'), kind: 'planter', zone, x: 330, y: 910, rotation: 0, scale: 1.0 },
+        { id: uid('p2'), kind: 'planter', zone, x: 670, y: 910, rotation: 0, scale: 1.0 },
+        { id: uid('p3'), kind: 'planter', zone, x: 95, y: 500, rotation: 90, scale: 1.0 },
+        { id: uid('p4'), kind: 'planter', zone, x: 905, y: 500, rotation: 90, scale: 1.0 },
+        { id: uid('sofa'), kind: 'sofa', zone, x: 820, y: 175, rotation: 180, scale: 1.0 },
+      ]
+      changeActiveZoneMaterial('grass')
+    } else if (preset === 'bistro') {
+      nextProps = [
+        { id: uid('arch'), kind: 'arch', zone, x: 500, y: 925, rotation: 0, scale: 1.1 },
+        { id: uid('bar'), kind: 'bar', zone, x: 500, y: 115, rotation: 0, scale: 1.15 },
+        { id: uid('p1'), kind: 'planter', zone, x: 140, y: 115, rotation: 0, scale: 1.0 },
+        { id: uid('p2'), kind: 'planter', zone, x: 860, y: 115, rotation: 0, scale: 1.0 },
+        { id: uid('t1'), kind: 'tree', zone, x: 95, y: 880, rotation: 25, scale: 0.95 },
+        { id: uid('t2'), kind: 'tree', zone, x: 905, y: 880, rotation: 140, scale: 0.95 },
+        { id: uid('sofa1'), kind: 'sofa', zone, x: 135, y: 515, rotation: 90, scale: 0.95 },
+        { id: uid('pil1'), kind: 'pillar', zone, x: 85, y: 270, rotation: 0, scale: 1.0 },
+        { id: uid('pil2'), kind: 'pillar', zone, x: 915, y: 270, rotation: 0, scale: 1.0 },
+      ]
+      changeActiveZoneMaterial('wood')
+    } else {
+      nextProps = [
+        { id: uid('arch'), kind: 'arch', zone, x: 500, y: 925, rotation: 0, scale: 1.15 },
+        { id: uid('stage'), kind: 'stage', zone, x: 500, y: 130, rotation: 0, scale: 1.1 },
+        { id: uid('bar'), kind: 'bar', zone, x: 870, y: 490, rotation: 270, scale: 1.05 },
+        { id: uid('sofa1'), kind: 'sofa', zone, x: 135, y: 440, rotation: 90, scale: 1.0 },
+        { id: uid('sofa2'), kind: 'sofa', zone, x: 135, y: 690, rotation: 90, scale: 1.0 },
+        { id: uid('t1'), kind: 'tree', zone, x: 105, y: 115, rotation: 15, scale: 1.05 },
+        { id: uid('t2'), kind: 'tree', zone, x: 895, y: 115, rotation: 75, scale: 1.05 },
+        { id: uid('p1'), kind: 'planter', zone, x: 310, y: 910, rotation: 0, scale: 1.0 },
+        { id: uid('p2'), kind: 'planter', zone, x: 690, y: 910, rotation: 0, scale: 1.0 },
+      ]
+      changeActiveZoneMaterial('slate')
+    }
+    setProps([...keepOtherZones, ...nextProps])
+    flash(`Applied ${preset} layout — click Save 3D Plan to keep it!`)
+  }
+
   const SkyIcon = skyNow === 'night' ? Moon : skyNow === 'sunset' ? Sunset : Sun
 
   return (
-    <div
-      className="relative flex flex-col overflow-hidden rounded-2xl border shadow-[0_14px_40px_rgba(36,21,20,0.06)]"
-      style={{ backgroundColor: brand.surface, borderColor: brand.line }}
-    >
+    <div className="relative flex flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-[0_14px_40px_rgba(36,21,20,0.06)]">
       {/* Top Compact Toolbar */}
-      <div
-        className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2"
-        style={{ borderColor: brand.line, backgroundColor: brand.paper }}
-      >
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-paper px-4 py-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="mr-0.5 inline-flex items-center gap-1.5 rounded-full border border-[#cde0cc] bg-[#f3f8f2] px-2.5 py-0.5 text-[11px] font-semibold text-[#1f6a32]">
             <span className={cn('size-1.5 rounded-full bg-[#1f6a32]', liveState === 'live' && 'animate-pulse')} />
@@ -527,13 +579,10 @@ export function OwnerFloorMap({
                   className={cn(
                     'h-7.5 border px-3 text-[11.5px] font-semibold transition-colors',
                     canEditLayout && editMode && zones.length > 1 ? 'rounded-l-full border-r-0' : 'rounded-full',
-                    active ? 'text-white' : 'bg-white text-muted hover:text-ink',
-                  )}
-                  style={
                     active
-                      ? { backgroundColor: brand.ink, borderColor: brand.ink }
-                      : { borderColor: brand.line }
-                  }
+                      ? 'border-ink bg-ink text-white'
+                      : 'border-line bg-white text-muted hover:text-ink',
+                  )}
                 >
                   {z.name} <span className="ml-0.5 opacity-70">{count}</span>
                 </button>
@@ -544,11 +593,11 @@ export function OwnerFloorMap({
                     title={count > 0 ? `Remove ${count} table(s) first to delete ${z.name}` : `Delete ${z.name}`}
                     className={cn(
                       'inline-flex h-7.5 items-center rounded-r-full border px-2 text-[10px] transition-colors',
+                      active ? 'border-ink' : 'border-line',
                       count > 0
                         ? 'bg-white text-muted/45 hover:text-red'
                         : 'bg-white text-muted hover:bg-red/[0.06] hover:text-red',
                     )}
-                    style={{ borderColor: active ? brand.ink : brand.line }}
                   >
                     <Trash2 className="size-3" />
                   </button>
@@ -561,8 +610,7 @@ export function OwnerFloorMap({
             <button
               type="button"
               onClick={() => setShowAddZone(true)}
-              className="inline-flex h-7.5 items-center gap-1 rounded-full border border-dashed bg-white px-2.5 text-[11px] font-semibold text-muted hover:border-ink/40 hover:text-ink"
-              style={{ borderColor: brand.line }}
+              className="inline-flex h-7.5 items-center gap-1 rounded-full border border-dashed border-line bg-white px-2.5 text-[11px] font-semibold text-muted hover:border-ink/40 hover:text-ink"
             >
               <Plus className="size-3" /> Zone
             </button>
@@ -577,26 +625,23 @@ export function OwnerFloorMap({
               setTimeMode((m) => (m === 'auto' ? 'day' : m === 'day' ? 'sunset' : m === 'sunset' ? 'night' : 'auto'))
             }
             title="Cycle sky lighting (Auto IST → Day → Sunset → Night)"
-            className="inline-flex h-7.5 items-center gap-1.5 rounded-full border bg-white px-2.5 text-[11px] font-semibold text-ink hover:border-ink/40"
-            style={{ borderColor: brand.line }}
+            className="inline-flex h-7.5 items-center gap-1.5 rounded-full border border-line bg-white px-2.5 text-[11px] font-semibold text-ink hover:border-ink/40"
           >
-            <SkyIcon className="size-3.5" style={{ color: skyNow === 'night' ? '#4768a8' : '#d97706' }} />
+            <SkyIcon className="size-3.5" style={{ color: skyNow === 'night' ? '#7ea3f2' : '#d97706' }} />
             <span className="capitalize">{timeMode === 'auto' ? `IST · ${skyNow}` : timeMode}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setCameraCommand((c) => ({ kind: 'orbit', seq: c.seq + 1 }))}
-            className="inline-flex h-7.5 items-center gap-1 rounded-full border bg-white px-2.5 text-[11px] font-semibold text-ink hover:border-ink/40"
-            style={{ borderColor: brand.line }}
+            className="inline-flex h-7.5 items-center gap-1 rounded-full border border-line bg-white px-2.5 text-[11px] font-semibold text-ink hover:border-ink/40"
           >
             <Compass className="size-3.5" /> 3D
           </button>
           <button
             type="button"
             onClick={() => setCameraCommand((c) => ({ kind: 'top', seq: c.seq + 1 }))}
-            className="inline-flex h-7.5 items-center gap-1 rounded-full border bg-white px-2.5 text-[11px] font-semibold text-ink hover:border-ink/40"
-            style={{ borderColor: brand.line }}
+            className="inline-flex h-7.5 items-center gap-1 rounded-full border border-line bg-white px-2.5 text-[11px] font-semibold text-ink hover:border-ink/40"
           >
             <Layers className="size-3.5" /> Top
           </button>
@@ -610,7 +655,7 @@ export function OwnerFloorMap({
                   setPlacingProp(null)
                   setSelectedEntity(null)
                 }}
-                className="dg-btn dg-btn-outline dg-btn-sm bg-white"
+                className="dg-btn dg-btn-outline dg-btn-sm"
               >
                 Done
               </button>
@@ -641,8 +686,7 @@ export function OwnerFloorMap({
               <button
                 type="button"
                 onClick={() => setEditMode(true)}
-                className="inline-flex h-7.5 items-center gap-1.5 rounded-full border bg-white px-3 text-[11.5px] font-semibold text-ink hover:border-ink/40"
-                style={{ borderColor: brand.line }}
+                className="inline-flex h-7.5 items-center gap-1.5 rounded-full border border-line bg-white px-3 text-[11.5px] font-semibold text-ink hover:border-ink/40"
               >
                 <Move className="size-3.5" /> Design &amp; Decor
               </button>
@@ -653,13 +697,10 @@ export function OwnerFloorMap({
 
       {/* Decor & Floor Surface Bar (ONLY visible in Design & Decor mode — clean wrapping!) */}
       {editMode ? (
-        <div
-          className="flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2"
-          style={{ borderColor: brand.line, backgroundColor: `${brand.primary}08` }}
-        >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-paper/60 px-4 py-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-ink">
-              <Trees className="size-3.5" style={{ color: brand.primary }} /> Decor:
+              <Trees className="size-3.5 text-red" /> Decor:
             </span>
             {FLOOR_PROP_CATALOG.map((p) => {
               const active = placingProp === p.kind
@@ -670,13 +711,8 @@ export function OwnerFloorMap({
                   onClick={() => setPlacingProp(active ? null : p.kind)}
                   className={cn(
                     'h-7 rounded-full border px-2.5 text-[11px] font-medium transition-colors',
-                    active ? 'text-white shadow-xs' : 'bg-white text-ink hover:border-ink/40',
+                    active ? 'border-red bg-red text-white shadow-xs' : 'border-line bg-white text-ink hover:border-ink/40',
                   )}
-                  style={
-                    active
-                      ? { backgroundColor: brand.primary, borderColor: brand.primary }
-                      : { borderColor: brand.line }
-                  }
                 >
                   {p.label}
                 </button>
@@ -684,21 +720,47 @@ export function OwnerFloorMap({
             })}
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <span className="text-[11px] font-semibold text-muted">Floor:</span>
-            {FLOOR_MATERIALS.map((m) => (
-              <button
-                key={m.key}
-                type="button"
-                title={m.label}
-                onClick={() => changeActiveZoneMaterial(m.key)}
-                className={cn(
-                  'size-5.5 rounded-full border-2 transition-transform hover:scale-110',
-                  activeZone.floorMaterial === m.key ? 'scale-110 border-ink' : 'border-white',
-                )}
-                style={{ backgroundColor: m.color }}
-              />
-            ))}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1">
+              <span className="mr-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-muted">
+                <Sparkles className="size-3 text-amber-500" /> Style Room:
+              </span>
+              {(['courtyard', 'bistro', 'lounge'] as const).map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => applyAutoDecorPreset(preset)}
+                  className="h-6.5 rounded-full border border-line bg-white px-2.5 text-[10.5px] font-semibold capitalize text-ink hover:border-red hover:text-red"
+                >
+                  {preset}
+                </button>
+              ))}
+              {zoneProps.length > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => applyAutoDecorPreset('clear')}
+                  className="h-6.5 rounded-full border border-line bg-white px-2 text-[10.5px] font-medium text-muted hover:text-red"
+                >
+                  Clear
+                </button>
+              ) : null}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] font-semibold text-muted">Floor:</span>
+              {FLOOR_MATERIALS.map((m) => (
+                <button
+                  key={m.key}
+                  type="button"
+                  title={m.label}
+                  onClick={() => changeActiveZoneMaterial(m.key)}
+                  className={cn(
+                    'size-5.5 rounded-full border-2 transition-transform hover:scale-110',
+                    activeZone.floorMaterial === m.key ? 'scale-110 border-ink' : 'border-line',
+                  )}
+                  style={{ backgroundColor: m.color }}
+                />
+              ))}
+            </div>
           </div>
         </div>
       ) : null}
@@ -706,10 +768,9 @@ export function OwnerFloorMap({
       {notice ? (
         <div
           className={cn(
-            'flex items-center justify-between border-b px-4 py-1.5 text-[12px] font-medium',
+            'flex items-center justify-between border-b border-line px-4 py-1.5 text-[12px] font-medium',
             notice.ok ? 'bg-[#edf7ef] text-[#1f6a32]' : 'bg-red/[0.06] text-red',
           )}
-          style={{ borderColor: brand.line }}
         >
           <span>{notice.text}</span>
           <button type="button" onClick={() => setNotice(null)}>
@@ -746,13 +807,10 @@ export function OwnerFloorMap({
 
         {/* Floating Side Drawer (hidden in normal full-tab view!) */}
         {showInspector && (selectedProp || selectedTable) ? (
-          <aside
-            className="absolute bottom-3 right-3 top-3 z-20 flex w-[300px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-2xl border bg-white/95 p-4 shadow-2xl backdrop-blur-md"
-            style={{ borderColor: brand.line }}
-          >
+          <aside className="absolute bottom-3 right-3 top-3 z-20 flex w-[300px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-2xl border border-line bg-white/95 p-4 shadow-2xl backdrop-blur-md">
             {selectedProp ? (
               <div className="grid gap-3.5">
-                <div className="flex items-start justify-between border-b pb-2.5" style={{ borderColor: brand.line }}>
+                <div className="flex items-start justify-between border-b border-line pb-2.5">
                   <div>
                     <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-muted">3D Decor</p>
                     <h2 className="text-[17px] font-semibold capitalize text-ink">
@@ -766,16 +824,14 @@ export function OwnerFloorMap({
                         setProps((prev) => prev.filter((p) => p.id !== selectedProp.id))
                         setSelectedEntity(null)
                       }}
-                      className="inline-flex size-7 items-center justify-center rounded-md border text-muted hover:text-red"
-                      style={{ borderColor: brand.line }}
+                      className="inline-flex size-7 items-center justify-center rounded-md border border-line text-muted hover:text-red"
                     >
                       <Trash2 className="size-3.5" />
                     </button>
                     <button
                       type="button"
                       onClick={() => setSelectedEntity(null)}
-                      className="inline-flex size-7 items-center justify-center rounded-md border text-muted hover:text-ink"
-                      style={{ borderColor: brand.line }}
+                      className="inline-flex size-7 items-center justify-center rounded-md border border-line text-muted hover:text-ink"
                     >
                       <X className="size-3.5" />
                     </button>
@@ -805,13 +861,13 @@ export function OwnerFloorMap({
                         prev.map((p) => (p.id === selectedProp.id ? { ...p, scale: Number(e.target.value) } : p)),
                       )
                     }
-                    className="accent-ink"
+                    className="accent-red"
                   />
                 </label>
               </div>
             ) : selectedTable ? (
               <div className="flex flex-1 flex-col gap-3 overflow-hidden">
-                <div className="flex items-start justify-between gap-2 border-b pb-2.5" style={{ borderColor: brand.line }}>
+                <div className="flex items-start justify-between gap-2 border-b border-line pb-2.5">
                   <div>
                     <div className="flex items-center gap-2">
                       <h2 className="font-mono text-[17px] font-bold text-ink">Table {selectedTable.label}</h2>
@@ -829,8 +885,7 @@ export function OwnerFloorMap({
                   <div className="flex gap-1">
                     <Link
                       href={`/dashboard/qr?table=${encodeURIComponent(selectedTable.qrCode)}`}
-                      className="inline-flex size-7 items-center justify-center rounded-md border text-muted hover:text-ink"
-                      style={{ borderColor: brand.line }}
+                      className="inline-flex size-7 items-center justify-center rounded-md border border-line text-muted hover:text-ink"
                       title="Design Table QR"
                     >
                       <QrCode className="size-3.5" />
@@ -838,8 +893,7 @@ export function OwnerFloorMap({
                     <button
                       type="button"
                       onClick={() => copyQr(selectedTable)}
-                      className="inline-flex size-7 items-center justify-center rounded-md border text-muted hover:text-ink"
-                      style={{ borderColor: brand.line }}
+                      className="inline-flex size-7 items-center justify-center rounded-md border border-line text-muted hover:text-ink"
                     >
                       {copiedId === selectedTable.id ? <Check className="size-3.5 text-[#1f6a32]" /> : <Copy className="size-3.5" />}
                     </button>
@@ -847,8 +901,7 @@ export function OwnerFloorMap({
                       <button
                         type="button"
                         onClick={() => deleteTable(selectedTable)}
-                        className="inline-flex size-7 items-center justify-center rounded-md border text-muted hover:text-red"
-                        style={{ borderColor: brand.line }}
+                        className="inline-flex size-7 items-center justify-center rounded-md border border-line text-muted hover:text-red"
                       >
                         <Trash2 className="size-3.5" />
                       </button>
@@ -856,8 +909,7 @@ export function OwnerFloorMap({
                     <button
                       type="button"
                       onClick={() => setSelectedEntity(null)}
-                      className="inline-flex size-7 items-center justify-center rounded-md border text-muted hover:text-ink"
-                      style={{ borderColor: brand.line }}
+                      className="inline-flex size-7 items-center justify-center rounded-md border border-line text-muted hover:text-ink"
                     >
                       <X className="size-3.5" />
                     </button>
@@ -865,7 +917,7 @@ export function OwnerFloorMap({
                 </div>
 
                 {editMode ? (
-                  <div className="grid gap-2 rounded-xl border p-2.5" style={{ borderColor: brand.line, backgroundColor: brand.paper }}>
+                  <div className="grid gap-2 rounded-xl border border-line bg-paper p-2.5">
                     <div className="grid grid-cols-4 gap-1">
                       {(['square', 'round', 'rect', 'booth'] as const).map((shape) => (
                         <button
@@ -874,8 +926,10 @@ export function OwnerFloorMap({
                           onClick={() =>
                             setTables((prev) => prev.map((t) => (t.id === selectedTable.id ? { ...t, shape } : t)))
                           }
-                          className={cn('h-6.5 rounded border text-[10px] font-medium capitalize', selectedTable.shape === shape ? 'text-white' : 'bg-white text-muted')}
-                          style={selectedTable.shape === shape ? { backgroundColor: brand.primary, borderColor: brand.primary } : { borderColor: brand.line }}
+                          className={cn(
+                            'h-6.5 rounded border text-[10px] font-medium capitalize',
+                            selectedTable.shape === shape ? 'border-red bg-red text-white' : 'border-line bg-white text-muted',
+                          )}
                         >
                           {shape}
                         </button>
@@ -910,25 +964,28 @@ export function OwnerFloorMap({
                 {selectedSession ? (
                   <>
                     <div className="grid grid-cols-2 gap-2">
-                      <div className="rounded-lg border p-2" style={{ borderColor: brand.line, backgroundColor: brand.paper }}>
+                      <div className="rounded-lg border border-line bg-paper p-2">
                         <p className="text-[9.5px] uppercase text-muted">Bill</p>
                         <p className="font-mono text-[16px] font-bold text-ink">{formatInr(selectedSession.totalInr)}</p>
                       </div>
-                      <div className="rounded-lg border p-2" style={{ borderColor: brand.line, backgroundColor: brand.paper }}>
+                      <div className="rounded-lg border border-line bg-paper p-2">
                         <p className="text-[9.5px] uppercase text-muted">Seated</p>
-                        <p className="font-mono text-[16px] font-bold" style={{ color: brand.primary }}>{formatDwell(selectedSession.openedAt)}</p>
+                        <p className="font-mono text-[16px] font-bold text-red">{formatDwell(selectedSession.openedAt)}</p>
                       </div>
                     </div>
                     <div className="no-scrollbar flex-1 space-y-2 overflow-y-auto">
                       {selectedOrders.map((ord) => (
-                        <div key={ord.id} className="rounded-lg border p-2.5 text-[11px]" style={{ borderColor: brand.line, backgroundColor: brand.paper }}>
+                        <div key={ord.id} className="rounded-lg border border-line bg-paper p-2.5 text-[11px]">
                           <div className="flex justify-between font-mono font-semibold text-ink">
                             <span>{ord.orderNumber}</span>
                             <span>{formatInr(ord.totalInr)}</span>
                           </div>
                           <div className="mt-1.5 flex gap-1">
                             {ORDER_PIPELINE.map((st, sIdx) => (
-                              <span key={st.key} className="h-1 flex-1 rounded-full" style={{ backgroundColor: sIdx <= pipelineIdx(ord.status) ? brand.primary : brand.line }} />
+                              <span
+                                key={st.key}
+                                className={cn('h-1 flex-1 rounded-full', sIdx <= pipelineIdx(ord.status) ? 'bg-red' : 'bg-line')}
+                              />
                             ))}
                           </div>
                           <ul className="mt-1.5 space-y-0.5 text-ink">
@@ -942,7 +999,7 @@ export function OwnerFloorMap({
                         </div>
                       ))}
                     </div>
-                    <div className="grid gap-1.5 border-t pt-2.5" style={{ borderColor: brand.line }}>
+                    <div className="grid gap-1.5 border-t border-line pt-2.5">
                       <div className="grid grid-cols-2 gap-1.5">
                         <Link href={`/dashboard/tables/${selectedSession.id}/bill`} className="dg-btn dg-btn-outline dg-btn-sm">
                           <ReceiptText className="size-3.5" /> Bill
@@ -983,15 +1040,12 @@ export function OwnerFloorMap({
       </div>
 
       {/* Bottom Compact Summary Strip */}
-      <div
-        className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-2"
-        style={{ borderColor: brand.line, backgroundColor: brand.paper }}
-      >
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-paper px-4 py-2">
         <div className="flex flex-wrap items-center gap-4">
           <div className="flex items-center gap-2">
             <svg width="32" height="32" viewBox="0 0 40 40" className="-rotate-90">
-              <circle cx="20" cy="20" r="16" fill="none" stroke={brand.line} strokeWidth="3.5" />
-              <circle cx="20" cy="20" r="16" fill="none" stroke={brand.primary} strokeWidth="3.5" strokeLinecap="round" strokeDasharray={ringCirc} strokeDashoffset={ringCirc * (1 - occupancyPct / 100)} />
+              <circle cx="20" cy="20" r="16" fill="none" stroke="var(--line)" strokeWidth="3.5" />
+              <circle cx="20" cy="20" r="16" fill="none" stroke="var(--red)" strokeWidth="3.5" strokeLinecap="round" strokeDasharray={ringCirc} strokeDashoffset={ringCirc * (1 - occupancyPct / 100)} />
             </svg>
             <div>
               <p className="font-mono text-[12.5px] font-bold leading-none tabular-nums text-ink">{occupancyPct}%</p>

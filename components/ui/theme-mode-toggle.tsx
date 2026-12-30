@@ -17,7 +17,8 @@ export function ThemeModeToggle({ className }: { className?: string }) {
     return () => mq.removeEventListener?.('change', onChange)
   }, [])
 
-  const isDark = theme.mode === 'dark' || (theme.mode === 'system' && systemDark)
+  const isDark =
+    theme.mode === 'dark' || theme.mode === 'black' || (theme.mode === 'system' && systemDark)
 
   return (
     <button
