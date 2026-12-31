@@ -3,45 +3,10 @@
 import { Suspense, useEffect, useRef, useState } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
 
-function isNextInternalFetch(input: RequestInfo | URL, init?: RequestInit): boolean {
-  try {
-    const urlStr =
-      typeof input === 'string'
-        ? input
-        : input instanceof URL
-          ? input.toString()
-          : input.url
-    const url = new URL(urlStr, window.location.href)
-    if (url.searchParams.has('_rsc')) return true
-    if (!url.pathname.startsWith('/api/')) return true
-    if (url.pathname.includes('/orders/version') || url.pathname.includes('/health')) return true
-
-    const headers = init?.headers
-    if (headers) {
-      const hasHeader = (name: string) => {
-        if (headers instanceof Headers) return headers.has(name)
-        if (Array.isArray(headers)) return headers.some(([k]) => k.toLowerCase() === name)
-        return Object.keys(headers).some((k) => k.toLowerCase() === name)
-      }
-      if (
-        hasHeader('rsc') ||
-        hasHeader('next-router-prefetch') ||
-        hasHeader('next-router-state-tree')
-      ) {
-        return true
-      }
-    }
-    return false
-  } catch {
-    return true
-  }
-}
-
 /**
- * Single smooth brand-themed top progress bar:
- * - Starts ONCE when an internal link is clicked and stays active until the route renders.
- * - Ignores Next.js internal RSC / prefetch fetches so it never flashes 3–4 times.
- * - Also tracks user-triggered `/api/*` requests with a small debounce.
+ * Navigation-only top progress bar:
+ * - Starts ONCE when an internal link is clicked and finishes when the route renders.
+ * - Background API fetches, realtime syncs, polling, and optimistic mutations stay 100% silent.
  */
 function TopProgressInner() {
   const pathname = usePathname()
@@ -50,20 +15,14 @@ function TopProgressInner() {
   const [visible, setVisible] = useState(false)
 
   const navPendingRef = useRef(false)
-  const apiCountRef = useRef(0)
   const tickTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
-  const finishTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const safetyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
-  function clearAllTimers() {
+  function clearTimers() {
     if (tickTimerRef.current) {
       clearInterval(tickTimerRef.current)
       tickTimerRef.current = null
-    }
-    if (finishTimerRef.current) {
-      clearTimeout(finishTimerRef.current)
-      finishTimerRef.current = null
     }
     if (hideTimerRef.current) {
       clearTimeout(hideTimerRef.current)
@@ -75,38 +34,32 @@ function TopProgressInner() {
     }
   }
 
-  function ensureRunning() {
-    if (finishTimerRef.current) {
-      clearTimeout(finishTimerRef.current)
-      finishTimerRef.current = null
-    }
+  function startBar() {
     if (hideTimerRef.current) {
       clearTimeout(hideTimerRef.current)
       hideTimerRef.current = null
     }
-
     setVisible(true)
-    setProgress((p) => (p > 8 && p < 88 ? p : 14))
+    setProgress(16)
 
     if (!tickTimerRef.current) {
       tickTimerRef.current = setInterval(() => {
         setProgress((prev) => {
-          if (prev >= 90) return prev
-          const step = prev < 40 ? 9 : prev < 70 ? 4 : 1.2
-          return Math.min(90, prev + step)
+          if (prev >= 88) return prev
+          const step = prev < 45 ? 10 : prev < 72 ? 4 : 1
+          return Math.min(88, prev + step)
         })
-      }, 200)
+      }, 180)
     }
 
     if (safetyTimerRef.current) clearTimeout(safetyTimerRef.current)
     safetyTimerRef.current = setTimeout(() => {
       navPendingRef.current = false
-      apiCountRef.current = 0
-      completeNow()
-    }, 10_000)
+      finishBar()
+    }, 8_000)
   }
 
-  function completeNow() {
+  function finishBar() {
     if (tickTimerRef.current) {
       clearInterval(tickTimerRef.current)
       tickTimerRef.current = null
@@ -119,24 +72,13 @@ function TopProgressInner() {
     hideTimerRef.current = setTimeout(() => {
       setVisible(false)
       setProgress(0)
-    }, 240)
+    }, 220)
   }
 
-  function maybeFinish() {
-    if (navPendingRef.current || apiCountRef.current > 0) return
-    if (finishTimerRef.current) clearTimeout(finishTimerRef.current)
-    finishTimerRef.current = setTimeout(() => {
-      if (!navPendingRef.current && apiCountRef.current === 0) {
-        completeNow()
-      }
-    }, 180)
-  }
-
-  // Route finished rendering → finish the single navigation bar!
   useEffect(() => {
-    if (navPendingRef.current || visible) {
+    if (navPendingRef.current) {
       navPendingRef.current = false
-      maybeFinish()
+      finishBar()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname, searchParams?.toString()])
@@ -166,38 +108,19 @@ function TopProgressInner() {
         if (dest.pathname === window.location.pathname && dest.search === window.location.search) {
           return
         }
-        // Start ONCE per navigation click!
         if (!navPendingRef.current) {
           navPendingRef.current = true
-          ensureRunning()
+          startBar()
         }
       } catch {
-        // ignore invalid href
-      }
-    }
-
-    const origFetch = window.fetch.bind(window)
-    window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-      const shouldTrack = !isNextInternalFetch(input, init)
-      if (shouldTrack) {
-        apiCountRef.current += 1
-        if (!navPendingRef.current) ensureRunning()
-      }
-      try {
-        return await origFetch(input, init)
-      } finally {
-        if (shouldTrack) {
-          apiCountRef.current = Math.max(0, apiCountRef.current - 1)
-          maybeFinish()
-        }
+        /* ignore invalid href */
       }
     }
 
     document.addEventListener('click', onClick, true)
     return () => {
       document.removeEventListener('click', onClick, true)
-      window.fetch = origFetch
-      clearAllTimers()
+      clearTimers()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -205,17 +128,12 @@ function TopProgressInner() {
   if (!visible && progress === 0) return null
 
   return (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none fixed inset-x-0 top-0 z-[9999] h-[3px]"
-    >
+    <div aria-hidden="true" className="pointer-events-none fixed inset-x-0 top-0 z-[9999] h-[2.5px] print:hidden">
       <div
         className="h-full transition-all duration-200 ease-out"
         style={{
           width: `${progress}%`,
           backgroundColor: 'var(--dg-brand-color, var(--red, #800e16))',
-          boxShadow:
-            '0 0 10px color-mix(in srgb, var(--dg-brand-color, var(--red, #800e16)) 55%, transparent)',
           opacity: visible ? 1 : 0,
         }}
       />

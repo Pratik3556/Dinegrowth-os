@@ -227,8 +227,23 @@ export function WaiterPortal({
     reason?: string,
     markAsWaste?: boolean,
   ): Promise<{ ok: boolean; error?: string }> {
-    setBusyId(orderId)
+    // Optimistic instant update — rolls back cleanly if the server rejects!
+    const prevOrders = orders
+    const prevSessions = sessions
     setActionError('')
+    setOrders((cur) =>
+      cur.map((o) =>
+        o.id === orderId
+          ? {
+              ...o,
+              status: status as OrderWithItems['status'],
+              verifiedAt: status === 'sent_to_kitchen' ? new Date().toISOString() : o.verifiedAt,
+              servedAt: status === 'served' ? new Date().toISOString() : o.servedAt,
+            }
+          : o,
+      ),
+    )
+
     try {
       const res = await fetch(`/api/orders/${orderId}`, {
         method: 'PATCH',
@@ -237,15 +252,20 @@ export function WaiterPortal({
       })
       if (!res.ok) {
         const d = (await res.json().catch(() => ({}))) as { error?: string }
-        const msg = d.error ?? 'Action failed.'
+        const msg = d.error ?? 'Action failed — reverted.'
+        setOrders(prevOrders)
+        setSessions(prevSessions)
         setActionError(msg)
-        await refreshAll(false)
         return { ok: false, error: msg }
       }
-      await refreshAll(false)
+      void refreshAll(false)
       return { ok: true }
-    } finally {
-      setBusyId(null)
+    } catch {
+      setOrders(prevOrders)
+      setSessions(prevSessions)
+      const msg = 'Connection issue — reverted.'
+      setActionError(msg)
+      return { ok: false, error: msg }
     }
   }
 
@@ -275,8 +295,9 @@ export function WaiterPortal({
   }
 
   async function markSessionPaid(sessionId: string) {
-    setBusyId(sessionId)
+    const prevSessions = sessions
     setActionError('')
+    setSessions((cur) => cur.filter((s) => s.id !== sessionId))
     try {
       const res = await fetch(`/api/orders/${sessionId}`, {
         method: 'PATCH',
@@ -285,25 +306,35 @@ export function WaiterPortal({
       })
       if (!res.ok) {
         const d = (await res.json().catch(() => ({}))) as { error?: string }
+        setSessions(prevSessions)
         setActionError(d.error ?? 'Cannot mark paid yet — all orders must be served first.')
+        return
       }
-      await refreshAll(false)
-    } finally {
-      setBusyId(null)
+      void refreshAll(false)
+    } catch {
+      setSessions(prevSessions)
+      setActionError('Connection issue — bill was not closed.')
     }
   }
 
   async function resolveRequest(reqId: string) {
-    setBusyId(reqId)
+    const prevRequests = requests
+    setRequests((cur) => cur.filter((r) => r.id !== reqId))
     try {
-      await fetch(`/api/orders/${reqId}`, {
+      const res = await fetch(`/api/orders/${reqId}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ resolveRequestId: reqId }),
       })
-      await refreshAll(false)
-    } finally {
-      setBusyId(null)
+      if (!res.ok) {
+        setRequests(prevRequests)
+        setActionError('Could not dismiss alert — reverted.')
+        return
+      }
+      void refreshAll(false)
+    } catch {
+      setRequests(prevRequests)
+      setActionError('Connection issue — alert restored.')
     }
   }
 

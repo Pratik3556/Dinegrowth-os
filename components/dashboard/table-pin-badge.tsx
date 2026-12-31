@@ -1,4 +1,7 @@
-import { KeyRound } from 'lucide-react'
+'use client'
+
+import { useState } from 'react'
+import { Check, Copy, KeyRound } from 'lucide-react'
 
 export function TablePinBadge({
   pin,
@@ -7,29 +10,37 @@ export function TablePinBadge({
   pin: string
   minutesRemaining: number
 }) {
+  const [copied, setCopied] = useState(false)
   const hours = Math.floor(minutesRemaining / 60)
   const mins = minutesRemaining % 60
   const refreshLabel = hours > 0 ? `${hours}h ${mins}m` : `${mins}m`
 
+  function copyPin() {
+    void navigator.clipboard.writeText(pin)
+    setCopied(true)
+    setTimeout(() => setCopied(false), 1400)
+  }
+
   return (
-    <div
-      className="inline-flex items-center gap-3 rounded-xl border border-line bg-white px-3.5 py-2 shadow-[0_1px_2px_rgba(36,21,20,0.03)]"
-      title="Share this 4-digit PIN with seated guests so they can unlock ordering at their table. It refreshes automatically."
+    <button
+      type="button"
+      onClick={copyPin}
+      title="Click to copy the 4-digit PIN for seated guests. Refreshes automatically."
+      className="inline-flex h-8 items-center gap-2 rounded-lg border border-line bg-white px-2.5 text-[12px] text-ink transition-colors hover:border-ink/40"
     >
-      <span className="flex size-8 items-center justify-center rounded-lg bg-red/[0.08] text-red">
-        <KeyRound className="size-4" aria-hidden="true" />
+      <KeyRound className="size-3.5 text-muted" aria-hidden="true" />
+      <span className="text-[11px] font-medium text-muted">PIN</span>
+      <span className="font-sans text-[14px] font-semibold tracking-[0.12em] text-ink tabular-nums">
+        {pin}
       </span>
-      <div className="leading-tight">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.09em] text-muted">
-          Table Dining PIN
-        </p>
-        <p className="font-mono text-[19px] font-bold tracking-[0.2em] text-ink tabular-nums">
-          {pin}
-        </p>
-      </div>
-      <span className="rounded-full border border-line bg-paper px-2 py-0.5 font-mono text-[10px] font-semibold text-muted">
+      <span className="rounded bg-paper px-1.5 py-0.5 text-[10px] font-medium text-muted tabular-nums">
         {refreshLabel}
       </span>
-    </div>
+      {copied ? (
+        <Check className="size-3 text-[#1f6a32]" aria-hidden="true" />
+      ) : (
+        <Copy className="size-3 text-muted/70" aria-hidden="true" />
+      )}
+    </button>
   )
 }

@@ -4,39 +4,25 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import {
-  Activity,
   Check,
   CheckCircle2,
-  ChefHat,
   Circle,
-  Coffee,
-  Compass,
   Copy,
   ExternalLink,
   Info,
-  KeyRound,
-  Layers,
   Loader2,
   Maximize2,
   Minimize2,
-  Moon,
-  Move,
-  Play,
   Plus,
   Printer,
   QrCode,
   ReceiptText,
   RotateCw,
   Save,
+  SlidersHorizontal,
   Sparkles,
-  Sun,
-  Sunset,
   Trash2,
   Trees,
-  Users,
-  UtensilsCrossed,
-  Volume2,
-  VolumeX,
   X,
 } from 'lucide-react'
 import {
@@ -49,6 +35,7 @@ import {
 import {
   FloorActivityDrawer,
   FloorCancelOrderModal,
+  FloorControlsModal,
   FloorInfoModal,
   FloorKitchenDrawer,
   FloorOrderModal,
@@ -218,6 +205,7 @@ export function OwnerFloorMap({
   const [busyQrLabel, setBusyQrLabel] = useState<string | null>(null)
 
   // Modals
+  const [showControlsModal, setShowControlsModal] = useState(false)
   const [showInfoModal, setShowInfoModal] = useState(false)
   const [orderModalTable, setOrderModalTable] = useState<string | null>(null)
   const [cancelOrderTarget, setCancelOrderTarget] = useState<OrderWithItems | null>(null)
@@ -237,7 +225,7 @@ export function OwnerFloorMap({
 
   const canVoidPostPrep = userRole === 'owner' || userRole === 'manager'
   const anyModalOpen =
-    showInfoModal || showAddZone || showAddTable || orderModalTable !== null || cancelOrderTarget !== null
+    showControlsModal || showInfoModal || showAddZone || showAddTable || orderModalTable !== null || cancelOrderTarget !== null
 
   // Sync native browser fullscreen (pressing Esc exits automatically & keeps document.body portals visible!)
   useEffect(() => {
@@ -252,29 +240,72 @@ export function OwnerFloorMap({
     return () => document.removeEventListener('fullscreenchange', onFsChange)
   }, [isFullscreen])
 
-  // Escape closes open drawers first; exits fallback fullscreen when nothing else is open
+  // Single-key shortcuts across the Floor Map (disabled while typing inside inputs/modals!)
   useEffect(() => {
-    if (!isFullscreen || anyModalOpen) return
-    const prevOverflow = document.body.style.overflow
-    document.body.style.overflow = 'hidden'
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      if (selectedEntity || activityOpen || kitchenOpen) {
-        setSelectedEntity(null)
-        setActivityOpen(false)
-        setKitchenOpen(false)
+      if (e.metaKey || e.ctrlKey || e.altKey) return
+      const target = e.target as HTMLElement | null
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
         return
       }
-      if (!document.fullscreenElement) {
-        setIsFullscreen(false)
+      if (e.key === 'Escape') {
+        if (anyModalOpen) return
+        if (selectedEntity || activityOpen || kitchenOpen) {
+          setSelectedEntity(null)
+          setActivityOpen(false)
+          setKitchenOpen(false)
+          return
+        }
+        if (isFullscreen && !document.fullscreenElement) {
+          setIsFullscreen(false)
+        }
+        return
+      }
+      if (anyModalOpen) return
+      const k = e.key.toLowerCase()
+      if (k === 'c' || k === '/') {
+        e.preventDefault()
+        setShowControlsModal(true)
+      } else if (k === 'i') {
+        e.preventDefault()
+        setShowInfoModal(true)
+      } else if (k === 'k') {
+        e.preventDefault()
+        setKitchenOpen((o) => !o)
+      } else if (k === 'a') {
+        e.preventDefault()
+        setSelectedEntity(null)
+        setActivityOpen((o) => !o)
+      } else if (k === 'o' && menuItems.length > 0) {
+        e.preventDefault()
+        setOrderModalTable(selectedTable?.label ?? tables[0]?.label ?? '')
+      } else if (k === 'd' && canEditLayout) {
+        e.preventDefault()
+        setEditMode((m) => !m)
+      } else if (k === 'f') {
+        e.preventDefault()
+        toggleFullscreen()
+      } else if (k === 't') {
+        e.preventDefault()
+        setCameraCommand((c) => ({ kind: c.kind === 'top' ? 'orbit' : 'top', seq: c.seq + 1 }))
+      } else if (k === 'm') {
+        e.preventDefault()
+        setSoundOn((s) => !s)
       }
     }
     window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  // Lock body scroll during fullscreen
+  useEffect(() => {
+    if (!isFullscreen) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
     return () => {
       document.body.style.overflow = prevOverflow
-      window.removeEventListener('keydown', onKey)
     }
-  }, [isFullscreen, anyModalOpen, selectedEntity, activityOpen, kitchenOpen])
+  }, [isFullscreen])
 
   function toggleFullscreen() {
     if (!isFullscreen) {
@@ -436,8 +467,34 @@ export function OwnerFloorMap({
     bill: { text: 'Bill requested', color: '#b42334', bg: '#fbf0f1' },
   }
 
+  // Optimistic instant updates — zero lag, rolls back cleanly if server fails!
   async function updateOrderPatch(orderId: string, body: Record<string, unknown>) {
-    setBusyId(orderId)
+    const prevOrders = orders
+    setOrders((cur) =>
+      cur.map((o) => {
+        if (o.id !== orderId) return o
+        if (typeof body.status === 'string') {
+          return {
+            ...o,
+            status: body.status as OrderWithItems['status'],
+            verifiedAt: body.status === 'sent_to_kitchen' ? new Date().toISOString() : o.verifiedAt,
+            kitchenStartedAt: body.status === 'preparing' ? new Date().toISOString() : o.kitchenStartedAt,
+            readyAt: body.status === 'ready' ? new Date().toISOString() : o.readyAt,
+            servedAt: body.status === 'served' ? new Date().toISOString() : o.servedAt,
+          }
+        }
+        if (typeof body.toggleItemId === 'string') {
+          return {
+            ...o,
+            items: o.items.map((it) =>
+              it.id === body.toggleItemId ? { ...it, prepared: Boolean(body.prepared) } : it,
+            ),
+          }
+        }
+        return o
+      }),
+    )
+
     try {
       const res = await fetch(`/api/orders/${orderId}`, {
         method: 'PATCH',
@@ -446,19 +503,20 @@ export function OwnerFloorMap({
       })
       if (!res.ok) {
         const d = (await res.json().catch(() => ({}))) as { error?: string }
-        flash(d.error ?? 'Could not update order.', false)
+        setOrders(prevOrders)
+        flash(d.error ?? 'Could not update order — reverted.', false)
         return
       }
-      await refreshData(false)
+      void refreshData(false)
     } catch {
-      flash('Network error while updating order.', false)
-    } finally {
-      setBusyId(null)
+      setOrders(prevOrders)
+      flash('Connection issue — reverted.', false)
     }
   }
 
   async function confirmCancelOrder(orderId: string, reason: string, markAsWaste: boolean) {
-    setBusyId(orderId)
+    const prevOrders = orders
+    setOrders((cur) => cur.map((o) => (o.id === orderId ? { ...o, status: 'cancelled' } : o)))
     try {
       const res = await fetch(`/api/orders/${orderId}`, {
         method: 'PATCH',
@@ -467,20 +525,21 @@ export function OwnerFloorMap({
       })
       if (!res.ok) {
         const d = (await res.json().catch(() => ({}))) as { error?: string }
+        setOrders(prevOrders)
         return { ok: false, error: d.error ?? 'Could not cancel order.' }
       }
-      await refreshData(false)
+      void refreshData(false)
       flash('Order cancelled.')
       return { ok: true }
     } catch {
-      return { ok: false, error: 'Network error.' }
-    } finally {
-      setBusyId(null)
+      setOrders(prevOrders)
+      return { ok: false, error: 'Connection issue — reverted.' }
     }
   }
 
   async function resolveServiceRequest(requestId: string) {
-    setBusyId(requestId)
+    const prevRequests = serviceRequests
+    setServiceRequests((cur) => cur.filter((r) => r.id !== requestId))
     try {
       const res = await fetch(`/api/orders/${requestId}`, {
         method: 'PATCH',
@@ -488,22 +547,31 @@ export function OwnerFloorMap({
         body: JSON.stringify({ resolveRequestId: requestId }),
       })
       if (!res.ok) {
-        flash('Could not clear ping.', false)
+        setServiceRequests(prevRequests)
+        flash('Could not clear alert — reverted.', false)
         return
       }
-      await refreshData(false)
-    } finally {
-      setBusyId(null)
+      void refreshData(false)
+    } catch {
+      setServiceRequests(prevRequests)
+      flash('Connection issue — alert restored.', false)
     }
   }
 
   async function toggleStock(itemId: string, nextVal: boolean) {
-    const res = await fetch(`/api/orders/${itemId}`, {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ toggleMenuItemId: itemId, isAvailable: nextVal }),
-    })
-    if (res.ok) {
+    const prevStock = stockItems
+    setStockItems((cur) => cur.map((s) => (s.id === itemId ? { ...s, isAvailable: nextVal } : s)))
+    try {
+      const res = await fetch(`/api/orders/${itemId}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ toggleMenuItemId: itemId, isAvailable: nextVal }),
+      })
+      if (!res.ok) {
+        setStockItems(prevStock)
+        flash('Could not update stock — reverted.', false)
+        return
+      }
       const data = (await res.json().catch(() => ({}))) as {
         item?: { isAvailable: boolean; dailyStock: number | null; stockRemaining: number | null }
       }
@@ -519,17 +587,29 @@ export function OwnerFloorMap({
             : s,
         ),
       )
+    } catch {
+      setStockItems(prevStock)
+      flash('Connection issue — stock reverted.', false)
     }
   }
 
   async function adjustStock(itemId: string, nextQty: number) {
     const clamped = Math.max(0, Math.min(999, Math.round(nextQty)))
-    const res = await fetch(`/api/orders/${itemId}`, {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ toggleMenuItemId: itemId, stockRemaining: clamped }),
-    })
-    if (res.ok) {
+    const prevStock = stockItems
+    setStockItems((cur) =>
+      cur.map((s) => (s.id === itemId ? { ...s, stockRemaining: clamped, isAvailable: clamped > 0 } : s)),
+    )
+    try {
+      const res = await fetch(`/api/orders/${itemId}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ toggleMenuItemId: itemId, stockRemaining: clamped }),
+      })
+      if (!res.ok) {
+        setStockItems(prevStock)
+        flash('Could not update quantity — reverted.', false)
+        return
+      }
       const data = (await res.json().catch(() => ({}))) as {
         item?: { isAvailable: boolean; dailyStock: number | null; stockRemaining: number | null }
       }
@@ -545,11 +625,30 @@ export function OwnerFloorMap({
             : s,
         ),
       )
+    } catch {
+      setStockItems(prevStock)
+      flash('Connection issue — quantity reverted.', false)
     }
   }
 
   async function handleShiftAction(action: 'clock_in' | 'start_break' | 'end_break') {
-    setShiftBusy(true)
+    const prevShift = shift
+    const optimistic: ActiveShiftView | null =
+      action === 'clock_in'
+        ? {
+            id: prevShift?.id ?? 'optimistic',
+            status: 'active',
+            startedAt: new Date().toISOString(),
+            breakStartedAt: null,
+            totalBreakMinutes: 0,
+            workedMinutes: 0,
+          }
+        : action === 'start_break' && prevShift
+          ? { ...prevShift, status: 'on_break', breakStartedAt: new Date().toISOString() }
+          : action === 'end_break' && prevShift
+            ? { ...prevShift, status: 'active', breakStartedAt: null }
+            : prevShift
+    setShift(optimistic)
     try {
       const res = await fetch('/api/shifts', {
         method: 'POST',
@@ -558,17 +657,31 @@ export function OwnerFloorMap({
       })
       const data = (await res.json().catch(() => ({}))) as { ok?: boolean; shift?: ActiveShiftView | null; error?: string }
       if (!res.ok || !data.ok) {
-        flash(data.error ?? 'Could not update shift.', false)
+        setShift(prevShift)
+        flash(data.error ?? 'Could not update shift — reverted.', false)
         return
       }
       setShift(data.shift ?? null)
-    } finally {
-      setShiftBusy(false)
+    } catch {
+      setShift(prevShift)
+      flash('Connection issue — shift reverted.', false)
     }
   }
 
   async function switchTableQrMode(tableLabel: string, mode: 'review' | 'ordering') {
-    setBusyQrLabel(tableLabel)
+    const prevTables = tables
+    setTables((cur) =>
+      cur.map((t) =>
+        t.label.toLowerCase() === tableLabel.toLowerCase()
+          ? {
+              ...t,
+              qrMode: mode,
+              qrSource: mode === 'review' ? 'manual_override' : 'default',
+              qrReviewSecondsLeft: 0,
+            }
+          : t,
+      ),
+    )
     try {
       const res = await fetch('/api/tables/qr-mode', {
         method: 'PATCH',
@@ -577,19 +690,19 @@ export function OwnerFloorMap({
       })
       const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }
       if (!res.ok || !data.ok) {
-        flash(data.error ?? 'Could not update QR mode.', false)
+        setTables(prevTables)
+        flash(data.error ?? 'Could not update QR mode — reverted.', false)
         return
       }
       flash(
         mode === 'review'
-          ? `Table ${tableLabel} QR switched to Review portal.`
-          : `Table ${tableLabel} QR reset to Dine-in Ordering.`,
+          ? `Table ${tableLabel} QR → Review`
+          : `Table ${tableLabel} QR → Ordering`,
       )
-      await refreshData(false)
+      void refreshData(false)
     } catch {
-      flash('Network error while updating QR mode.', false)
-    } finally {
-      setBusyQrLabel(null)
+      setTables(prevTables)
+      flash('Connection issue — QR mode reverted.', false)
     }
   }
 
@@ -754,7 +867,9 @@ export function OwnerFloorMap({
   }
 
   async function markPaid(sessionId: string) {
-    setBusyPayId(sessionId)
+    const prevSessions = sessions
+    const prevOrders = orders
+    setSessions((cur) => cur.filter((s) => s.id !== sessionId))
     try {
       const res = await fetch(`/api/orders/${sessionId}`, {
         method: 'PATCH',
@@ -763,13 +878,17 @@ export function OwnerFloorMap({
       })
       if (!res.ok) {
         const d = (await res.json().catch(() => ({}))) as { error?: string }
+        setSessions(prevSessions)
+        setOrders(prevOrders)
         flash(d.error ?? 'Serve all orders first before closing the bill.', false)
         return
       }
-      flash('Bill marked paid — table QR switched to 5-min Review mode.')
-      await refreshData(false)
-    } finally {
-      setBusyPayId(null)
+      flash('Marked paid — QR set to 5m Review mode.')
+      void refreshData(false)
+    } catch {
+      setSessions(prevSessions)
+      setOrders(prevOrders)
+      flash('Connection issue — bill was not closed.', false)
     }
   }
 
@@ -861,389 +980,18 @@ export function OwnerFloorMap({
     setSelectedEntity({ type: 'table', id: found.id })
   }
 
-  const SkyIcon = skyNow === 'night' ? Moon : skyNow === 'sunset' ? Sunset : Sun
-
   return (
     <div
       ref={rootRef}
       className={cn(
-        'relative flex flex-col overflow-hidden bg-white',
+        'relative flex w-full flex-col overflow-hidden bg-paper',
         isFullscreen
-          ? 'fixed inset-0 z-[60] h-dvh w-screen rounded-none border-0'
-          : 'rounded-2xl border border-line shadow-[0_14px_40px_rgba(36,21,20,0.06)]',
+          ? 'fixed inset-0 z-[60] h-dvh w-screen'
+          : 'h-[calc(100dvh-56px)] lg:h-[calc(100dvh-48px)]',
       )}
     >
-      {/* Top Command Toolbar (hidden in pure Fullscreen — only floating Exit button shows!) */}
-      {!isFullscreen ? (
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-paper px-3.5 py-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#cde0cc] bg-[#f3f8f2] px-2.5 py-0.5 text-[11px] font-semibold text-[#1f6a32]">
-            <span className={cn('size-1.5 rounded-full bg-[#1f6a32]', liveState === 'live' && 'animate-pulse')} />
-            Live
-          </span>
-
-          {zones.map((z) => {
-            const count = tables.filter((t) => t.zone.toLowerCase() === z.name.toLowerCase()).length
-            const active = z.name === activeZone.name
-            return (
-              <div key={z.id} className="inline-flex items-center">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveZoneName(z.name)
-                    setSelectedEntity(null)
-                  }}
-                  className={cn(
-                    'h-7.5 border px-2.5 text-[11.5px] font-semibold transition-colors',
-                    canEditLayout && editMode && zones.length > 1 ? 'rounded-l-full border-r-0' : 'rounded-full',
-                    active ? 'border-ink bg-ink text-paper' : 'border-line bg-white text-muted hover:text-ink',
-                  )}
-                >
-                  {z.name} <span className="ml-0.5 opacity-70">{count}</span>
-                </button>
-                {canEditLayout && editMode && zones.length > 1 ? (
-                  <button
-                    type="button"
-                    onClick={() => void deleteZone(z)}
-                    title={count > 0 ? `Remove ${count} table(s) first to delete ${z.name}` : `Delete ${z.name}`}
-                    className={cn(
-                      'inline-flex h-7.5 items-center rounded-r-full border px-2 text-[10px] transition-colors',
-                      active ? 'border-ink' : 'border-line',
-                      count > 0
-                        ? 'bg-white text-muted/45 hover:text-red'
-                        : 'bg-white text-muted hover:bg-red/[0.06] hover:text-red',
-                    )}
-                  >
-                    <Trash2 className="size-3" />
-                  </button>
-                ) : null}
-              </div>
-            )
-          })}
-
-          {canEditLayout && !isFullscreen ? (
-            <button
-              type="button"
-              onClick={() => setShowAddZone(true)}
-              className="inline-flex h-7.5 items-center gap-1 rounded-full border border-dashed border-line bg-white px-2.5 text-[11px] font-semibold text-muted hover:border-ink/40 hover:text-ink"
-            >
-              <Plus className="size-3" /> Zone
-            </button>
-          ) : null}
-
-          {tablePin && isFullscreen ? (
-            <span
-              title={`Current 4-digit table PIN (refreshes in ${tablePin.minutesRemaining}m)`}
-              className="inline-flex h-7.5 items-center gap-1.5 rounded-full border border-line bg-white px-2.5 text-[11px] font-semibold text-ink"
-            >
-              <KeyRound className="size-3 text-red" />
-              PIN <strong className="font-mono tracking-[0.14em]">{tablePin.pin}</strong>
-            </span>
-          ) : null}
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {/* Kitchen Pass HUD Toggle */}
-          <button
-            type="button"
-            onClick={() => setKitchenOpen((o) => !o)}
-            className={cn(
-              'inline-flex h-7.5 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold transition-colors',
-              kitchenOpen
-                ? 'border-ink bg-ink text-paper'
-                : readyCount > 0
-                  ? 'border-[#16a34a] bg-[#edf7ef] text-[#1f6a32]'
-                  : 'border-line bg-white text-ink hover:border-ink/40',
-            )}
-          >
-            <ChefHat className="size-3.5" />
-            <span>Kitchen</span>
-            {kitchenActiveCount > 0 ? (
-              <span
-                className={cn(
-                  'rounded-full px-1.5 font-mono text-[10px]',
-                  kitchenOpen
-                    ? 'bg-white/20 text-white'
-                    : readyCount > 0
-                      ? 'bg-[#16a34a] text-white'
-                      : 'bg-red/[0.12] text-red',
-                )}
-              >
-                {kitchenActiveCount}
-              </span>
-            ) : null}
-          </button>
-
-          {/* Live Activity & Pings Toggle */}
-          <button
-            type="button"
-            onClick={() => {
-              setActivityOpen((o) => !o)
-              if (!activityOpen) setSelectedEntity(null)
-            }}
-            className={cn(
-              'inline-flex h-7.5 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold transition-colors',
-              activityOpen
-                ? 'border-ink bg-ink text-paper'
-                : urgentFeedCount > 0
-                  ? 'border-[#e6d6c3] bg-[#fbf7f2] text-[#9a5c1f]'
-                  : 'border-line bg-white text-ink hover:border-ink/40',
-            )}
-          >
-            <Activity className="size-3.5" />
-            <span>Activity</span>
-            {urgentFeedCount > 0 ? (
-              <span className="animate-pulse rounded-full bg-red px-1.5 font-mono text-[10px] text-white">
-                {urgentFeedCount}
-              </span>
-            ) : null}
-          </button>
-
-          {/* Fullscreen Bell & Shift Controls */}
-          {isFullscreen ? (
-            <>
-              <button
-                type="button"
-                onClick={() => setSoundOn((s) => !s)}
-                title={soundOn ? 'Mute floor alert bell' : 'Enable floor alert bell'}
-                className="inline-flex h-7.5 items-center gap-1 rounded-full border border-line bg-white px-2.5 text-[11px] font-semibold text-ink hover:border-ink/40"
-              >
-                {soundOn ? <Volume2 className="size-3.5 text-[#1f6a32]" /> : <VolumeX className="size-3.5 text-muted" />}
-              </button>
-
-              {shift?.status === 'active' ? (
-                <button
-                  type="button"
-                  disabled={shiftBusy}
-                  onClick={() => void handleShiftAction('start_break')}
-                  className="inline-flex h-7.5 items-center gap-1 rounded-full border border-[#cde0cc] bg-[#f3f8f2] px-2.5 text-[11px] font-semibold text-[#1f6a32]"
-                >
-                  <Coffee className="size-3" /> Break
-                </button>
-              ) : shift?.status === 'on_break' ? (
-                <button
-                  type="button"
-                  disabled={shiftBusy}
-                  onClick={() => void handleShiftAction('end_break')}
-                  className="inline-flex h-7.5 items-center gap-1 rounded-full border border-[#e6d6c3] bg-[#fbf7f2] px-2.5 text-[11px] font-semibold text-[#9a5c1f]"
-                >
-                  <Play className="size-3" /> Resume
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={shiftBusy}
-                  onClick={() => void handleShiftAction('clock_in')}
-                  className="inline-flex h-7.5 items-center gap-1 rounded-full border border-line bg-white px-2.5 text-[11px] font-semibold text-ink"
-                >
-                  <Play className="size-3 text-[#1f6a32]" /> Clock in
-                </button>
-              )}
-            </>
-          ) : null}
-
-          {/* Quick New Order Button */}
-          {menuItems.length > 0 ? (
-            <button
-              type="button"
-              onClick={() => setOrderModalTable(selectedTable?.label ?? tables[0]?.label ?? '')}
-              className="inline-flex h-7.5 items-center gap-1 rounded-full px-3 text-[11.5px] font-semibold text-white"
-              style={{ backgroundColor: brand.primary }}
-            >
-              <UtensilsCrossed className="size-3" /> Order
-            </button>
-          ) : null}
-
-          {/* IST Time-of-Day Sky Switcher */}
-          <button
-            type="button"
-            onClick={() =>
-              setTimeMode((m) => (m === 'auto' ? 'day' : m === 'day' ? 'sunset' : m === 'sunset' ? 'night' : 'auto'))
-            }
-            title="Cycle sky lighting (Auto IST → Day → Sunset → Night)"
-            className="inline-flex h-7.5 items-center gap-1 rounded-full border border-line bg-white px-2.5 text-[11px] font-semibold text-ink hover:border-ink/40"
-          >
-            <SkyIcon className="size-3.5" style={{ color: skyNow === 'night' ? '#7ea3f2' : '#d97706' }} />
-            <span className="hidden capitalize sm:inline">{timeMode === 'auto' ? skyNow : timeMode}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setCameraCommand((c) => ({ kind: 'orbit', seq: c.seq + 1 }))}
-            className="inline-flex h-7.5 items-center gap-1 rounded-full border border-line bg-white px-2.5 text-[11px] font-semibold text-ink hover:border-ink/40"
-          >
-            <Compass className="size-3.5" /> 3D
-          </button>
-          <button
-            type="button"
-            onClick={() => setCameraCommand((c) => ({ kind: 'top', seq: c.seq + 1 }))}
-            className="inline-flex h-7.5 items-center gap-1 rounded-full border border-line bg-white px-2.5 text-[11px] font-semibold text-ink hover:border-ink/40"
-          >
-            <Layers className="size-3.5" /> Top
-          </button>
-
-          {editMode ? (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  setEditMode(false)
-                  setPlacingProp(null)
-                  setSelectedEntity(null)
-                }}
-                className="dg-btn dg-btn-outline dg-btn-sm"
-              >
-                Done
-              </button>
-              <button
-                type="button"
-                disabled={saving}
-                onClick={saveAll}
-                className="dg-btn dg-btn-sm text-white"
-                style={{ backgroundColor: brand.primary }}
-              >
-                <Save className="size-3.5" />
-                {saving ? 'Saving…' : 'Save'}
-              </button>
-            </>
-          ) : canEditLayout && !isFullscreen ? (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  setAddError(null)
-                  setShowAddTable(true)
-                }}
-                className="inline-flex h-7.5 items-center gap-1 rounded-full border border-line bg-white px-2.5 text-[11px] font-semibold text-ink hover:border-ink/40"
-              >
-                <Plus className="size-3.5" /> Table
-              </button>
-              <button
-                type="button"
-                onClick={() => setEditMode(true)}
-                className="inline-flex h-7.5 items-center gap-1 rounded-full border border-line bg-white px-2.5 text-[11px] font-semibold text-ink hover:border-ink/40"
-              >
-                <Move className="size-3.5" /> Decor
-              </button>
-            </>
-          ) : null}
-
-          {/* Info / PIN Pop-up Button */}
-          <button
-            type="button"
-            onClick={() => setShowInfoModal(true)}
-            className="inline-flex h-7.5 items-center gap-1 rounded-full border border-line bg-white px-2.5 text-[11px] font-semibold text-ink hover:border-ink"
-            title="Live Table PIN, floor stats & quick controls"
-          >
-            <Info className="size-3.5" />
-            <span>Info</span>
-          </button>
-
-          {/* Fullscreen Command Mode Toggle */}
-          <button
-            type="button"
-            onClick={() => void toggleFullscreen()}
-            className={cn(
-              'inline-flex h-7.5 items-center gap-1.5 rounded-full border px-3 text-[11px] font-semibold transition-colors',
-              isFullscreen
-                ? 'border-ink bg-ink text-paper'
-                : 'border-line bg-white text-ink hover:border-ink',
-            )}
-            title={isFullscreen ? 'Exit Fullscreen Command Mode' : 'Open Fullscreen Floor Command Center'}
-          >
-            {isFullscreen ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
-            <span>{isFullscreen ? 'Exit' : 'Fullscreen'}</span>
-          </button>
-        </div>
-      </div>
-      ) : null}
-
-      {/* Decor & Floor Surface Bar (ONLY visible in Design & Decor mode) */}
-      {editMode && !isFullscreen ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-paper/60 px-4 py-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-ink">
-              <Trees className="size-3.5 text-red" /> Decor:
-            </span>
-            {FLOOR_PROP_CATALOG.map((p) => {
-              const active = placingProp === p.kind
-              return (
-                <button
-                  key={p.kind}
-                  type="button"
-                  onClick={() => setPlacingProp(active ? null : p.kind)}
-                  className={cn(
-                    'h-7 rounded-full border px-2.5 text-[11px] font-medium transition-colors',
-                    active ? 'border-red bg-red text-white shadow-xs' : 'border-line bg-white text-ink hover:border-ink/40',
-                  )}
-                >
-                  {p.label}
-                </button>
-              )
-            })}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-1">
-              <span className="mr-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-muted">
-                <Sparkles className="size-3 text-amber-500" /> Style Room:
-              </span>
-              {(['courtyard', 'bistro', 'lounge'] as const).map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => applyAutoDecorPreset(preset)}
-                  className="h-6.5 rounded-full border border-line bg-white px-2.5 text-[10.5px] font-semibold capitalize text-ink hover:border-red hover:text-red"
-                >
-                  {preset}
-                </button>
-              ))}
-              {zoneProps.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => applyAutoDecorPreset('clear')}
-                  className="h-6.5 rounded-full border border-line bg-white px-2 text-[10.5px] font-medium text-muted hover:text-red"
-                >
-                  Clear
-                </button>
-              ) : null}
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] font-semibold text-muted">Floor:</span>
-              {FLOOR_MATERIALS.map((m) => (
-                <button
-                  key={m.key}
-                  type="button"
-                  title={m.label}
-                  onClick={() => changeActiveZoneMaterial(m.key)}
-                  className={cn(
-                    'size-5.5 rounded-full border-2 transition-transform hover:scale-110',
-                    activeZone.floorMaterial === m.key ? 'scale-110 border-ink' : 'border-line',
-                  )}
-                  style={{ backgroundColor: m.color }}
-                />
-              ))}
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {notice ? (
-        <div
-          className={cn(
-            'flex items-center justify-between border-b border-line px-4 py-1.5 text-[12px] font-medium',
-            notice.ok ? 'bg-[#edf7ef] text-[#1f6a32]' : 'bg-red/[0.06] text-red',
-          )}
-        >
-          <span>{notice.text}</span>
-          <button type="button" onClick={() => setNotice(null)}>
-            <X className="size-3.5" />
-          </button>
-        </div>
-      ) : null}
-
-      {/* FULL-TAB / FULLSCREEN 3D WORLD */}
-      <div className={cn('relative w-full', isFullscreen && 'min-h-0 flex-1')}>
+      {/* COMPLETE-TAB 3D WORLD */}
+      <div className="relative min-h-0 flex-1 w-full">
         <Floor3DCanvas
           tables={zoneTables}
           props={zoneProps}
@@ -1258,9 +1006,9 @@ export function OwnerFloorMap({
           editMode={editMode}
           placingPropKind={placingProp}
           cameraCommand={cameraCommand}
-          heightClass={isFullscreen ? 'h-full' : 'h-[calc(100vh-230px)] min-h-[500px] max-h-[760px]'}
+          heightClass="h-full"
           showKitchenPass
-          hideHint={isFullscreen}
+          hideHint
           onSelectTable={(id) => {
             setActivityOpen(false)
             setSelectedEntity({ type: 'table', id })
@@ -1277,26 +1025,178 @@ export function OwnerFloorMap({
           onPlaceProp={handlePlaceProp}
         />
 
-        {/* Pure Fullscreen: compact floating Info + Exit buttons inside the 3D floor! */}
-        {isFullscreen ? (
-          <div className="absolute right-4 top-4 z-30 flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setShowInfoModal(true)}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/25 bg-[#1b1615]/85 px-3.5 text-[12px] font-semibold text-white shadow-xl backdrop-blur-md transition-transform hover:scale-105 hover:bg-[#1b1615]"
-              title="Live Table PIN, floor stats, controls & legend"
-            >
-              <Info className="size-3.5" />
-              Info
+        {/* Minimal Floating Corner Buttons — complete clean tab view! */}
+        <div className="absolute right-4 top-4 z-30 flex items-center gap-2">
+          {isFullscreen ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowInfoModal(true)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/20 bg-[#1b1615]/85 px-3.5 text-[12px] font-semibold text-white shadow-xl backdrop-blur-md transition-transform hover:scale-105 hover:bg-[#1b1615]"
+                title="Live Table PIN, floor stats, controls & legend (I)"
+              >
+                <Info className="size-3.5" />
+                Info
+              </button>
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/20 bg-[#1b1615]/85 px-4 text-[12px] font-semibold text-white shadow-xl backdrop-blur-md transition-transform hover:scale-105 hover:bg-[#1b1615]"
+                title="Exit Fullscreen (F)"
+              >
+                <Minimize2 className="size-3.5" />
+                Exit
+              </button>
+            </>
+          ) : editMode ? (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditMode(false)
+                  setPlacingProp(null)
+                  setSelectedEntity(null)
+                }}
+                className="inline-flex h-9 items-center rounded-full border border-line bg-white/95 px-3.5 text-[12px] font-semibold text-ink shadow-lg backdrop-blur-md hover:border-ink/40"
+              >
+                Done
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={saveAll}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[12px] font-semibold text-white shadow-lg transition-opacity hover:opacity-95 disabled:opacity-60"
+                style={{ backgroundColor: brand.primary }}
+              >
+                <Save className="size-3.5" />
+                {saving ? 'Saving…' : 'Save Plan'}
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowControlsModal(true)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/20 bg-[#1b1615]/85 px-3.5 text-[12px] font-semibold text-white shadow-xl backdrop-blur-md transition-transform hover:scale-105 hover:bg-[#1b1615]"
+                title="Open floor controls & shortcuts (C)"
+              >
+                <SlidersHorizontal className="size-3.5" />
+                <span>Controls</span>
+                {kitchenActiveCount + urgentFeedCount > 0 ? (
+                  <span className="ml-0.5 rounded-full bg-red px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white tabular-nums">
+                    {kitchenActiveCount + urgentFeedCount}
+                  </span>
+                ) : null}
+              </button>
+              <button
+                type="button"
+                onClick={toggleFullscreen}
+                aria-label="Open fullscreen floor map"
+                title="Fullscreen (F)"
+                className="inline-flex size-9 items-center justify-center rounded-full border border-white/20 bg-[#1b1615]/85 text-white shadow-xl backdrop-blur-md transition-transform hover:scale-105 hover:bg-[#1b1615]"
+              >
+                <Maximize2 className="size-4" />
+              </button>
+            </>
+          )}
+        </div>
+
+        {/* Floating Subtle Zone Label Pill (top-left, tiny & unobtrusive) */}
+        {!isFullscreen && !kitchenOpen ? (
+          <button
+            type="button"
+            onClick={() => setShowControlsModal(true)}
+            title="Switch zone or open controls (C)"
+            className="absolute left-4 top-4 z-20 inline-flex h-8 items-center gap-2 rounded-full border border-white/15 bg-[#1b1615]/75 px-3 text-[11.5px] font-medium text-white shadow-lg backdrop-blur-md transition-colors hover:bg-[#1b1615]"
+          >
+            <span className={cn('size-1.5 rounded-full bg-[#4ade80]', liveState === 'live' && 'animate-pulse')} />
+            <span>{activeZone.name}</span>
+            <span className="opacity-60 tabular-nums">{zoneTables.length}</span>
+          </button>
+        ) : null}
+
+        {/* Floating Compact Toast Notice (bottom-left — never shifts layout!) */}
+        {notice ? (
+          <div
+            role="status"
+            className={cn(
+              'absolute bottom-4 left-4 z-30 flex items-center gap-2 rounded-lg border px-3 py-2 text-[12px] font-medium shadow-xl backdrop-blur-md',
+              notice.ok
+                ? 'border-[#26402e] bg-[#16241b]/95 text-[#86efac]'
+                : 'border-[#5a2a30] bg-[#2a1518]/95 text-[#fca5a5]',
+            )}
+          >
+            <span>{notice.text}</span>
+            <button type="button" onClick={() => setNotice(null)} className="opacity-70 hover:opacity-100">
+              <X className="size-3.5" />
             </button>
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/25 bg-[#1b1615]/85 px-4 text-[12px] font-semibold text-white shadow-xl backdrop-blur-md transition-transform hover:scale-105 hover:bg-[#1b1615]"
-            >
-              <Minimize2 className="size-3.5" />
-              Exit
-            </button>
+          </div>
+        ) : null}
+
+        {/* Floating Decor & Surface Bar (ONLY visible when editing layout!) */}
+        {editMode && !isFullscreen ? (
+          <div className="absolute bottom-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-white/95 px-3.5 py-2 shadow-2xl backdrop-blur-md">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-ink">
+                <Trees className="size-3.5 text-red" /> Decor:
+              </span>
+              {FLOOR_PROP_CATALOG.map((p) => {
+                const active = placingProp === p.kind
+                return (
+                  <button
+                    key={p.kind}
+                    type="button"
+                    onClick={() => setPlacingProp(active ? null : p.kind)}
+                    className={cn(
+                      'h-7 rounded-full border px-2.5 text-[11px] font-medium transition-colors',
+                      active ? 'border-red bg-red text-white shadow-xs' : 'border-line bg-white text-ink hover:border-ink/40',
+                    )}
+                  >
+                    {p.label}
+                  </button>
+                )
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1">
+                <Sparkles className="size-3 text-amber-500" />
+                {(['courtyard', 'bistro', 'lounge'] as const).map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => applyAutoDecorPreset(preset)}
+                    className="h-6.5 rounded-full border border-line bg-white px-2.5 text-[10.5px] font-semibold capitalize text-ink hover:border-red hover:text-red"
+                  >
+                    {preset}
+                  </button>
+                ))}
+                {zoneProps.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => applyAutoDecorPreset('clear')}
+                    className="h-6.5 rounded-full border border-line bg-white px-2 text-[10.5px] font-medium text-muted hover:text-red"
+                  >
+                    Clear
+                  </button>
+                ) : null}
+              </div>
+              <div className="flex items-center gap-1.5">
+                {FLOOR_MATERIALS.map((m) => (
+                  <button
+                    key={m.key}
+                    type="button"
+                    title={m.label}
+                    onClick={() => changeActiveZoneMaterial(m.key)}
+                    className={cn(
+                      'size-5 rounded-full border-2 transition-transform hover:scale-110',
+                      activeZone.floorMaterial === m.key ? 'scale-110 border-ink' : 'border-line',
+                    )}
+                    style={{ backgroundColor: m.color }}
+                  />
+                ))}
+              </div>
+            </div>
           </div>
         ) : null}
 
@@ -1319,7 +1219,7 @@ export function OwnerFloorMap({
             orders={orders}
             serviceRequests={serviceRequests}
             busyId={busyId}
-            topOffsetClass={isFullscreen ? 'top-16' : 'top-3'}
+            topOffsetClass="top-16"
             onClose={() => setActivityOpen(false)}
             onApproveOrder={(id) => updateOrderPatch(id, { status: 'sent_to_kitchen' })}
             onOpenCancel={(ord) => setCancelOrderTarget(ord)}
@@ -1329,14 +1229,9 @@ export function OwnerFloorMap({
           />
         ) : null}
 
-        {/* Floating End-to-End Table / Prop Inspector Drawer (offset below Info+Exit in fullscreen!) */}
+        {/* Floating End-to-End Table / Prop Inspector Drawer (always cleanly below top-right controls!) */}
         {showInspector && (selectedProp || selectedTable) ? (
-          <aside
-            className={cn(
-              'absolute bottom-3 right-3 z-20 flex w-[320px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-2xl border border-line bg-white/95 p-4 shadow-2xl backdrop-blur-md',
-              isFullscreen ? 'top-16' : 'top-3',
-            )}
-          >
+          <aside className="absolute bottom-3 right-3 top-16 z-20 flex w-[320px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-2xl border border-line bg-white/95 p-4 shadow-2xl backdrop-blur-md">
             {selectedProp ? (
               <div className="grid gap-3.5">
                 <div className="flex items-start justify-between border-b border-line pb-2.5">
@@ -1731,43 +1626,57 @@ export function OwnerFloorMap({
         ) : null}
       </div>
 
-      {/* Bottom Compact Summary Strip (hidden in pure Fullscreen!) */}
-      {!isFullscreen ? (
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-paper px-4 py-2">
-        <div className="flex flex-wrap items-center gap-4">
-          <div className="flex items-center gap-2">
-            <svg width="30" height="30" viewBox="0 0 40 40" className="-rotate-90">
-              <circle cx="20" cy="20" r="16" fill="none" stroke="var(--line)" strokeWidth="3.5" />
-              <circle cx="20" cy="20" r="16" fill="none" stroke="var(--red)" strokeWidth="3.5" strokeLinecap="round" strokeDasharray={ringCirc} strokeDashoffset={ringCirc * (1 - occupancyPct / 100)} />
-            </svg>
-            <div>
-              <p className="font-mono text-[12px] font-bold leading-none tabular-nums text-ink">{occupancyPct}%</p>
-              <p className="text-[10px] text-muted">{occupiedTables}/{tables.length} tables</p>
-            </div>
-          </div>
-          <div>
-            <p className="text-[9.5px] uppercase text-muted">Open Bills</p>
-            <p className="font-mono text-[12px] font-bold tabular-nums text-ink">{formatInr(floorRevenue)}</p>
-          </div>
-          <div>
-            <p className="text-[9.5px] uppercase text-muted">Seated</p>
-            <p className="font-mono text-[12px] font-bold tabular-nums text-ink">{occupiedSeats}/{totalSeats}</p>
-          </div>
-          <div>
-            <p className="text-[9.5px] uppercase text-muted">Kitchen</p>
-            <p className="font-mono text-[12px] font-bold tabular-nums text-ink">
-              {queuedCount}Q · {preparingCount}P · {readyCount}R
-            </p>
-          </div>
-          <div>
-            <p className="text-[9.5px] uppercase text-muted">Staff On Duty</p>
-            <p className="font-mono text-[12px] font-bold tabular-nums text-[#1f6a32]">{staffCountOnline}</p>
-          </div>
-        </div>
-        <p className="text-[11px] font-medium text-muted">
-          <strong className="text-ink">{activeZone.name}</strong> · {zoneTables.length} tables · Click Kitchen Pass to manage prep
-        </p>
-      </div>
+      {/* Floor Controls & Shortcuts Pop-up */}
+      {showControlsModal ? (
+        <FloorControlsModal
+          zones={zones}
+          activeZoneName={activeZone.name}
+          tableCountsByZone={Object.fromEntries(
+            zones.map((z) => [
+              z.name.toLowerCase(),
+              tables.filter((t) => t.zone.toLowerCase() === z.name.toLowerCase()).length,
+            ]),
+          )}
+          tablePin={tablePin}
+          kitchenActiveCount={kitchenActiveCount}
+          urgentFeedCount={urgentFeedCount}
+          skyMode={skyNow}
+          timeMode={timeMode}
+          soundOn={soundOn}
+          shiftStatus={shift?.status ?? 'ended'}
+          editMode={editMode}
+          canEditLayout={canEditLayout}
+          isFullscreen={isFullscreen}
+          onClose={() => setShowControlsModal(false)}
+          onSelectZone={(name) => {
+            setActiveZoneName(name)
+            setSelectedEntity(null)
+          }}
+          onAddZone={() => setShowAddZone(true)}
+          onDeleteZone={(id) => {
+            const z = zones.find((x) => x.id === id)
+            if (z) void deleteZone(z)
+          }}
+          onOpenKitchen={() => setKitchenOpen(true)}
+          onOpenActivity={() => {
+            setSelectedEntity(null)
+            setActivityOpen(true)
+          }}
+          onOpenOrder={() => setOrderModalTable(selectedTable?.label ?? tables[0]?.label ?? '')}
+          onAddTable={() => {
+            setAddError(null)
+            setShowAddTable(true)
+          }}
+          onToggleDecor={() => setEditMode((m) => !m)}
+          onCycleSky={() =>
+            setTimeMode((m) => (m === 'auto' ? 'day' : m === 'day' ? 'sunset' : m === 'sunset' ? 'night' : 'auto'))
+          }
+          onCamera={(kind) => setCameraCommand((c) => ({ kind, seq: c.seq + 1 }))}
+          onToggleSound={() => setSoundOn((s) => !s)}
+          onShiftAction={(action) => void handleShiftAction(action)}
+          onOpenInfo={() => setShowInfoModal(true)}
+          onToggleFullscreen={toggleFullscreen}
+        />
       ) : null}
 
       {/* Add Zone Modal */}

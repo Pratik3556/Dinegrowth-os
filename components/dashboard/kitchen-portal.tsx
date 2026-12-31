@@ -143,26 +143,60 @@ export function KitchenPortal({
   }, [])
 
   async function updateOrder(id: string, body: Record<string, unknown>) {
-    setBusyId(id)
+    const prevOrders = orders
+    setOrders((cur) =>
+      cur.map((o) => {
+        if (o.id !== id) return o
+        if (typeof body.status === 'string') {
+          return {
+            ...o,
+            status: body.status as OrderWithItems['status'],
+            kitchenStartedAt: body.status === 'preparing' ? new Date().toISOString() : o.kitchenStartedAt,
+            readyAt: body.status === 'ready' ? new Date().toISOString() : o.readyAt,
+            servedAt: body.status === 'served' ? new Date().toISOString() : o.servedAt,
+          }
+        }
+        if (typeof body.toggleItemId === 'string') {
+          return {
+            ...o,
+            items: o.items.map((it) =>
+              it.id === body.toggleItemId ? { ...it, prepared: Boolean(body.prepared) } : it,
+            ),
+          }
+        }
+        return o
+      }),
+    )
+
     try {
-      await fetch(`/api/orders/${id}`, {
+      const res = await fetch(`/api/orders/${id}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
       })
-      await refreshAll(false)
-    } finally {
-      setBusyId(null)
+      if (!res.ok) {
+        setOrders(prevOrders)
+        return
+      }
+      void refreshAll(false)
+    } catch {
+      setOrders(prevOrders)
     }
   }
 
   async function toggleStock(itemId: string, nextVal: boolean) {
-    const res = await fetch(`/api/orders/${itemId}`, {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ toggleMenuItemId: itemId, isAvailable: nextVal }),
-    })
-    if (res.ok) {
+    const prevStock = stock
+    setStock((cur) => cur.map((s) => (s.id === itemId ? { ...s, isAvailable: nextVal } : s)))
+    try {
+      const res = await fetch(`/api/orders/${itemId}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ toggleMenuItemId: itemId, isAvailable: nextVal }),
+      })
+      if (!res.ok) {
+        setStock(prevStock)
+        return
+      }
       const data = (await res.json().catch(() => ({}))) as {
         item?: { isAvailable: boolean; dailyStock: number | null; stockRemaining: number | null }
       }
@@ -178,17 +212,27 @@ export function KitchenPortal({
             : s,
         ),
       )
+    } catch {
+      setStock(prevStock)
     }
   }
 
   async function adjustStockRemaining(itemId: string, nextQty: number) {
     const clamped = Math.max(0, Math.min(999, Math.round(nextQty)))
-    const res = await fetch(`/api/orders/${itemId}`, {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ toggleMenuItemId: itemId, stockRemaining: clamped }),
-    })
-    if (res.ok) {
+    const prevStock = stock
+    setStock((cur) =>
+      cur.map((s) => (s.id === itemId ? { ...s, stockRemaining: clamped, isAvailable: clamped > 0 } : s)),
+    )
+    try {
+      const res = await fetch(`/api/orders/${itemId}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ toggleMenuItemId: itemId, stockRemaining: clamped }),
+      })
+      if (!res.ok) {
+        setStock(prevStock)
+        return
+      }
       const data = (await res.json().catch(() => ({}))) as {
         item?: { isAvailable: boolean; dailyStock: number | null; stockRemaining: number | null }
       }
@@ -204,6 +248,8 @@ export function KitchenPortal({
             : s,
         ),
       )
+    } catch {
+      setStock(prevStock)
     }
   }
 

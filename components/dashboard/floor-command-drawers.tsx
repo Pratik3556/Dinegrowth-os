@@ -1212,7 +1212,7 @@ export function FloorInfoModal({
               <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
                 Table Dining PIN · Refreshes in {tablePin.minutesRemaining}m
               </p>
-              <p className="mt-0.5 font-mono text-[26px] font-bold leading-none tracking-[0.22em] text-ink tabular-nums">
+              <p className="mt-0.5 font-sans text-[28px] font-semibold leading-none tracking-[0.14em] text-ink tabular-nums">
                 {tablePin.pin}
               </p>
             </div>
@@ -1378,6 +1378,342 @@ export function FloorInfoModal({
           <p className="mt-2 text-[10.5px] text-muted">
             Click empty floor to close any side panel · Click Kitchen Pass for tickets &amp; 86 stock · Click any table for orders, QR code &amp; bill.
           </p>
+        </div>
+      </div>
+    </Modal>
+  )
+}
+
+export function FloorControlsModal({
+  zones,
+  activeZoneName,
+  tableCountsByZone,
+  tablePin,
+  kitchenActiveCount,
+  urgentFeedCount,
+  skyMode,
+  timeMode,
+  soundOn,
+  shiftStatus,
+  editMode,
+  canEditLayout,
+  isFullscreen,
+  onClose,
+  onSelectZone,
+  onAddZone,
+  onDeleteZone,
+  onOpenKitchen,
+  onOpenActivity,
+  onOpenOrder,
+  onAddTable,
+  onToggleDecor,
+  onCycleSky,
+  onCamera,
+  onToggleSound,
+  onShiftAction,
+  onOpenInfo,
+  onToggleFullscreen,
+}: {
+  zones: Array<{ id: string; name: string }>
+  activeZoneName: string
+  tableCountsByZone: Record<string, number>
+  tablePin?: { pin: string; minutesRemaining: number }
+  kitchenActiveCount: number
+  urgentFeedCount: number
+  skyMode: string
+  timeMode: string
+  soundOn: boolean
+  shiftStatus: 'active' | 'on_break' | 'ended'
+  editMode: boolean
+  canEditLayout: boolean
+  isFullscreen: boolean
+  onClose: () => void
+  onSelectZone: (name: string) => void
+  onAddZone: () => void
+  onDeleteZone: (id: string) => void
+  onOpenKitchen: () => void
+  onOpenActivity: () => void
+  onOpenOrder: () => void
+  onAddTable: () => void
+  onToggleDecor: () => void
+  onCycleSky: () => void
+  onCamera: (kind: 'orbit' | 'top') => void
+  onToggleSound: () => void
+  onShiftAction: (action: 'clock_in' | 'start_break' | 'end_break') => void
+  onOpenInfo: () => void
+  onToggleFullscreen: () => void
+}) {
+  const [copiedPin, setCopiedPin] = useState(false)
+
+  function copyPin() {
+    if (!tablePin) return
+    void navigator.clipboard.writeText(tablePin.pin)
+    setCopiedPin(true)
+    setTimeout(() => setCopiedPin(false), 1400)
+  }
+
+  return (
+    <Modal
+      onClose={onClose}
+      title="Floor Controls"
+      subtitle="Switch zones, open portals, customize layout, or use single-key shortcuts."
+      widthClass="max-w-lg"
+    >
+      <div className="grid gap-4">
+        {/* Compact PIN Strip */}
+        {tablePin ? (
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-line bg-paper px-3.5 py-2.5">
+            <div className="flex items-center gap-2.5">
+              <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-muted">
+                Table PIN
+              </span>
+              <span className="font-sans text-[19px] font-semibold tracking-[0.14em] text-ink tabular-nums">
+                {tablePin.pin}
+              </span>
+              <span className="rounded bg-white px-1.5 py-0.5 text-[10px] text-muted tabular-nums">
+                {tablePin.minutesRemaining}m left
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={copyPin}
+              className="rounded-md border border-line bg-white px-2.5 py-1 text-[11px] font-semibold text-ink hover:border-ink/40"
+            >
+              {copiedPin ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+        ) : null}
+
+        {/* Zones */}
+        <div className="grid gap-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">Zones</span>
+            {canEditLayout ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose()
+                  onAddZone()
+                }}
+                className="text-[11.5px] font-semibold text-red hover:underline"
+              >
+                + New Zone
+              </button>
+            ) : null}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {zones.map((z) => {
+              const active = z.name === activeZoneName
+              const count = tableCountsByZone[z.name.toLowerCase()] ?? 0
+              return (
+                <div key={z.id} className="inline-flex items-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectZone(z.name)
+                      onClose()
+                    }}
+                    className={cn(
+                      'h-8 border px-3 text-[12px] font-medium transition-colors',
+                      canEditLayout && zones.length > 1 && count === 0 ? 'rounded-l-lg border-r-0' : 'rounded-lg',
+                      active
+                        ? 'border-ink bg-ink text-paper'
+                        : 'border-line bg-white text-ink hover:border-ink/40',
+                    )}
+                  >
+                    {z.name} <span className="ml-1 opacity-65 tabular-nums">{count}</span>
+                  </button>
+                  {canEditLayout && zones.length > 1 && count === 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => onDeleteZone(z.id)}
+                      title={`Delete empty zone ${z.name}`}
+                      className="h-8 rounded-r-lg border border-line bg-white px-2 text-[11px] text-muted hover:text-red"
+                    >
+                      ×
+                    </button>
+                  ) : null}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* Live Actions */}
+        <div className="grid gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">Live Operations</span>
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+            <button
+              type="button"
+              onClick={() => {
+                onClose()
+                onOpenOrder()
+              }}
+              className="flex h-9 items-center justify-between rounded-lg bg-red px-3 text-[12px] font-semibold text-white hover:opacity-95"
+            >
+              <span>+ Order</span>
+              <kbd className="rounded bg-white/20 px-1 text-[10px]">O</kbd>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onClose()
+                onOpenKitchen()
+              }}
+              className="flex h-9 items-center justify-between rounded-lg border border-line bg-white px-3 text-[12px] font-medium text-ink hover:border-ink/40"
+            >
+              <span>Kitchen ({kitchenActiveCount})</span>
+              <kbd className="rounded bg-paper px-1 text-[10px] text-muted">K</kbd>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onClose()
+                onOpenActivity()
+              }}
+              className="flex h-9 items-center justify-between rounded-lg border border-line bg-white px-3 text-[12px] font-medium text-ink hover:border-ink/40"
+            >
+              <span>Activity ({urgentFeedCount})</span>
+              <kbd className="rounded bg-paper px-1 text-[10px] text-muted">A</kbd>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onClose()
+                onOpenInfo()
+              }}
+              className="flex h-9 items-center justify-between rounded-lg border border-line bg-white px-3 text-[12px] font-medium text-ink hover:border-ink/40"
+            >
+              <span>Info &amp; Stats</span>
+              <kbd className="rounded bg-paper px-1 text-[10px] text-muted">I</kbd>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onToggleSound()
+              }}
+              className="flex h-9 items-center justify-between rounded-lg border border-line bg-white px-3 text-[12px] font-medium text-ink hover:border-ink/40"
+            >
+              <span>{soundOn ? 'Bell: On' : 'Bell: Off'}</span>
+              <kbd className="rounded bg-paper px-1 text-[10px] text-muted">M</kbd>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onClose()
+                onToggleFullscreen()
+              }}
+              className="flex h-9 items-center justify-between rounded-lg border border-line bg-white px-3 text-[12px] font-medium text-ink hover:border-ink/40"
+            >
+              <span>{isFullscreen ? 'Exit Full' : 'Fullscreen'}</span>
+              <kbd className="rounded bg-paper px-1 text-[10px] text-muted">F</kbd>
+            </button>
+          </div>
+        </div>
+
+        {/* View & Layout */}
+        <div className="grid gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">Room &amp; Camera</span>
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+            {canEditLayout ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose()
+                  onAddTable()
+                }}
+                className="h-9 rounded-lg border border-line bg-white px-3 text-[12px] font-medium text-ink hover:border-ink/40"
+              >
+                + Add Table
+              </button>
+            ) : null}
+            {canEditLayout ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose()
+                  onToggleDecor()
+                }}
+                className={cn(
+                  'flex h-9 items-center justify-between rounded-lg border px-3 text-[12px] font-medium',
+                  editMode ? 'border-ink bg-ink text-paper' : 'border-line bg-white text-ink hover:border-ink/40',
+                )}
+              >
+                <span>{editMode ? 'Exit Decor' : 'Decor'}</span>
+                <kbd className="rounded bg-paper/70 px-1 text-[10px] text-muted">D</kbd>
+              </button>
+            ) : null}
+            <button
+              type="button"
+              onClick={onCycleSky}
+              className="h-9 rounded-lg border border-line bg-white px-3 text-[12px] font-medium capitalize text-ink hover:border-ink/40"
+            >
+              Sky: {timeMode === 'auto' ? `IST (${skyMode})` : timeMode}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onCamera('orbit')
+                onClose()
+              }}
+              className="h-9 rounded-lg border border-line bg-white px-3 text-[12px] font-medium text-ink hover:border-ink/40"
+            >
+              3D Orbit View
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                onCamera('top')
+                onClose()
+              }}
+              className="flex h-9 items-center justify-between rounded-lg border border-line bg-white px-3 text-[12px] font-medium text-ink hover:border-ink/40"
+            >
+              <span>Top View</span>
+              <kbd className="rounded bg-paper px-1 text-[10px] text-muted">T</kbd>
+            </button>
+            {shiftStatus === 'active' ? (
+              <button
+                type="button"
+                onClick={() => onShiftAction('start_break')}
+                className="h-9 rounded-lg border border-line bg-white px-3 text-[12px] font-medium text-ink hover:border-ink/40"
+              >
+                Take Break
+              </button>
+            ) : shiftStatus === 'on_break' ? (
+              <button
+                type="button"
+                onClick={() => onShiftAction('end_break')}
+                className="h-9 rounded-lg border border-ink bg-ink px-3 text-[12px] font-semibold text-paper"
+              >
+                Resume Shift
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => onShiftAction('clock_in')}
+                className="h-9 rounded-lg border border-line bg-white px-3 text-[12px] font-medium text-ink hover:border-ink/40"
+              >
+                Clock In
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Direct Links */}
+        <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3 text-[11.5px]">
+          <a href="/dashboard/waiter" className="rounded-md border border-line bg-paper px-2.5 py-1 font-medium text-ink hover:border-ink/40">
+            Waiter Queue
+          </a>
+          <a href="/dashboard/kitchen" className="rounded-md border border-line bg-paper px-2.5 py-1 font-medium text-ink hover:border-ink/40">
+            Kitchen KDS
+          </a>
+          <a href="/dashboard/exceptions" className="rounded-md border border-line bg-paper px-2.5 py-1 font-medium text-ink hover:border-ink/40">
+            Order History
+          </a>
+          <a href="/dashboard/qr" className="rounded-md border border-line bg-paper px-2.5 py-1 font-medium text-ink hover:border-ink/40">
+            QR Studio
+          </a>
+          <span className="ml-auto text-[10.5px] text-muted">Press <kbd className="rounded border border-line px-1">C</kbd> anytime</span>
         </div>
       </div>
     </Modal>

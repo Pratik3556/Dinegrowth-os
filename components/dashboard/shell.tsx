@@ -108,6 +108,7 @@ export function DashboardShell({
   children: React.ReactNode
 }) {
   const pathname = usePathname()
+  const isFullBleedPage = pathname === '/dashboard/floor'
   const [open, setOpen] = useState(false)
   const [confirmSignOut, setConfirmSignOut] = useState(false)
   const [switching, startSwitching] = useTransition()
@@ -361,7 +362,7 @@ export function DashboardShell({
       className="min-h-screen overflow-x-clip bg-paper"
       style={{ '--dg-sidebar-w': `${width}px` } as React.CSSProperties}
     >
-      <aside className="dg-sidebar-fixed fixed inset-y-0 left-0 z-30 hidden border-r border-line bg-white lg:block">
+      <aside className="dg-sidebar-fixed fixed inset-y-0 left-0 z-30 hidden border-r border-line bg-white print:hidden lg:block">
         {renderSidebar(false)}
         <SidebarResizeHandle
           collapsed={collapsed}
@@ -387,7 +388,7 @@ export function DashboardShell({
 
       <div className="dg-shell-offset min-w-0">
         {/* Mobile sticky bar */}
-        <div className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-line bg-paper/92 px-4 backdrop-blur-md lg:hidden">
+        <div className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-line bg-paper/92 px-4 backdrop-blur-md print:hidden lg:hidden">
           <button
             type="button"
             onClick={() => setOpen(true)}
@@ -409,7 +410,7 @@ export function DashboardShell({
         </div>
 
         {/* Desktop utility bar */}
-        <div className="sticky top-0 z-20 hidden h-12 items-center justify-between border-b border-line bg-white/95 px-6 backdrop-blur-md lg:flex">
+        <div className="sticky top-0 z-20 hidden h-12 items-center justify-between border-b border-line bg-white/95 px-6 backdrop-blur-md print:hidden lg:flex">
           <div className="flex items-center gap-1.5 text-[12.5px]">
             <span className="text-muted">{restaurant.name}</span>
             <span className="text-[#c9beb2]" aria-hidden="true">/</span>
@@ -450,7 +451,12 @@ export function DashboardShell({
           </div>
         </div>
 
-        <main className="dg-enter w-full px-4 py-4 sm:px-5 lg:px-6 lg:py-4">
+        <main
+          className={cn(
+            'dg-enter w-full',
+            isFullBleedPage ? 'p-0' : 'px-4 py-4 sm:px-5 lg:px-6 lg:py-4',
+          )}
+        >
           {children}
         </main>
       </div>

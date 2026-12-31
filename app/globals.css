@@ -583,7 +583,7 @@
   border-color: #d4d4d4 !important;
 }
 
-/* Always force clean crisp light mode when printing bills / KOTs / invoices (80mm thermal ready!) */
+/* Always force clean crisp light mode & strict receipt isolation when printing (80mm thermal ready!) */
 @media print {
   @page {
     size: 80mm auto;
@@ -603,15 +603,40 @@
     --line: #000000 !important;
     background: #ffffff !important;
     color: #000000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .dg-shell-offset {
+    padding-left: 0 !important;
+  }
+  header,
+  aside,
+  nav,
+  .dg-print-hide {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
   }
   .dark .bg-white,
   .black .bg-white {
     background-color: #ffffff !important;
   }
+  body:has(.dg-thermal-receipt) * {
+    visibility: hidden !important;
+  }
+  body:has(.dg-thermal-receipt) .dg-thermal-receipt,
+  body:has(.dg-thermal-receipt) .dg-thermal-receipt * {
+    visibility: visible !important;
+  }
   .dg-thermal-receipt {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
     width: 80mm !important;
     max-width: 80mm !important;
-    margin: 0 auto !important;
+    margin: 0 !important;
     padding: 3mm 4mm !important;
     border: none !important;
     box-shadow: none !important;

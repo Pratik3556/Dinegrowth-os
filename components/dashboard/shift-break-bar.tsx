@@ -22,12 +22,34 @@ export function ShiftBreakBar({
   onStatusChange?: (shift: ActiveShiftView | null) => void
 }) {
   const [shift, setShift] = useState<ActiveShiftView | null>(initialShift)
-  const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
+  // Optimistic instant update with automatic rollback on failure!
   async function act(action: 'clock_in' | 'start_break' | 'end_break' | 'clock_out') {
-    setBusy(true)
+    const prev = shift
     setError('')
+
+    const optimistic: ActiveShiftView | null =
+      action === 'clock_out'
+        ? null
+        : action === 'clock_in'
+          ? {
+              id: prev?.id ?? 'optimistic',
+              status: 'active',
+              startedAt: new Date().toISOString(),
+              breakStartedAt: null,
+              totalBreakMinutes: 0,
+              workedMinutes: 0,
+            }
+          : action === 'start_break' && prev
+            ? { ...prev, status: 'on_break', breakStartedAt: new Date().toISOString() }
+            : action === 'end_break' && prev
+              ? { ...prev, status: 'active', breakStartedAt: null }
+              : prev
+
+    setShift(optimistic)
+    onStatusChange?.(optimistic)
+
     try {
       const res = await fetch('/api/shifts', {
         method: 'POST',
@@ -36,6 +58,8 @@ export function ShiftBreakBar({
       })
       const data = (await res.json()) as { ok?: boolean; shift?: ActiveShiftView | null; error?: string }
       if (!res.ok || !data.ok) {
+        setShift(prev)
+        onStatusChange?.(prev)
         setError(data.error ?? 'Could not update shift.')
         return
       }
@@ -43,70 +67,66 @@ export function ShiftBreakBar({
       setShift(next)
       onStatusChange?.(next)
     } catch {
-      setError('Network error while updating shift.')
-    } finally {
-      setBusy(false)
+      setShift(prev)
+      onStatusChange?.(prev)
+      setError('Could not save shift change — reverted.')
     }
   }
 
   const status = shift?.status ?? 'ended'
 
   return (
-    <div
-      className={cn(
-        'flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3',
-        status === 'active'
-          ? 'border-[#cde0cc] bg-[#f3f8f2]'
-          : status === 'on_break'
-            ? 'border-[#e6d6c3] bg-[#fbf7f2]'
-            : 'border-line bg-white',
-      )}
-    >
-      <div className="flex flex-wrap items-center gap-2.5 text-[13px]">
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-white px-3.5 py-2">
+      <div className="flex flex-wrap items-center gap-2 text-[12.5px]">
         <span
           className={cn(
-            'size-2 rounded-full',
-            status === 'active' ? 'bg-[#2a7a3b]' : status === 'on_break' ? 'bg-[#b37432]' : 'bg-[#9b8f88]',
+            'size-2 shrink-0 rounded-full',
+            status === 'active'
+              ? 'bg-[#2a7a3b]'
+              : status === 'on_break'
+                ? 'bg-[#d97706]'
+                : 'bg-[#9b8f88]',
           )}
         />
         <span className="font-semibold text-ink">
           {status === 'active'
-            ? `${roleLabel} shift active`
+            ? `${roleLabel} · On duty`
             : status === 'on_break'
-              ? 'You are on break'
-              : 'Shift not started'}
+              ? `${roleLabel} · On break`
+              : `${roleLabel} · Off duty`}
         </span>
         {shift ? (
-          <span className="font-mono text-[12px] text-muted tabular-nums">
+          <span className="text-[12px] text-muted tabular-nums">
             {fmtMins(shift.workedMinutes)} worked · {fmtMins(shift.totalBreakMinutes)} break
           </span>
         ) : (
-          <span className="text-[12px] text-muted">Clock in so orders route to you &amp; hours are logged.</span>
+          <span className="hidden text-[12px] text-muted sm:inline">
+            Clock in to receive orders &amp; log hours
+          </span>
         )}
-        {status === 'on_break' ? (
-          <span className="text-[12px] text-[#7a4b1f]">
-            New orders won&apos;t be assigned to you until you resume.
+        {error ? (
+          <span className="rounded bg-red/[0.08] px-2 py-0.5 text-[11px] font-medium text-red">
+            {error}
           </span>
         ) : null}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
-        {error ? <span className="text-[12px] font-medium text-red">{error}</span> : null}
+      <div className="flex items-center gap-1.5">
         <Link
           href="/dashboard/shifts"
-          className="inline-flex items-center gap-1 rounded-full border border-line bg-white px-3 py-1.5 text-[12px] font-semibold text-muted hover:border-ink hover:text-ink"
+          className="inline-flex h-7 items-center gap-1 rounded-md border border-line bg-paper px-2 text-[11px] font-medium text-muted hover:border-ink/40 hover:text-ink"
         >
-          <Clock className="size-3.5" aria-hidden="true" />
-          My hours
+          <Clock className="size-3" aria-hidden="true" />
+          Hours
         </Link>
+
         {status === 'ended' ? (
           <button
             type="button"
-            disabled={busy}
-            onClick={() => act('clock_in')}
-            className="dg-btn dg-btn-primary dg-btn-sm"
+            onClick={() => void act('clock_in')}
+            className="inline-flex h-7 items-center gap-1 rounded-md bg-ink px-2.5 text-[11.5px] font-semibold text-paper transition-opacity hover:opacity-90"
           >
-            <Play className="size-3.5" aria-hidden="true" />
+            <Play className="size-3" aria-hidden="true" />
             Clock in
           </button>
         ) : null}
@@ -115,21 +135,19 @@ export function ShiftBreakBar({
           <>
             <button
               type="button"
-              disabled={busy}
-              onClick={() => act('start_break')}
-              className="dg-btn dg-btn-outline dg-btn-sm bg-white"
+              onClick={() => void act('start_break')}
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-line bg-white px-2.5 text-[11.5px] font-medium text-ink hover:border-ink/40"
             >
-              <Coffee className="size-3.5" aria-hidden="true" />
-              Take break
+              <Coffee className="size-3" aria-hidden="true" />
+              Break
             </button>
             <button
               type="button"
-              disabled={busy}
-              onClick={() => act('clock_out')}
-              className="dg-btn dg-btn-outline dg-btn-sm bg-white"
+              onClick={() => void act('clock_out')}
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-line bg-white px-2.5 text-[11.5px] font-medium text-muted hover:border-red hover:text-red"
             >
-              <Square className="size-3" aria-hidden="true" />
-              End shift
+              <Square className="size-2.5" aria-hidden="true" />
+              End
             </button>
           </>
         ) : null}
@@ -138,20 +156,18 @@ export function ShiftBreakBar({
           <>
             <button
               type="button"
-              disabled={busy}
-              onClick={() => act('end_break')}
-              className="dg-btn dg-btn-primary dg-btn-sm"
+              onClick={() => void act('end_break')}
+              className="inline-flex h-7 items-center gap-1 rounded-md bg-ink px-2.5 text-[11.5px] font-semibold text-paper hover:opacity-90"
             >
-              <Play className="size-3.5" aria-hidden="true" />
-              Resume shift
+              <Play className="size-3" aria-hidden="true" />
+              Resume
             </button>
             <button
               type="button"
-              disabled={busy}
-              onClick={() => act('clock_out')}
-              className="dg-btn dg-btn-outline dg-btn-sm bg-white"
+              onClick={() => void act('clock_out')}
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-line bg-white px-2.5 text-[11.5px] font-medium text-muted hover:border-red hover:text-red"
             >
-              End shift
+              End
             </button>
           </>
         ) : null}
