@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { Archive, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import { formatDateTimeIST } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { toast } from '@/components/ui/toast'
 
 type EmailRow = {
   id: string
@@ -58,11 +59,9 @@ export function AgencyActivityView({ data }: { data: ActivityData }) {
   const [hasMore, setHasMore] = useState(data.hasMoreInitial)
   const [loading, setLoading] = useState(false)
   const [archiving, setArchiving] = useState(false)
-  const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
 
   async function loadPage(nextPage: number, nextSize: PageSize, nextStatus: StatusFilter) {
     setLoading(true)
-    setNotice(null)
     try {
       const res = await fetch(
         `/api/agency/activity/logs?page=${nextPage}&pageSize=${nextSize}&status=${nextStatus}`,
@@ -81,7 +80,7 @@ export function AgencyActivityView({ data }: { data: ActivityData }) {
         error?: string
       }
       if (!res.ok || !json.ok) {
-        setNotice({ kind: 'err', text: json.error ?? 'Failed to load logs.' })
+        toast.error(json.error ?? 'Failed to load logs.')
         return
       }
       setPage(nextPage)
@@ -94,10 +93,10 @@ export function AgencyActivityView({ data }: { data: ActivityData }) {
       setSheetConfigured(Boolean(json.sheetConfigured))
       setHasMore(Boolean(json.hasMore))
       if (json.error) {
-        setNotice({ kind: 'err', text: json.error })
+        toast.error(json.error)
       }
     } catch {
-      setNotice({ kind: 'err', text: 'Network error while fetching logs.' })
+      toast.error('Network error while fetching logs.')
     } finally {
       setLoading(false)
     }
@@ -105,7 +104,6 @@ export function AgencyActivityView({ data }: { data: ActivityData }) {
 
   async function handleArchiveNow() {
     setArchiving(true)
-    setNotice(null)
     try {
       const res = await fetch('/api/agency/activity/logs', { method: 'POST' })
       const json = (await res.json()) as {
@@ -115,20 +113,19 @@ export function AgencyActivityView({ data }: { data: ActivityData }) {
         error?: string
       }
       if (!res.ok || !json.ok) {
-        setNotice({ kind: 'err', text: json.error ?? 'Archive failed.' })
+        toast.error(json.error ?? 'Archive failed.')
         return
       }
-      setNotice({
-        kind: 'ok',
-        text: json.skipped
+      toast.success(
+        json.skipped
           ? json.skipped
           : json.archived
             ? `Moved ${json.archived} older log${json.archived === 1 ? '' : 's'} to Google Sheet.`
             : `No overflow yet (keeping latest ${data.hotLimit} rows in Neon).`,
-      })
+      )
       await loadPage(1, pageSize, statusFilter)
     } catch {
-      setNotice({ kind: 'err', text: 'Network error while archiving.' })
+      toast.error('Network error while archiving.')
     } finally {
       setArchiving(false)
     }
@@ -259,19 +256,6 @@ export function AgencyActivityView({ data }: { data: ActivityData }) {
           </div>
         ) : null}
       </div>
-
-      {notice ? (
-        <div
-          className={cn(
-            'shrink-0 rounded-lg border px-3 py-1.5 text-[12px] font-medium',
-            notice.kind === 'ok'
-              ? 'border-[#b9dfc1] bg-[#edf7ef] text-[#1f6a32]'
-              : 'border-red/25 bg-red/[0.06] text-red',
-          )}
-        >
-          {notice.text}
-        </div>
-      ) : null}
 
       {tab === 'emails' ? (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-line bg-white">

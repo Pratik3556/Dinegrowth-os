@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import { TopProgressBar } from '@/components/ui/top-progress'
+import { ToastProvider } from '@/components/ui/toast'
 import { UI_THEME_STORAGE_KEY } from '@/lib/ui-theme'
 import './globals.css'
 
@@ -61,6 +62,7 @@ export default function RootLayout({
         className="bg-paper font-sans text-ink antialiased selection:bg-soft/70 selection:text-ink"
       >
         <TopProgressBar />
+        <ToastProvider />
         {children}
       </body>
     </html>

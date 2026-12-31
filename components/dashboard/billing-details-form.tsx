@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { updateBillingDetails } from '@/lib/actions/billing'
+import { toast } from '@/components/ui/toast'
 
 export function BillingDetailsForm({
   initial,
@@ -13,26 +14,22 @@ export function BillingDetailsForm({
   const [billingName, setBillingName] = useState(initial.billingName)
   const [billingEmail, setBillingEmail] = useState(initial.billingEmail)
   const [gstin, setGstin] = useState(initial.gstin)
-  const [error, setError] = useState('')
-  const [saved, setSaved] = useState('')
   const [pending, startTransition] = useTransition()
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
-    setError('')
-    setSaved('')
-    if (billingName.trim().length < 2) return setError('Enter the legal name for invoices.')
-    if (!/^\S+@\S+\.\S+$/.test(billingEmail)) return setError('Enter a valid billing email.')
+    if (billingName.trim().length < 2) return toast.error('Enter the legal name for invoices.')
+    if (!/^\S+@\S+\.\S+$/.test(billingEmail)) return toast.error('Enter a valid billing email.')
     if (gstin.trim() && !/^[0-9A-Za-z]{15}$/.test(gstin.trim())) {
-      return setError('GSTIN should be 15 characters, e.g. 29AABCS1429A1Z5.')
+      return toast.error('GSTIN should be 15 characters, e.g. 29AABCS1429A1Z5.')
     }
     startTransition(async () => {
       const result = await updateBillingDetails({ billingName, billingEmail, gstin })
       if (!result.ok) {
-        setError(result.error)
+        toast.error(result.error)
         return
       }
-      setSaved(result.message)
+      toast.success(result.message)
       router.refresh()
     })
   }
@@ -60,16 +57,6 @@ export function BillingDetailsForm({
           />
         </label>
       </div>
-      {error ? (
-        <p role="alert" className="rounded-xl border border-pink-line bg-pink px-3.5 py-2.5 text-[13px] font-medium">
-          {error}
-        </p>
-      ) : null}
-      {saved ? (
-        <p role="status" className="rounded-xl border border-green-line bg-green px-3.5 py-2.5 text-[13px] font-semibold">
-          {saved}
-        </p>
-      ) : null}
       <div className="flex justify-end">
         <button type="submit" disabled={pending} className="dg-btn dg-btn-primary">
           {pending ? 'Saving…' : 'Save billing details'}

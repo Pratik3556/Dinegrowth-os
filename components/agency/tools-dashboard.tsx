@@ -14,6 +14,7 @@ import {
   XCircle,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { toast } from '@/components/ui/toast'
 
 type CheckItem = {
   label: string
@@ -31,11 +32,9 @@ export function AgencyToolsDashboard({
   primaryColor: string
 }) {
   const [archiving, setArchiving] = useState(false)
-  const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
 
   async function runArchive() {
     setArchiving(true)
-    setMsg(null)
     try {
       const res = await fetch('/api/agency/activity/logs', { method: 'POST' })
       const json = (await res.json()) as {
@@ -45,19 +44,18 @@ export function AgencyToolsDashboard({
         error?: string
       }
       if (!res.ok || !json.ok) {
-        setMsg({ kind: 'err', text: json.error ?? 'Archive run failed.' })
+        toast.error(json.error ?? 'Archive run failed.')
         return
       }
-      setMsg({
-        kind: 'ok',
-        text: json.skipped
+      toast.success(
+        json.skipped
           ? json.skipped
           : json.archived
             ? `Archived ${json.archived} email logs to Google Sheets.`
             : 'No overflow logs right now (keeping latest 100 in Neon).',
-      })
+      )
     } catch {
-      setMsg({ kind: 'err', text: 'Network error.' })
+      toast.error('Network error.')
     } finally {
       setArchiving(false)
     }
@@ -105,19 +103,6 @@ export function AgencyToolsDashboard({
           </div>
         ))}
       </section>
-
-      {msg ? (
-        <div
-          className={cn(
-            'rounded-lg border px-3.5 py-2 text-[12.5px] font-medium',
-            msg.kind === 'ok'
-              ? 'border-[#b9dfc1] bg-[#edf7ef] text-[#1f6a32]'
-              : 'border-red/25 bg-red/[0.06] text-red',
-          )}
-        >
-          {msg.text}
-        </div>
-      ) : null}
 
       {/* One-click Tools */}
       <section className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">

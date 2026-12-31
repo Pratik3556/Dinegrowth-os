@@ -23,6 +23,7 @@ import {
   X,
 } from 'lucide-react'
 import { ColorPicker } from '@/components/ui/color-picker'
+import { toast as appToast } from '@/components/ui/toast'
 import { ImageUploader } from '@/components/ui/image-uploader'
 import { LinkForm } from '@/components/dashboard/link-form'
 import { Modal } from '@/components/ui/modal'
@@ -168,7 +169,6 @@ export function QrStudio({
   const [section, setSection] = useState<DesignSection>('qr')
   const [zoneFilter, setZoneFilter] = useState<string>('all')
   const [copiedKey, setCopiedKey] = useState<string | null>(null)
-  const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null)
   const [designVersion, setDesignVersion] = useState(1)
   const [savingDesign, setSavingDesign] = useState(false)
   const [pendingLeaveHref, setPendingLeaveHref] = useState<string | null>(null)
@@ -486,8 +486,8 @@ export function QrStudio({
   }
 
   function notify(ok: boolean, text: string) {
-    setToast({ ok, text })
-    setTimeout(() => setToast(null), 4000)
+    if (ok) appToast.success(text)
+    else appToast.error(text)
   }
 
   function copyText(key: string, text: string) {
@@ -696,22 +696,6 @@ export function QrStudio({
 
   return (
     <div className="grid gap-4">
-      {toast ? (
-        <div
-          className={cn(
-            'flex items-center justify-between gap-2 rounded-lg border px-3.5 py-2 text-[12.5px] font-medium',
-            toast.ok
-              ? 'border-[#b9dfc1] bg-[#edf7ef] text-[#1f6a32]'
-              : 'border-red/25 bg-red/[0.06] text-red',
-          )}
-        >
-          <span>{toast.text}</span>
-          <button type="button" onClick={() => setToast(null)}>
-            <X className="size-3.5" />
-          </button>
-        </div>
-      ) : null}
-
       {/* Top Clean Navigation Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="inline-flex flex-wrap items-center gap-0.5 rounded-lg border border-line bg-white p-0.5">

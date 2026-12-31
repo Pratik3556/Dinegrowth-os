@@ -14,6 +14,7 @@ import {
   Save,
   Trash2,
 } from 'lucide-react'
+import { toast } from '@/components/ui/toast'
 import { DatePicker } from '@/components/ui/date-picker'
 import { Modal } from '@/components/ui/modal'
 import { SelectMenu } from '@/components/ui/select-menu'
@@ -99,7 +100,6 @@ export function AgencyAccountDetail({
   const [saving, setSaving] = useState(false)
   const [switching, setSwitching] = useState(false)
   const [sendingWelcome, setSendingWelcome] = useState(false)
-  const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null)
 
   const [showDelete, setShowDelete] = useState(false)
@@ -109,7 +109,6 @@ export function AgencyAccountDetail({
 
   async function saveChanges() {
     setSaving(true)
-    setMessage(null)
     try {
       const res = await fetch(`/api/agency/accounts/${account.id}`, {
         method: 'PATCH',
@@ -129,14 +128,14 @@ export function AgencyAccountDetail({
         account?: AgencySubAccountDetail
       }
       if (!res.ok || !json.ok) {
-        setMessage({ kind: 'err', text: json.error ?? 'Could not save changes.' })
+        toast.error(json.error ?? 'Could not save changes.')
         return
       }
       if (json.account) setAccount(json.account)
-      setMessage({ kind: 'ok', text: 'Sub-account configuration saved.' })
+      toast.success('Sub-account configuration saved.')
       router.refresh()
     } catch {
-      setMessage({ kind: 'err', text: 'Network error while saving.' })
+      toast.error('Network error while saving.')
     } finally {
       setSaving(false)
     }
@@ -180,20 +179,16 @@ export function AgencyAccountDetail({
 
   async function resendWelcomeEmail() {
     setSendingWelcome(true)
-    setMessage(null)
     try {
       const res = await fetch(`/api/agency/accounts/${account.id}/welcome`, { method: 'POST' })
       const json = (await res.json()) as { ok?: boolean; error?: string; sentTo?: string; status?: string }
       if (!res.ok || !json.ok) {
-        setMessage({ kind: 'err', text: json.error ?? 'Could not send welcome email.' })
+        toast.error(json.error ?? 'Could not send welcome email.')
         return
       }
-      setMessage({
-        kind: 'ok',
-        text: `Welcome email (${json.status}) sent to ${json.sentTo}.`,
-      })
+      toast.success(`Welcome email (${json.status}) sent to ${json.sentTo}.`)
     } catch {
-      setMessage({ kind: 'err', text: 'Network error while sending email.' })
+      toast.error('Network error while sending email.')
     } finally {
       setSendingWelcome(false)
     }
@@ -254,19 +249,6 @@ export function AgencyAccountDetail({
           </button>
         </div>
       </div>
-
-      {message ? (
-        <div
-          className={`flex items-center gap-2 rounded-xl border px-4 py-2.5 text-[13px] font-medium ${
-            message.kind === 'ok'
-              ? 'border-[#b9dfc1] bg-[#e8f5eb] text-[#1f6a32]'
-              : 'border-red/25 bg-red/[0.06] text-red'
-          }`}
-        >
-          <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
-          {message.text}
-        </div>
-      ) : null}
 
       {/* Compact Snapshot Strip */}
       <div className="grid grid-cols-2 divide-y divide-line overflow-hidden rounded-xl border border-line bg-white sm:grid-cols-5 sm:divide-x sm:divide-y-0">
@@ -509,14 +491,13 @@ export function AgencyAccountDetail({
             <button
               type="button"
               onClick={async () => {
-                setMessage(null)
                 const res = await fetch(`/api/agency/accounts/${account.id}/onboarding-link`, { method: 'POST' })
                 const json = (await res.json()) as { ok?: boolean; url?: string; error?: string }
                 if (res.ok && json.url) {
                   await navigator.clipboard.writeText(json.url).catch(() => undefined)
-                  setMessage({ kind: 'ok', text: `Copied onboarding link: ${json.url}` })
+                  toast.success(`Copied onboarding link: ${json.url}`)
                 } else {
-                  setMessage({ kind: 'err', text: json.error ?? 'Could not create onboarding link.' })
+                  toast.error(json.error ?? 'Could not create onboarding link.')
                 }
               }}
               className="mt-2 inline-flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-line bg-white text-[12px] font-medium text-ink transition-colors hover:border-ink/30"

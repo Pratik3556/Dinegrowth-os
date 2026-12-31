@@ -19,6 +19,7 @@ import { TableFloorMap } from '@/components/dashboard/table-floor-map'
 import { useOrdersRealtime } from '@/lib/hooks/use-orders-realtime'
 import { Modal } from '@/components/ui/modal'
 import { SelectMenu } from '@/components/ui/select-menu'
+import { toast } from '@/components/ui/toast'
 import type { ActiveShiftView } from '@/lib/services/shifts'
 import type { ModifierGroup, SelectedModifier } from '@/lib/db/schema'
 import { formatInr } from '@/lib/format'
@@ -150,7 +151,6 @@ export function WaiterPortal({
   )
   const [sound, setSound] = useState(soundDefault)
   const [busyId, setBusyId] = useState<string | null>(null)
-  const [actionError, setActionError] = useState('')
   const [cancelTarget, setCancelTarget] = useState<OrderWithItems | null>(null)
   const [cancelReason, setCancelReason] = useState('')
   const [cancelOtherNote, setCancelOtherNote] = useState('')
@@ -230,7 +230,6 @@ export function WaiterPortal({
     // Optimistic instant update — rolls back cleanly if the server rejects!
     const prevOrders = orders
     const prevSessions = sessions
-    setActionError('')
     setOrders((cur) =>
       cur.map((o) =>
         o.id === orderId
@@ -255,7 +254,7 @@ export function WaiterPortal({
         const msg = d.error ?? 'Action failed — reverted.'
         setOrders(prevOrders)
         setSessions(prevSessions)
-        setActionError(msg)
+        toast.error(msg)
         return { ok: false, error: msg }
       }
       void refreshAll(false)
@@ -264,7 +263,7 @@ export function WaiterPortal({
       setOrders(prevOrders)
       setSessions(prevSessions)
       const msg = 'Connection issue — reverted.'
-      setActionError(msg)
+      toast.error(msg)
       return { ok: false, error: msg }
     }
   }
@@ -296,7 +295,6 @@ export function WaiterPortal({
 
   async function markSessionPaid(sessionId: string) {
     const prevSessions = sessions
-    setActionError('')
     setSessions((cur) => cur.filter((s) => s.id !== sessionId))
     try {
       const res = await fetch(`/api/orders/${sessionId}`, {
@@ -307,13 +305,14 @@ export function WaiterPortal({
       if (!res.ok) {
         const d = (await res.json().catch(() => ({}))) as { error?: string }
         setSessions(prevSessions)
-        setActionError(d.error ?? 'Cannot mark paid yet — all orders must be served first.')
+        toast.error(d.error ?? 'Cannot mark paid yet — all orders must be served first.')
         return
       }
+      toast.success('Bill marked paid — QR set to 5m Review mode.')
       void refreshAll(false)
     } catch {
       setSessions(prevSessions)
-      setActionError('Connection issue — bill was not closed.')
+      toast.error('Connection issue — bill was not closed.')
     }
   }
 
@@ -328,13 +327,13 @@ export function WaiterPortal({
       })
       if (!res.ok) {
         setRequests(prevRequests)
-        setActionError('Could not dismiss alert — reverted.')
+        toast.error('Could not dismiss alert — reverted.')
         return
       }
       void refreshAll(false)
     } catch {
       setRequests(prevRequests)
-      setActionError('Connection issue — alert restored.')
+      toast.error('Connection issue — alert restored.')
     }
   }
 
@@ -419,15 +418,6 @@ export function WaiterPortal({
 
   return (
     <div className="grid gap-4">
-      {actionError ? (
-        <div role="alert" className="flex items-center justify-between gap-2 rounded-lg border border-[#e8cdd0] bg-[#fbf3f4] px-3.5 py-2 text-[12.5px] font-medium text-[#7a1620]">
-          <span>{actionError}</span>
-          <button type="button" onClick={() => setActionError('')} className="text-[11.5px] underline">
-            Dismiss
-          </button>
-        </div>
-      ) : null}
-
       {/* Unified structured toolbar: shift status + counters + bell + new order */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-white px-3.5 py-2.5">
         <div className="flex flex-wrap items-center gap-2">

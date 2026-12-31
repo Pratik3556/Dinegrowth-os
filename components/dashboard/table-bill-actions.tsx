@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { CheckCircle2, Lock, Printer, Smartphone, Users } from 'lucide-react'
 import { formatInr } from '@/lib/format'
+import { toast } from '@/components/ui/toast'
 
 export function TableBillActions({
   sessionId,
@@ -44,15 +45,10 @@ export function TableBillActions({
   const [discountLabel, setDiscountLabel] = useState(initialDiscountLabel)
   const [tipInr, setTipInr] = useState(initialTipInr)
   const [splitCount, setSplitCount] = useState(initialSplitCount)
-  const [error, setError] = useState('')
-  const [savedMsg, setSavedMsg] = useState('')
-  const [qrMsg, setQrMsg] = useState('')
   const [qrBusy, setQrBusy] = useState(false)
 
   async function setTableQrMode(mode: 'payment' | 'review' | 'ordering') {
     setQrBusy(true)
-    setQrMsg('')
-    setError('')
     try {
       const res = await fetch('/api/tables/qr-mode', {
         method: 'PATCH',
@@ -61,18 +57,18 @@ export function TableBillActions({
       })
       const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }
       if (!res.ok || !data.ok) {
-        setError(data.error ?? 'Could not switch QR mode.')
+        toast.error(data.error ?? 'Could not switch QR mode.')
         return
       }
-      setQrMsg(
+      toast.success(
         mode === 'payment'
-          ? `Payment QR sent live to Table ${tableLabel}!`
+          ? `Payment QR sent live to Table ${tableLabel}.`
           : mode === 'review'
             ? `Table ${tableLabel} QR set to Review portal.`
             : `Table ${tableLabel} QR reset to Dine-in Ordering.`,
       )
     } catch {
-      setError('Network error.')
+      toast.error('Network error while switching QR mode.')
     } finally {
       setQrBusy(false)
     }
@@ -83,8 +79,6 @@ export function TableBillActions({
 
   async function saveAdjustments() {
     setSavingAdj(true)
-    setError('')
-    setSavedMsg('')
     try {
       const res = await fetch(`/api/orders/${sessionId}`, {
         method: 'PATCH',
@@ -100,14 +94,13 @@ export function TableBillActions({
         }),
       })
       if (!res.ok) {
-        setError('Could not update bill adjustments.')
+        toast.error('Could not update bill adjustments.')
         return
       }
-      setSavedMsg('Bill updated')
-      setTimeout(() => setSavedMsg(''), 1800)
+      toast.success('Bill adjustments applied.')
       router.refresh()
     } catch {
-      setError('Network error.')
+      toast.error('Network error while updating bill.')
     } finally {
       setSavingAdj(false)
     }
@@ -118,11 +111,10 @@ export function TableBillActions({
 
   async function markPaid() {
     if (tenderMode === 'split' && Math.abs(splitRemaining) > 1) {
-      setError(`Split amounts must equal ${formatInr(adjustedTotal)} (${splitRemaining > 0 ? `${formatInr(splitRemaining)} left` : `${formatInr(Math.abs(splitRemaining))} over`}).`)
+      toast.error(`Split amounts must equal ${formatInr(adjustedTotal)} (${splitRemaining > 0 ? `${formatInr(splitRemaining)} left` : `${formatInr(Math.abs(splitRemaining))} over`}).`)
       return
     }
     setBusy(true)
-    setError('')
     try {
       const res = await fetch(`/api/orders/${sessionId}`, {
         method: 'PATCH',
@@ -143,13 +135,14 @@ export function TableBillActions({
       })
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { error?: string }
-        setError(data.error ?? 'Could not mark bill paid.')
+        toast.error(data.error ?? 'Could not mark bill paid.')
         return
       }
       setDone(true)
+      toast.success(`Table ${tableLabel} marked paid — QR set to 5m Review mode.`)
       router.refresh()
     } catch {
-      setError('Network error.')
+      toast.error('Network error while closing table.')
     } finally {
       setBusy(false)
     }
@@ -247,7 +240,7 @@ export function TableBillActions({
             onClick={saveAdjustments}
             className="h-7.5 w-full rounded-lg border border-line bg-white text-[11.5px] font-semibold text-ink hover:border-ink/40 disabled:opacity-50"
           >
-            {savingAdj ? 'Saving…' : savedMsg || 'Apply Discount / Tip / Split'}
+            {savingAdj ? 'Saving…' : 'Apply Discount / Tip / Split'}
           </button>
         </div>
       ) : null}
@@ -262,10 +255,6 @@ export function TableBillActions({
           <Smartphone className="size-3.5" />
           {qrBusy ? 'Sending…' : `Send Payment QR to Table ${tableLabel}`}
         </button>
-      ) : null}
-
-      {qrMsg && !done ? (
-        <p className="text-center text-[11px] font-semibold text-[#1f6a32]">{qrMsg}</p>
       ) : null}
 
       <button
@@ -305,7 +294,6 @@ export function TableBillActions({
                 Reset to Ordering
               </button>
             </div>
-            {qrMsg ? <p className="text-[10.5px] font-semibold text-[#1f6a32]">{qrMsg}</p> : null}
           </div>
           <Link
             href="/dashboard/exceptions?filter=paid"
@@ -430,7 +418,6 @@ export function TableBillActions({
         </div>
       )}
 
-      {error ? <p className="text-center text-[11.5px] font-semibold text-red">{error}</p> : null}
     </div>
   )
 }

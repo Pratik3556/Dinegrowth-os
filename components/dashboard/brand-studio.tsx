@@ -23,6 +23,7 @@ import {
   type ThemeId,
 } from '@/lib/branding'
 import { cn } from '@/lib/utils'
+import { toast } from '@/components/ui/toast'
 
 const ORDER_FLOWS: Array<{ value: OrderFlowMode; label: string; desc: string }> = [
   {
@@ -66,7 +67,6 @@ export function BrandStudio({
   const [socials, setSocials] = useState<RestaurantSocialLinks>(initialSocials)
   const [orderConfig, setOrderConfig] = useState<RestaurantOrderConfig>(initialOrderConfig)
 
-  const [msg, setMsg] = useState<{ section: string; ok: boolean; text: string } | null>(null)
   const [pending, startTransition] = useTransition()
 
   const activeTheme = getThemePreset(branding.themeId)
@@ -84,29 +84,38 @@ export function BrandStudio({
   }
 
   function handleSaveBranding() {
-    setMsg(null)
     startTransition(async () => {
       const res = await saveBrandingAction({ logoUrl, coverImageUrl, branding })
-      setMsg({ section: 'branding', ok: res.ok, text: res.ok ? 'Theme & brand assets saved.' : res.error })
-      if (res.ok) router.refresh()
+      if (res.ok) {
+        toast.success('Theme & brand assets saved.')
+        router.refresh()
+      } else {
+        toast.error(res.error)
+      }
     })
   }
 
   function handleSaveSocials() {
-    setMsg(null)
     startTransition(async () => {
       const res = await saveSocialLinksAction(socials)
-      setMsg({ section: 'socials', ok: res.ok, text: res.ok ? 'Social links updated.' : res.error })
-      if (res.ok) router.refresh()
+      if (res.ok) {
+        toast.success('Social links updated.')
+        router.refresh()
+      } else {
+        toast.error(res.error)
+      }
     })
   }
 
   function handleSavePortals() {
-    setMsg(null)
     startTransition(async () => {
       const res = await saveOrderConfigAction(orderConfig)
-      setMsg({ section: 'portals', ok: res.ok, text: res.ok ? 'Portal & order-flow settings saved.' : res.error })
-      if (res.ok) router.refresh()
+      if (res.ok) {
+        toast.success('Portal & order-flow settings saved.')
+        router.refresh()
+      } else {
+        toast.error(res.error)
+      }
     })
   }
 
@@ -278,11 +287,6 @@ export function BrandStudio({
               >
                 {pending ? 'Saving…' : 'Save theme & brand'}
               </button>
-              {msg?.section === 'branding' ? (
-                <span className={msg.ok ? 'text-[13px] font-medium text-[#224d28]' : 'text-[13px] font-medium text-red'}>
-                  {msg.text}
-                </span>
-              ) : null}
             </div>
           </div>
 
@@ -399,11 +403,6 @@ export function BrandStudio({
           <button type="button" disabled={pending} onClick={handleSaveSocials} className="dg-btn dg-btn-primary dg-btn-sm">
             {pending ? 'Saving…' : 'Save social links'}
           </button>
-          {msg?.section === 'socials' ? (
-            <span className={msg.ok ? 'text-[13px] font-medium text-[#224d28]' : 'text-[13px] font-medium text-red'}>
-              {msg.text}
-            </span>
-          ) : null}
         </div>
       </section>
 
@@ -523,11 +522,6 @@ export function BrandStudio({
           <button type="button" disabled={pending} onClick={handleSavePortals} className="dg-btn dg-btn-primary dg-btn-sm">
             {pending ? 'Saving…' : 'Save portal settings'}
           </button>
-          {msg?.section === 'portals' ? (
-            <span className={msg.ok ? 'text-[13px] font-medium text-[#224d28]' : 'text-[13px] font-medium text-red'}>
-              {msg.text}
-            </span>
-          ) : null}
         </div>
       </section>
     </div>

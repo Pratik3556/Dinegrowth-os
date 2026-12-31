@@ -1,9 +1,10 @@
 'use client'
 
 import { useState } from 'react'
-import { CheckCircle2, Copy, Loader2, Plus, Trash2 } from 'lucide-react'
+import { Copy, Loader2, Plus, Trash2 } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
 import { SelectMenu } from '@/components/ui/select-menu'
+import { toast } from '@/components/ui/toast'
 import { formatDateTimeIST } from '@/lib/format'
 
 type SnapshotRow = {
@@ -37,7 +38,6 @@ export function AgencySnapshotsManager({
   const [category, setCategory] = useState('Cafe')
   const [description, setDescription] = useState('')
   const [busy, setBusy] = useState(false)
-  const [msg, setMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
 
   async function refresh() {
     const res = await fetch('/api/agency/snapshots')
@@ -50,7 +50,6 @@ export function AgencySnapshotsManager({
   async function createSnapshot(e: React.FormEvent) {
     e.preventDefault()
     setBusy(true)
-    setMsg(null)
     try {
       const res = await fetch('/api/agency/snapshots', {
         method: 'POST',
@@ -59,13 +58,13 @@ export function AgencySnapshotsManager({
       })
       const json = (await res.json()) as { ok?: boolean; error?: string }
       if (!res.ok || !json.ok) {
-        setMsg({ kind: 'err', text: json.error ?? 'Could not save snapshot.' })
+        toast.error(json.error ?? 'Could not save snapshot.')
         return
       }
       setShowCreate(false)
       setName('')
       setDescription('')
-      setMsg({ kind: 'ok', text: `Snapshot "${name}" saved.` })
+      toast.success(`Snapshot "${name}" saved.`)
       await refresh()
     } finally {
       setBusy(false)
@@ -75,7 +74,6 @@ export function AgencySnapshotsManager({
   async function applySnapshot() {
     if (!applyTarget || !targetOutletId) return
     setBusy(true)
-    setMsg(null)
     try {
       const res = await fetch('/api/agency/snapshots', {
         method: 'PATCH',
@@ -94,14 +92,11 @@ export function AgencySnapshotsManager({
         addedItems?: number
       }
       if (!res.ok || !json.ok) {
-        setMsg({ kind: 'err', text: json.error ?? 'Could not clone snapshot.' })
+        toast.error(json.error ?? 'Could not clone snapshot.')
         return
       }
       setApplyTarget(null)
-      setMsg({
-        kind: 'ok',
-        text: `Cloned ${json.addedCategories ?? 0} categories & ${json.addedItems ?? 0} dishes.`,
-      })
+      toast.success(`Cloned ${json.addedCategories ?? 0} categories & ${json.addedItems ?? 0} dishes.`)
     } finally {
       setBusy(false)
     }
@@ -137,19 +132,6 @@ export function AgencySnapshotsManager({
           </button>
         ) : null}
       </div>
-
-      {msg ? (
-        <div
-          className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-[12px] font-medium ${
-            msg.kind === 'ok'
-              ? 'border-[#b9dfc1] bg-[#edf7ef] text-[#1f6a32]'
-              : 'border-red/25 bg-red/[0.06] text-red'
-          }`}
-        >
-          <CheckCircle2 className="size-4 shrink-0" />
-          {msg.text}
-        </div>
-      ) : null}
 
       <div className="overflow-hidden rounded-xl border border-line bg-white">
         <table className="w-full table-fixed border-collapse text-left">

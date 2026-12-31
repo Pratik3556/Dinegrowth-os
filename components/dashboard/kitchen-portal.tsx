@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Bell, ChefHat, Maximize2, PackageX, Search, Volume2, VolumeX, X } from 'lucide-react'
 import { ShiftBreakBar } from '@/components/dashboard/shift-break-bar'
 import { useOrdersRealtime } from '@/lib/hooks/use-orders-realtime'
+import { toast } from '@/components/ui/toast'
 import type { ActiveShiftView } from '@/lib/services/shifts'
 import type { KitchenStation } from '@/lib/db/schema'
 import type { OrderWithItems } from '@/lib/services/orders'
@@ -176,11 +177,13 @@ export function KitchenPortal({
       })
       if (!res.ok) {
         setOrders(prevOrders)
+        toast.error('Could not update ticket — reverted.')
         return
       }
       void refreshAll(false)
     } catch {
       setOrders(prevOrders)
+      toast.error('Connection issue — reverted.')
     }
   }
 
@@ -195,6 +198,7 @@ export function KitchenPortal({
       })
       if (!res.ok) {
         setStock(prevStock)
+        toast.error('Could not update stock — reverted.')
         return
       }
       const data = (await res.json().catch(() => ({}))) as {
@@ -231,6 +235,7 @@ export function KitchenPortal({
       })
       if (!res.ok) {
         setStock(prevStock)
+        toast.error('Could not update stock — reverted.')
         return
       }
       const data = (await res.json().catch(() => ({}))) as {

@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AlertTriangle, CheckCircle2, History, Lock, Plus, RotateCcw } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
+import { toast } from '@/components/ui/toast'
 import { formatDateTimeIST, formatInr } from '@/lib/format'
 import type { PaidAdjustmentKind } from '@/lib/order-policy'
 import { cn } from '@/lib/utils'
@@ -76,7 +77,6 @@ export function OrderExceptionsView({
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [success, setSuccess] = useState('')
 
   function switchFilter(next: string) {
     router.push(`/dashboard/exceptions?filter=${encodeURIComponent(next)}`)
@@ -87,7 +87,6 @@ export function OrderExceptionsView({
     if (!sessionId) return
     setBusy(true)
     setError('')
-    setSuccess('')
     try {
       const rawAmt = Number(amountInput)
       const signedAmount =
@@ -112,7 +111,7 @@ export function OrderExceptionsView({
       setShowAdjModal(false)
       setAmountInput('')
       setReason('')
-      setSuccess('Adjustment recorded in order history.')
+      toast.success('Adjustment recorded in order history.')
       router.refresh()
     } catch {
       setError('Network error while recording adjustment.')
@@ -150,13 +149,6 @@ export function OrderExceptionsView({
           </p>
         </div>
       </div>
-
-      {success ? (
-        <div className="flex items-center gap-2 rounded-lg border border-green-line bg-green px-3.5 py-2 text-[12.5px] font-medium text-[#1f6a32]">
-          <CheckCircle2 className="size-4 shrink-0" />
-          {success}
-        </div>
-      ) : null}
 
       {/* Filter Bar + Paid Bill Adjustment Trigger */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">

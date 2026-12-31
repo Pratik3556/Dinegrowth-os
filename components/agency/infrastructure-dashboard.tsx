@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import { toast } from '@/components/ui/toast'
 import {
   Activity,
   AlertTriangle,
@@ -234,7 +235,6 @@ export function InfrastructureDashboard({
   const [chartMetric, setChartMetric] = useState<
     'workersRequests' | 'neonStorageBytes' | 'emailsSent' | 'estimatedCostInr'
   >('neonStorageBytes')
-  const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [configOpen, setConfigOpen] = useState(false)
   const [draftConfig, setDraftConfig] = useState<InfraConfig>(initialData.config)
   const [alertEmailsText, setAlertEmailsText] = useState(initialData.config.alertRecipients.join(', '))
@@ -250,7 +250,6 @@ export function InfrastructureDashboard({
   async function handleRefresh() {
     if (refreshing || cooldown > 0) return
     setRefreshing(true)
-    setNotice(null)
     try {
       const res = await fetch('/api/agency/infrastructure/refresh', { method: 'POST' })
       const json = (await res.json()) as {
@@ -264,7 +263,7 @@ export function InfrastructureDashboard({
         if (typeof json.cooldownRemainingSeconds === 'number') {
           setCooldown(json.cooldownRemainingSeconds)
         }
-        setNotice({ kind: 'err', text: json.error ?? 'Refresh failed.' })
+        toast.error(json.error ?? 'Refresh failed.')
         return
       }
       if (json.data) {
@@ -272,14 +271,13 @@ export function InfrastructureDashboard({
         setCooldown(json.data.cooldownRemainingSeconds)
         setDraftConfig(json.data.config)
       }
-      setNotice({
-        kind: 'ok',
-        text: json.emailedAlerts
+      toast.success(
+        json.emailedAlerts
           ? `Snapshot updated in R2. Sent ${json.emailedAlerts} alert email${json.emailedAlerts === 1 ? '' : 's'}.`
           : 'Snapshot updated and cached in R2.',
-      })
+      )
     } catch {
-      setNotice({ kind: 'err', text: 'Network error during refresh.' })
+      toast.error('Network error during refresh.')
     } finally {
       setRefreshing(false)
     }
@@ -300,7 +298,6 @@ export function InfrastructureDashboard({
   async function handleSendReportNow() {
     if (sendingReport) return
     setSendingReport(true)
-    setNotice(null)
     try {
       const res = await fetch('/api/agency/infrastructure/report', { method: 'POST' })
       const json = (await res.json()) as {
@@ -310,15 +307,15 @@ export function InfrastructureDashboard({
         fileName?: string
       }
       if (!res.ok || !json.ok) {
-        setNotice({ kind: 'err', text: json.error ?? 'Failed to send PDF report.' })
+        toast.error(json.error ?? 'Failed to send PDF report.')
         return
       }
-      setNotice({
-        kind: 'ok',
-        text: `PDF report (${json.fileName}) sent to ${json.recipients?.join(', ') ?? 'Alert Recipients'}. Not saved in DB or R2.`,
-      })
+      toast.success(
+        `PDF report (${json.fileName}) sent to ${json.recipients?.join(', ') ?? 'Alert Recipients'}. Not saved in DB or R2.`,
+        4500,
+      )
     } catch {
-      setNotice({ kind: 'err', text: 'Network error sending PDF report.' })
+      toast.error('Network error sending PDF report.')
     } finally {
       setSendingReport(false)
     }
@@ -327,7 +324,6 @@ export function InfrastructureDashboard({
   async function handleSaveConfig(e: React.FormEvent) {
     e.preventDefault()
     setSavingConfig(true)
-    setNotice(null)
     try {
       const payloadConfig: InfraConfig = {
         ...draftConfig,
@@ -343,7 +339,7 @@ export function InfrastructureDashboard({
       })
       const json = (await res.json()) as { ok?: boolean; error?: string; config?: InfraConfig }
       if (!res.ok || !json.ok) {
-        setNotice({ kind: 'err', text: json.error ?? 'Could not save config.' })
+        toast.error(json.error ?? 'Could not save config.')
         return
       }
       const reload = await fetch('/api/agency/infrastructure', { cache: 'no-store' })
@@ -354,9 +350,9 @@ export function InfrastructureDashboard({
         setAlertEmailsText(reloadJson.data.config.alertRecipients.join(', '))
       }
       setConfigOpen(false)
-      setNotice({ kind: 'ok', text: 'Pricing rules & alert thresholds saved to R2 (Neon not woken).' })
+      toast.success('Pricing rules & alert thresholds saved to R2 (Neon not woken).')
     } catch {
-      setNotice({ kind: 'err', text: 'Network error saving settings.' })
+      toast.error('Network error saving settings.')
     } finally {
       setSavingConfig(false)
     }
@@ -425,19 +421,6 @@ export function InfrastructureDashboard({
           </button>
         </div>
       </div>
-
-      {notice ? (
-        <div
-          className={cn(
-            'rounded-lg border px-3.5 py-2 text-[12.5px] font-medium',
-            notice.kind === 'ok'
-              ? 'border-[#b9dfc1] bg-[#edf7ef] text-[#1f6a32]'
-              : 'border-red/25 bg-red/[0.06] text-red',
-          )}
-        >
-          {notice.text}
-        </div>
-      ) : null}
 
       {/* Overall Summary Strip */}
       <div className="grid grid-cols-2 divide-y divide-line overflow-hidden rounded-xl border border-line bg-white sm:grid-cols-5 sm:divide-x sm:divide-y-0">

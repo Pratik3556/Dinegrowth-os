@@ -16,6 +16,7 @@ import {
 } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
 import { SelectMenu } from '@/components/ui/select-menu'
+import { toast } from '@/components/ui/toast'
 import { ActionButton } from '@/components/dashboard/action-button'
 import { cancelInvite, inviteMember, removeMember, updateMemberRole } from '@/lib/actions/settings'
 import {
@@ -128,7 +129,6 @@ export function StaffHub({
   const [email, setEmail] = useState('')
   const [inviteRole, setInviteRole] = useState<MemberRole>('waiter')
   const [inviteError, setInviteError] = useState('')
-  const [toast, setToast] = useState<string | null>(null)
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
 
@@ -158,12 +158,12 @@ export function StaffHub({
       const target = email.trim()
       setEmail('')
       setShowInvite(false)
-      setToast(
+      toast.success(
         result.emailed
           ? `Invitation emailed to ${target} (${ROLE_LABELS[inviteRole]}).`
           : `Invite saved for ${target}. Ask them to sign in at /login with that email.`,
+        5000,
       )
-      setTimeout(() => setToast(null), 5000)
       router.refresh()
     })
   }
@@ -172,10 +172,9 @@ export function StaffHub({
     startTransition(async () => {
       const res = await updateMemberRole({ memberId, role: nextRole as MemberRole })
       if (!res.ok) {
-        window.alert(res.error)
+        toast.error(res.error)
       } else {
-        setToast(`Role updated to ${ROLE_LABELS[nextRole as MemberRole]}.`)
-        setTimeout(() => setToast(null), 3000)
+        toast.success(`Role updated to ${ROLE_LABELS[nextRole as MemberRole]}.`)
       }
       router.refresh()
     })
@@ -202,15 +201,6 @@ export function StaffHub({
           </div>
         ))}
       </div>
-
-      {toast ? (
-        <div className="flex items-center justify-between gap-2 rounded-lg border border-[#b9dfc1] bg-[#edf7ef] px-3.5 py-2 text-[12.5px] font-medium text-[#1f6a32]">
-          <span>{toast}</span>
-          <button type="button" onClick={() => setToast(null)} className="text-[#1f6a32]/70 hover:text-[#1f6a32]">
-            <X className="size-3.5" />
-          </button>
-        </div>
-      ) : null}
 
       {/* Unified Tab + Action Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2.5">

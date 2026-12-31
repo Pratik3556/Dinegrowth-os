@@ -19,6 +19,7 @@ import {
   type UiThemeConfig,
 } from '@/lib/ui-theme'
 import { cn } from '@/lib/utils'
+import { toast } from '@/components/ui/toast'
 
 const MODES: Array<{ id: UiMode; label: string; desc: string; icon: typeof Sun }> = [
   { id: 'light', label: 'Light', desc: 'Clean bright workspace', icon: Sun },
@@ -38,7 +39,6 @@ export function AppearanceSettingsPanel({
   const { theme, setThemeLocal, saveTheme } = useUiTheme()
   const [draft, setDraft] = useState<UiThemeConfig>(theme)
   const [saving, setSaving] = useState(false)
-  const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null)
 
   const previewSurface = getUiSurface(draft.surface)
   const previewPalette =
@@ -54,19 +54,17 @@ export function AppearanceSettingsPanel({
     const next = { ...draft, ...patch }
     setDraft(next)
     setThemeLocal(next) // Instant live preview across the entire open workspace!
-    setStatus(null)
   }
 
   async function handleSave() {
     setSaving(true)
-    setStatus(null)
     const res = await saveTheme(draft)
     setSaving(false)
     if (res.ok) {
-      setStatus({ ok: true, text: 'Appearance saved.' })
+      toast.success('Appearance saved.')
       router.refresh()
     } else {
-      setStatus({ ok: false, text: res.error ?? 'Could not save appearance.' })
+      toast.error(res.error ?? 'Could not save appearance.')
     }
   }
 
@@ -74,12 +72,13 @@ export function AppearanceSettingsPanel({
     setDraft(DEFAULT_UI_THEME)
     setThemeLocal(DEFAULT_UI_THEME)
     setSaving(true)
-    setStatus(null)
     const res = await saveTheme(DEFAULT_UI_THEME)
     setSaving(false)
     if (res.ok) {
-      setStatus({ ok: true, text: 'Reset to default theme.' })
+      toast.success('Reset to default theme.')
       router.refresh()
+    } else {
+      toast.error(res.error ?? 'Could not reset appearance.')
     }
   }
 
@@ -369,19 +368,6 @@ export function AppearanceSettingsPanel({
               Changes preview instantly across your open tabs. Click <strong>Save appearance</strong> to keep them.
             </p>
           </div>
-
-          {status ? (
-            <p
-              className={cn(
-                'rounded-lg border px-3 py-2 text-[12.5px] font-medium',
-                status.ok
-                  ? 'border-green-line bg-green text-[#235c31]'
-                  : 'border-pink-line bg-pink text-red',
-              )}
-            >
-              {status.text}
-            </p>
-          ) : null}
         </div>
       </div>
     </section>

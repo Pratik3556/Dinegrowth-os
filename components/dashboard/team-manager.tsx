@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { SelectMenu } from '@/components/ui/select-menu'
+import { toast } from '@/components/ui/toast'
 import { ActionButton } from '@/components/dashboard/action-button'
 import { ROLE_DESCRIPTIONS, ROLE_LABELS, ROLE_OPTIONS } from '@/lib/permissions'
 import { cancelInvite, inviteMember, removeMember, updateMemberRole } from '@/lib/actions/settings'
@@ -53,26 +54,22 @@ export function TeamManager({
   const router = useRouter()
   const [email, setEmail] = useState('')
   const [inviteRole, setInviteRole] = useState<MemberRole>('host')
-  const [inviteError, setInviteError] = useState('')
-  const [inviteMessage, setInviteMessage] = useState('')
   const [pending, startTransition] = useTransition()
 
   function submitInvite(event: React.FormEvent) {
     event.preventDefault()
-    setInviteError('')
-    setInviteMessage('')
     if (!/^\S+@\S+\.\S+$/.test(email)) {
-      setInviteError('Enter a valid email address.')
+      toast.error('Enter a valid email address.')
       return
     }
     startTransition(async () => {
       const result = await inviteMember({ email, role: inviteRole })
       if (!result.ok) {
-        setInviteError(result.error)
+        toast.error(result.error)
         return
       }
       setEmail('')
-      setInviteMessage(
+      toast.success(
         result.emailed
           ? `Invitation emailed to ${email}. They sign in with a one-time code — no password.`
           : `Invitation created for ${email}. Ask them to sign in at /login with this email address to accept.`,
@@ -85,7 +82,9 @@ export function TeamManager({
     startTransition(async () => {
       const result = await updateMemberRole({ memberId, role: role as MemberRole })
       if (!result.ok) {
-        window.alert(result.error)
+        toast.error(result.error)
+      } else {
+        toast.success(`Role updated to ${ROLE_LABELS[role as MemberRole]}.`)
       }
       router.refresh()
     })
@@ -197,16 +196,6 @@ export function TeamManager({
           <p className="mt-3 text-[12px] leading-relaxed text-muted">
             {ROLE_DESCRIPTIONS[inviteRole]}
           </p>
-          {inviteError ? (
-            <p role="alert" className="mt-3 rounded-xl border border-pink-line bg-pink px-3.5 py-2.5 text-[13px] font-medium">
-              {inviteError}
-            </p>
-          ) : null}
-          {inviteMessage ? (
-            <p role="status" className="mt-3 rounded-xl border border-green-line bg-green px-3.5 py-2.5 text-[13px] font-semibold">
-              {inviteMessage}
-            </p>
-          ) : null}
         </form>
       ) : (
         <p className="rounded-2xl border border-peach-line bg-peach px-4 py-3 text-[13px]">

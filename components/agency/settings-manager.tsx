@@ -14,6 +14,7 @@ import { PLANS, type PlanKey } from '@/lib/billing'
 import type { AgencySettings } from '@/lib/db/schema'
 import { formatDateTimeIST } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { toast } from '@/components/ui/toast'
 
 type TabKey = 'general' | 'appearance' | 'security' | 'snapshots' | 'emails' | 'tools'
 
@@ -72,13 +73,11 @@ export function AgencySettingsHub({
   const [tab, setTab] = useState<TabKey>(initialTab)
   const [settings, setSettings] = useState(initialSettings)
   const [saving, setSaving] = useState(false)
-  const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
 
   const [currentPin, setCurrentPin] = useState('')
   const [newPin, setNewPin] = useState('')
   const [confirmPin, setConfirmPin] = useState('')
   const [pinBusy, setPinBusy] = useState(false)
-  const [pinMessage, setPinMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
 
   function switchTab(next: TabKey) {
     setTab(next)
@@ -92,7 +91,6 @@ export function AgencySettingsHub({
   async function saveSettings(e: React.FormEvent) {
     e.preventDefault()
     setSaving(true)
-    setMessage(null)
     try {
       const res = await fetch('/api/agency/settings', {
         method: 'PATCH',
@@ -101,13 +99,13 @@ export function AgencySettingsHub({
       })
       const json = (await res.json()) as { ok?: boolean; error?: string }
       if (!res.ok || !json.ok) {
-        setMessage({ kind: 'err', text: json.error ?? 'Could not save agency settings.' })
+        toast.error(json.error ?? 'Could not save agency settings.')
         return
       }
-      setMessage({ kind: 'ok', text: 'Agency settings saved.' })
+      toast.success('Agency settings saved.')
       router.refresh()
     } catch {
-      setMessage({ kind: 'err', text: 'Network error while saving settings.' })
+      toast.error('Network error while saving settings.')
     } finally {
       setSaving(false)
     }
@@ -116,11 +114,10 @@ export function AgencySettingsHub({
   async function handleChangePin(e: React.FormEvent) {
     e.preventDefault()
     if (newPin !== confirmPin) {
-      setPinMessage({ kind: 'err', text: 'New PINs do not match.' })
+      toast.error('New PINs do not match.')
       return
     }
     setPinBusy(true)
-    setPinMessage(null)
     try {
       const res = await fetch('/api/agency/auth/login', {
         method: 'POST',
@@ -129,16 +126,16 @@ export function AgencySettingsHub({
       })
       const json = (await res.json()) as { ok?: boolean; error?: string }
       if (!res.ok || !json.ok) {
-        setPinMessage({ kind: 'err', text: json.error ?? 'Could not update PIN.' })
+        toast.error(json.error ?? 'Could not update PIN.')
         return
       }
       setCurrentPin('')
       setNewPin('')
       setConfirmPin('')
-      setPinMessage({ kind: 'ok', text: `6-digit PIN updated for ${currentEmail}.` })
+      toast.success(`6-digit PIN updated for ${currentEmail}.`)
       router.refresh()
     } catch {
-      setPinMessage({ kind: 'err', text: 'Network error. Please try again.' })
+      toast.error('Network error. Please try again.')
     } finally {
       setPinBusy(false)
     }
@@ -172,19 +169,6 @@ export function AgencySettingsHub({
 
       {tab === 'general' ? (
         <form onSubmit={saveSettings} className="grid w-full min-w-0 gap-4 rounded-xl border border-line bg-white p-5">
-          {message ? (
-            <div
-              className={`flex items-center gap-2 rounded-lg border px-3.5 py-2 text-[12.5px] font-medium ${
-                message.kind === 'ok'
-                  ? 'border-[#b9dfc1] bg-[#edf7ef] text-[#1f6a32]'
-                  : 'border-red/25 bg-red/[0.06] text-red'
-              }`}
-            >
-              <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
-              {message.text}
-            </div>
-          ) : null}
-
           <h2 className="text-[14.5px] font-semibold text-ink">Branding &amp; Defaults</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="grid gap-1">
@@ -368,11 +352,6 @@ export function AgencySettingsHub({
                 />
               </label>
             </div>
-            {pinMessage ? (
-              <p className={`text-[12.5px] font-medium ${pinMessage.kind === 'ok' ? 'text-[#1f6a32]' : 'text-red'}`}>
-                {pinMessage.text}
-              </p>
-            ) : null}
             <div className="flex justify-end">
               <button
                 type="submit"

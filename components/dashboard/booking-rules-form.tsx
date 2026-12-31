@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { SelectMenu } from '@/components/ui/select-menu'
 import { TimePicker } from '@/components/ui/time-picker'
+import { toast } from '@/components/ui/toast'
 import { updateBookingSettings } from '@/lib/actions/bookings'
 
 type Window = { name: string; start: string; end: string }
@@ -40,8 +41,6 @@ export function BookingRulesForm({
       : [{ name: 'Dinner', start: '19:00', end: '23:00' }],
   )
   const [blackoutText, setBlackoutText] = useState(initial.blackoutDates.join(', '))
-  const [error, setError] = useState('')
-  const [saved, setSaved] = useState(false)
   const [pending, startTransition] = useTransition()
 
   function updateWindow(index: number, patch: Partial<Window>) {
@@ -50,8 +49,6 @@ export function BookingRulesForm({
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
-    setError('')
-    setSaved(false)
 
     const blackoutDates = Array.from(
       new Set(
@@ -63,7 +60,7 @@ export function BookingRulesForm({
     )
     const invalidDate = blackoutDates.find((value) => !/^\d{4}-\d{2}-\d{2}$/.test(value))
     if (invalidDate) {
-      setError(`“${invalidDate}” is not a date. Use YYYY-MM-DD, e.g. 2026-01-14.`)
+      toast.error(`“${invalidDate}” is not a date. Use YYYY-MM-DD, e.g. 2026-01-14.`)
       return
     }
 
@@ -79,10 +76,10 @@ export function BookingRulesForm({
         blackoutDates,
       })
       if (!result.ok) {
-        setError(result.error)
+        toast.error(result.error)
         return
       }
-      setSaved(true)
+      toast.success('Booking rules saved — the public page is already using them.')
       router.refresh()
     })
   }
@@ -213,17 +210,6 @@ export function BookingRulesForm({
           />
         </label>
       </div>
-
-      {error ? (
-        <p role="alert" className="rounded-xl border border-pink-line bg-pink px-3.5 py-2.5 text-[13px] font-medium">
-          {error}
-        </p>
-      ) : null}
-      {saved ? (
-        <p role="status" className="rounded-xl border border-green-line bg-green px-3.5 py-2.5 text-[13px] font-semibold">
-          Booking rules saved — the public page is already using them.
-        </p>
-      ) : null}
 
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={pending} className="dg-btn dg-btn-primary">

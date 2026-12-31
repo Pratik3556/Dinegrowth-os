@@ -16,6 +16,7 @@ import {
   parseUpiUri,
   type PaymentConfig,
 } from '@/lib/upi'
+import { toast } from '@/components/ui/toast'
 import { cn } from '@/lib/utils'
 
 async function decodeQrImageInBrowser(file: File): Promise<string | null> {
@@ -91,11 +92,9 @@ export function PaymentIntegrationsClient({
   const [pendingFallbackFile, setPendingFallbackFile] = useState<File | null>(null)
   const [testAmount, setTestAmount] = useState(250)
   const [saving, setSaving] = useState(false)
-  const [saveMsg, setSaveMsg] = useState<{ ok: boolean; text: string } | null>(null)
 
   async function handleFileSelected(file: File | null) {
     if (!file) return
-    setSaveMsg(null)
     setScanning(true)
     setDecodeStatus({ kind: 'idle', text: '' })
     setPendingFallbackFile(null)
@@ -148,7 +147,6 @@ export function PaymentIntegrationsClient({
   async function uploadFallbackImage() {
     if (!pendingFallbackFile) return
     setUploadingFallback(true)
-    setSaveMsg(null)
     try {
       const form = new FormData()
       form.append('file', pendingFallbackFile)
@@ -156,15 +154,15 @@ export function PaymentIntegrationsClient({
       const res = await fetch('/api/uploads', { method: 'POST', body: form })
       const data = (await res.json().catch(() => ({}))) as { ok?: boolean; url?: string; error?: string }
       if (!res.ok || !data.url) {
-        setSaveMsg({ ok: false, text: data.error ?? 'Could not upload fallback QR image.' })
+        toast.error(data.error ?? 'Could not upload fallback QR image.')
         return
       }
       setFallbackQrUrl(data.url)
       setMode('fallback_qr')
       setPendingFallbackFile(null)
-      setSaveMsg({ ok: true, text: 'Fallback QR uploaded. Confirm merchant details and click Save.' })
+      toast.success('Fallback QR uploaded. Confirm merchant details and click Save.')
     } catch {
-      setSaveMsg({ ok: false, text: 'Network error while uploading QR.' })
+      toast.error('Network error while uploading QR.')
     } finally {
       setUploadingFallback(false)
     }
@@ -173,7 +171,6 @@ export function PaymentIntegrationsClient({
   async function handleSave(e: React.FormEvent) {
     e.preventDefault()
     setSaving(true)
-    setSaveMsg(null)
     try {
       const res = await fetch('/api/payments/config', {
         method: 'PUT',
@@ -198,18 +195,17 @@ export function PaymentIntegrationsClient({
         error?: string
       }
       if (!res.ok || !data.ok || !data.config) {
-        setSaveMsg({ ok: false, text: data.error ?? 'Could not save payment settings.' })
+        toast.error(data.error ?? 'Could not save payment settings.')
         return
       }
       setConfig(data.config)
-      setSaveMsg({
-        ok: true,
-        text: data.config.enabled
+      toast.success(
+        data.config.enabled
           ? 'UPI payment configuration saved and live on table QRs.'
           : 'Payment settings saved (disabled for table QRs).',
-      })
+      )
     } catch {
-      setSaveMsg({ ok: false, text: 'Network error while saving.' })
+      toast.error('Network error while saving.')
     } finally {
       setSaving(false)
     }
@@ -422,20 +418,6 @@ export function PaymentIntegrationsClient({
                 I confirm that <strong>{mode === 'dynamic_upi' ? upiId || 'this UPI ID' : 'the uploaded fallback QR'}</strong> belongs to <strong>{merchantName || restaurantName}</strong>.
               </span>
             </label>
-
-            {saveMsg ? (
-              <p
-                role="status"
-                className={cn(
-                  'rounded-lg border px-3 py-2 text-[12.5px] font-medium',
-                  saveMsg.ok
-                    ? 'border-[#b9dfc1] bg-[#edf7ef] text-[#1f6a32]'
-                    : 'border-[#e8cdd0] bg-[#fbf3f4] text-[#7a1620]',
-                )}
-              >
-                {saveMsg.text}
-              </p>
-            ) : null}
 
             <div className="flex flex-wrap items-center gap-2">
               <button type="submit" disabled={saving} className="dg-btn dg-btn-primary dg-btn-sm">

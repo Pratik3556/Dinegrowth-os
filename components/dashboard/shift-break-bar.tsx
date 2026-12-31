@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { Clock, Coffee, Play, Square } from 'lucide-react'
+import { toast } from '@/components/ui/toast'
 import type { ActiveShiftView } from '@/lib/services/shifts'
 import { cn } from '@/lib/utils'
 
@@ -24,12 +25,10 @@ export function ShiftBreakBar({
   onStatusChange?: (shift: ActiveShiftView | null) => void
 }) {
   const [shift, setShift] = useState<ActiveShiftView | null>(initialShift)
-  const [error, setError] = useState('')
 
   // Optimistic instant update with automatic rollback on failure!
   async function act(action: 'clock_in' | 'start_break' | 'end_break' | 'clock_out') {
     const prev = shift
-    setError('')
 
     const optimistic: ActiveShiftView | null =
       action === 'clock_out'
@@ -62,16 +61,25 @@ export function ShiftBreakBar({
       if (!res.ok || !data.ok) {
         setShift(prev)
         onStatusChange?.(prev)
-        setError(data.error ?? 'Could not update shift.')
+        toast.error(data.error ?? 'Could not update shift.')
         return
       }
       const next = data.shift ?? null
       setShift(next)
       onStatusChange?.(next)
+      toast.success(
+        action === 'clock_in'
+          ? 'Shift started.'
+          : action === 'start_break'
+            ? 'Break started — new orders paused for you.'
+            : action === 'end_break'
+              ? 'Back on duty.'
+              : 'Shift ended.',
+      )
     } catch {
       setShift(prev)
       onStatusChange?.(prev)
-      setError('Could not save — reverted.')
+      toast.error('Could not save shift change — reverted.')
     }
   }
 
@@ -112,8 +120,6 @@ export function ShiftBreakBar({
             {shift.totalBreakMinutes > 0 ? ` · ${fmtMins(shift.totalBreakMinutes)} brk` : ''}
           </span>
         ) : null}
-
-        {error ? <span className="text-[11px] font-medium text-red">{error}</span> : null}
 
         <div className="ml-0.5 inline-flex items-center gap-1 border-l border-line pl-2">
           {status === 'ended' ? (
@@ -202,7 +208,6 @@ export function ShiftBreakBar({
               New orders skip you until you resume shift.
             </p>
           ) : null}
-          {error ? <p className="mt-0.5 text-[11.5px] font-medium text-red">{error}</p> : null}
         </div>
       </div>
 

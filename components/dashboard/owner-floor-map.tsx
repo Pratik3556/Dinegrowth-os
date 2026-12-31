@@ -45,6 +45,7 @@ import {
 } from '@/components/dashboard/floor-command-drawers'
 import { Modal } from '@/components/ui/modal'
 import { SelectMenu } from '@/components/ui/select-menu'
+import { toast } from '@/components/ui/toast'
 import {
   FLOOR_MATERIALS,
   FLOOR_PROP_CATALOG,
@@ -339,8 +340,8 @@ export function OwnerFloorMap({
   }, [timeMode])
 
   function flash(text: string, ok = true) {
-    setNotice({ ok, text })
-    setTimeout(() => setNotice(null), 3500)
+    if (ok) toast.success(text)
+    else toast.error(text)
   }
 
   const refreshData = useCallback(
@@ -1113,24 +1114,6 @@ export function OwnerFloorMap({
             <span>{activeZone.name}</span>
             <span className="opacity-60 tabular-nums">{zoneTables.length}</span>
           </button>
-        ) : null}
-
-        {/* Floating Compact Toast Notice (bottom-left — never shifts layout!) */}
-        {notice ? (
-          <div
-            role="status"
-            className={cn(
-              'absolute bottom-4 left-4 z-30 flex items-center gap-2 rounded-lg border px-3 py-2 text-[12px] font-medium shadow-xl backdrop-blur-md',
-              notice.ok
-                ? 'border-[#26402e] bg-[#16241b]/95 text-[#86efac]'
-                : 'border-[#5a2a30] bg-[#2a1518]/95 text-[#fca5a5]',
-            )}
-          >
-            <span>{notice.text}</span>
-            <button type="button" onClick={() => setNotice(null)} className="opacity-70 hover:opacity-100">
-              <X className="size-3.5" />
-            </button>
-          </div>
         ) : null}
 
         {/* Floating Decor & Surface Bar (ONLY visible when editing layout!) */}

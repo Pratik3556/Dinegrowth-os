@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { RotateCcw, Star } from 'lucide-react'
 import { formatInr } from '@/lib/format'
+import { toast } from '@/components/ui/toast'
 import type { ActiveTableSessionView, OrderWithItems } from '@/lib/services/orders'
 import { cn } from '@/lib/utils'
 
@@ -38,7 +39,6 @@ export function TableFloorMap({
   onQrModeChanged?: () => void
 }) {
   const [busyLabel, setBusyLabel] = useState<string | null>(null)
-  const [qrError, setQrError] = useState('')
 
   if (tables.length === 0) return null
 
@@ -49,7 +49,6 @@ export function TableFloorMap({
 
   async function switchQrMode(label: string, mode: 'review' | 'ordering') {
     setBusyLabel(label)
-    setQrError('')
     try {
       const res = await fetch('/api/tables/qr-mode', {
         method: 'PATCH',
@@ -58,12 +57,17 @@ export function TableFloorMap({
       })
       if (!res.ok) {
         const d = (await res.json().catch(() => ({}))) as { error?: string }
-        setQrError(d.error ?? 'Could not update table QR mode.')
+        toast.error(d.error ?? 'Could not update table QR mode.')
         return
       }
+      toast.success(
+        mode === 'review'
+          ? `Table ${label} QR switched to Review.`
+          : `Table ${label} QR reset to Ordering.`,
+      )
       onQrModeChanged?.()
     } catch {
-      setQrError('Network error.')
+      toast.error('Network error.')
     } finally {
       setBusyLabel(null)
     }
@@ -91,12 +95,6 @@ export function TableFloorMap({
           </span>
         </div>
       </div>
-
-      {qrError ? (
-        <p className="mb-3 rounded-lg border border-pink-line bg-pink px-3 py-1.5 text-[11.5px] font-medium text-red">
-          {qrError}
-        </p>
-      ) : null}
 
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
         {tables.map((t) => {

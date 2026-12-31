@@ -7,6 +7,7 @@ import { Modal } from '@/components/ui/modal'
 import { SelectMenu } from '@/components/ui/select-menu'
 import { formatDateTimeIST, formatInr } from '@/lib/format'
 import { cn } from '@/lib/utils'
+import { toast } from '@/components/ui/toast'
 
 type InvoiceRow = {
   id: string
@@ -44,7 +45,6 @@ export function AgencyInvoicesSection({
   const [notes, setNotes] = useState('')
   const [saving, setSaving] = useState(false)
   const [emailingId, setEmailingId] = useState<string | null>(null)
-  const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   async function handleCreate(e: React.FormEvent) {
@@ -79,7 +79,6 @@ export function AgencyInvoicesSection({
   }
 
   async function togglePaid(inv: InvoiceRow) {
-    setFeedback(null)
     const nextStatus = inv.status === 'paid' ? 'unpaid' : 'paid'
     const res = await fetch('/api/agency/invoices', {
       method: 'PATCH',
@@ -88,15 +87,14 @@ export function AgencyInvoicesSection({
     })
     if (res.ok) {
       setInvoices((prev) => prev.map((i) => (i.id === inv.id ? { ...i, status: nextStatus } : i)))
-      setFeedback({ kind: 'ok', text: `Marked ${inv.invoiceNumber} as ${nextStatus}.` })
+      toast.success(`Marked ${inv.invoiceNumber} as ${nextStatus}.`)
     } else {
-      setFeedback({ kind: 'err', text: 'Could not update invoice status.' })
+      toast.error('Could not update invoice status.')
     }
   }
 
   async function emailInvoice(inv: InvoiceRow) {
     setEmailingId(inv.id)
-    setFeedback(null)
     try {
       const res = await fetch('/api/agency/invoices', {
         method: 'PATCH',
@@ -110,22 +108,18 @@ export function AgencyInvoicesSection({
         error?: string
       }
       if (!res.ok || !json.ok) {
-        setFeedback({ kind: 'err', text: json.error ?? 'Could not email invoice.' })
+        toast.error(json.error ?? 'Could not email invoice.')
         return
       }
-      setFeedback({
-        kind: 'ok',
-        text: `Invoice ${inv.invoiceNumber} (${json.emailStatus}) sent to ${json.sentTo}.`,
-      })
+      toast.success(`Invoice ${inv.invoiceNumber} (${json.emailStatus}) sent to ${json.sentTo}.`)
     } catch {
-      setFeedback({ kind: 'err', text: 'Network error while emailing invoice.' })
+      toast.error('Network error while emailing invoice.')
     } finally {
       setEmailingId(null)
     }
   }
 
   async function remove(id: string) {
-    setFeedback(null)
     const res = await fetch('/api/agency/invoices', {
       method: 'DELETE',
       headers: { 'content-type': 'application/json' },
@@ -133,8 +127,9 @@ export function AgencyInvoicesSection({
     })
     if (res.ok) {
       setInvoices((prev) => prev.filter((i) => i.id !== id))
+      toast.success('Invoice deleted.')
     } else {
-      setFeedback({ kind: 'err', text: 'Could not delete invoice.' })
+      toast.error('Could not delete invoice.')
     }
   }
 
@@ -162,17 +157,6 @@ export function AgencyInvoicesSection({
           </button>
         ) : null}
       </div>
-
-      {feedback ? (
-        <div
-          className={cn(
-            'border-b border-line px-4 py-2 text-[12px] font-medium',
-            feedback.kind === 'ok' ? 'bg-[#edf7ef] text-[#1f6a32]' : 'bg-red/[0.06] text-red',
-          )}
-        >
-          {feedback.text}
-        </div>
-      ) : null}
 
       <div className="w-full overflow-hidden">
         <table className="w-full table-fixed border-collapse text-left">

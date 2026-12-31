@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { SelectMenu } from '@/components/ui/select-menu'
+import { toast } from '@/components/ui/toast'
 import { createTrackingLink } from '@/lib/actions/links'
 
 const CHANNELS = [
@@ -20,25 +21,21 @@ export function LinkForm() {
   const router = useRouter()
   const [label, setLabel] = useState('')
   const [channel, setChannel] = useState('instagram')
-  const [error, setError] = useState('')
-  const [created, setCreated] = useState('')
   const [pending, startTransition] = useTransition()
 
   function submit(event: React.FormEvent) {
     event.preventDefault()
-    setError('')
-    setCreated('')
     if (label.trim().length < 2) {
-      setError('Give the link a name you will recognise, e.g. “Instagram bio”.')
+      toast.error('Give the link a name you will recognise, e.g. “Instagram bio”.')
       return
     }
     startTransition(async () => {
       const result = await createTrackingLink({ label, channel })
       if (!result.ok) {
-        setError(result.error)
+        toast.error(result.error)
         return
       }
-      setCreated(result.code)
+      toast.success(`Short link created: /go/${result.code}`)
       setLabel('')
       router.refresh()
     })
@@ -71,16 +68,6 @@ export function LinkForm() {
           {pending ? 'Creating…' : 'Create link'}
         </button>
       </div>
-      {error ? (
-        <p role="alert" className="mt-3 rounded-xl border border-pink-line bg-pink px-3.5 py-2.5 text-[13px] font-medium">
-          {error}
-        </p>
-      ) : null}
-      {created ? (
-        <p role="status" className="mt-3 rounded-xl border border-green-line bg-green px-3.5 py-2.5 text-[13px] font-semibold">
-          Short link created: /go/{created} — it is now listed below and in QR Studio.
-        </p>
-      ) : null}
     </form>
   )
 }

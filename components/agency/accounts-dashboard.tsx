@@ -3,9 +3,10 @@
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, CheckCircle2, Download, Plus, Search, Settings2 } from 'lucide-react'
+import { ArrowRight, Download, Plus, Search, Settings2 } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
 import { SelectMenu } from '@/components/ui/select-menu'
+import { toast as appToast } from '@/components/ui/toast'
 import { formatInr } from '@/lib/format'
 import { PLANS, type PlanKey } from '@/lib/billing'
 import type { AgencyOverviewData, AgencySubAccountSummary } from '@/lib/agency/service'
@@ -56,7 +57,6 @@ export function AgencyAccountsDashboard({
   const [planFilter, setPlanFilter] = useState('all')
   const [switchingId, setSwitchingId] = useState<string | null>(null)
   const [showCreate, setShowCreate] = useState(false)
-  const [toast, setToast] = useState<string | null>(null)
 
   const [form, setForm] = useState({
     name: '',
@@ -166,14 +166,14 @@ export function AgencyAccountsDashboard({
         agencyNotes: '',
         sendWelcomeEmail: true,
       })
-      setToast(
+      appToast.success(
         `Created ${json.slug} · ${
           json.welcomeEmailStatus === 'sent'
             ? 'Welcome email sent.'
             : 'Ready for owner OTP login.'
         }`,
+        5000,
       )
-      setTimeout(() => setToast(null), 5000)
       await refreshList()
       router.refresh()
     } catch {
@@ -212,13 +212,6 @@ export function AgencyAccountsDashboard({
           </button>
         </div>
       </div>
-
-      {toast ? (
-        <div className="flex items-center gap-2 rounded-lg border border-[#b9dfc1] bg-[#edf7ef] px-3.5 py-2 text-[12.5px] font-medium text-[#1f6a32]">
-          <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
-          <span>{toast}</span>
-        </div>
-      ) : null}
 
       {/* Minimal Flat KPI Strip */}
       <div className="grid grid-cols-2 divide-y divide-line overflow-hidden rounded-xl border border-line bg-white sm:grid-cols-4 sm:divide-x sm:divide-y-0">
