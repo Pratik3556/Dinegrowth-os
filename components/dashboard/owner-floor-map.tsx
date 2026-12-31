@@ -13,6 +13,7 @@ import {
   Compass,
   Copy,
   ExternalLink,
+  Info,
   KeyRound,
   Layers,
   Loader2,
@@ -48,6 +49,7 @@ import {
 import {
   FloorActivityDrawer,
   FloorCancelOrderModal,
+  FloorInfoModal,
   FloorKitchenDrawer,
   FloorOrderModal,
   PAYMENT_METHOD_OPTIONS,
@@ -216,6 +218,7 @@ export function OwnerFloorMap({
   const [busyQrLabel, setBusyQrLabel] = useState<string | null>(null)
 
   // Modals
+  const [showInfoModal, setShowInfoModal] = useState(false)
   const [orderModalTable, setOrderModalTable] = useState<string | null>(null)
   const [cancelOrderTarget, setCancelOrderTarget] = useState<OrderWithItems | null>(null)
   const [showAddZone, setShowAddZone] = useState(false)
@@ -234,7 +237,7 @@ export function OwnerFloorMap({
 
   const canVoidPostPrep = userRole === 'owner' || userRole === 'manager'
   const anyModalOpen =
-    showAddZone || showAddTable || orderModalTable !== null || cancelOrderTarget !== null
+    showInfoModal || showAddZone || showAddTable || orderModalTable !== null || cancelOrderTarget !== null
 
   // Sync native browser fullscreen (pressing Esc exits automatically & keeps document.body portals visible!)
   useEffect(() => {
@@ -249,16 +252,21 @@ export function OwnerFloorMap({
     return () => document.removeEventListener('fullscreenchange', onFsChange)
   }, [isFullscreen])
 
-  // Escape exits Fullscreen fallback ONLY when no modal is open
+  // Escape closes open drawers first; exits fallback fullscreen when nothing else is open
   useEffect(() => {
     if (!isFullscreen || anyModalOpen) return
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !document.fullscreenElement) {
-        setIsFullscreen(false)
-        setKitchenOpen(false)
+      if (e.key !== 'Escape') return
+      if (selectedEntity || activityOpen || kitchenOpen) {
+        setSelectedEntity(null)
         setActivityOpen(false)
+        setKitchenOpen(false)
+        return
+      }
+      if (!document.fullscreenElement) {
+        setIsFullscreen(false)
       }
     }
     window.addEventListener('keydown', onKey)
@@ -266,7 +274,7 @@ export function OwnerFloorMap({
       document.body.style.overflow = prevOverflow
       window.removeEventListener('keydown', onKey)
     }
-  }, [isFullscreen, anyModalOpen])
+  }, [isFullscreen, anyModalOpen, selectedEntity, activityOpen, kitchenOpen])
 
   function toggleFullscreen() {
     if (!isFullscreen) {
@@ -1120,6 +1128,17 @@ export function OwnerFloorMap({
             </>
           ) : null}
 
+          {/* Info / PIN Pop-up Button */}
+          <button
+            type="button"
+            onClick={() => setShowInfoModal(true)}
+            className="inline-flex h-7.5 items-center gap-1 rounded-full border border-line bg-white px-2.5 text-[11px] font-semibold text-ink hover:border-ink"
+            title="Live Table PIN, floor stats & quick controls"
+          >
+            <Info className="size-3.5" />
+            <span>Info</span>
+          </button>
+
           {/* Fullscreen Command Mode Toggle */}
           <button
             type="button"
@@ -1248,6 +1267,7 @@ export function OwnerFloorMap({
           }}
           onSelectProp={(id) => setSelectedEntity({ type: 'prop', id })}
           onSelectKitchen={() => setKitchenOpen((o) => !o)}
+          onClearSelection={() => setSelectedEntity(null)}
           onMoveTable={(id, lx, ly) =>
             setTables((prev) => prev.map((t) => (t.id === id ? { ...t, layoutX: lx, layoutY: ly } : t)))
           }
@@ -1257,16 +1277,27 @@ export function OwnerFloorMap({
           onPlaceProp={handlePlaceProp}
         />
 
-        {/* Pure Fullscreen: single floating Exit button inside the 3D floor! */}
+        {/* Pure Fullscreen: compact floating Info + Exit buttons inside the 3D floor! */}
         {isFullscreen ? (
-          <button
-            type="button"
-            onClick={toggleFullscreen}
-            className="absolute right-4 top-4 z-30 inline-flex h-9 items-center gap-1.5 rounded-full border border-white/25 bg-[#1b1615]/85 px-4 text-[12px] font-semibold text-white shadow-xl backdrop-blur-md transition-transform hover:scale-105 hover:bg-[#1b1615]"
-          >
-            <Minimize2 className="size-3.5" />
-            Exit
-          </button>
+          <div className="absolute right-4 top-4 z-30 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowInfoModal(true)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/25 bg-[#1b1615]/85 px-3.5 text-[12px] font-semibold text-white shadow-xl backdrop-blur-md transition-transform hover:scale-105 hover:bg-[#1b1615]"
+              title="Live Table PIN, floor stats, controls & legend"
+            >
+              <Info className="size-3.5" />
+              Info
+            </button>
+            <button
+              type="button"
+              onClick={toggleFullscreen}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/25 bg-[#1b1615]/85 px-4 text-[12px] font-semibold text-white shadow-xl backdrop-blur-md transition-transform hover:scale-105 hover:bg-[#1b1615]"
+            >
+              <Minimize2 className="size-3.5" />
+              Exit
+            </button>
+          </div>
         ) : null}
 
         {/* Left Collapsible Kitchen Pass HUD Drawer */}
@@ -1288,6 +1319,7 @@ export function OwnerFloorMap({
             orders={orders}
             serviceRequests={serviceRequests}
             busyId={busyId}
+            topOffsetClass={isFullscreen ? 'top-16' : 'top-3'}
             onClose={() => setActivityOpen(false)}
             onApproveOrder={(id) => updateOrderPatch(id, { status: 'sent_to_kitchen' })}
             onOpenCancel={(ord) => setCancelOrderTarget(ord)}
@@ -1297,9 +1329,14 @@ export function OwnerFloorMap({
           />
         ) : null}
 
-        {/* Floating End-to-End Table / Prop Inspector Drawer */}
+        {/* Floating End-to-End Table / Prop Inspector Drawer (offset below Info+Exit in fullscreen!) */}
         {showInspector && (selectedProp || selectedTable) ? (
-          <aside className="absolute bottom-3 right-3 top-3 z-20 flex w-[320px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-2xl border border-line bg-white/95 p-4 shadow-2xl backdrop-blur-md">
+          <aside
+            className={cn(
+              'absolute bottom-3 right-3 z-20 flex w-[320px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-2xl border border-line bg-white/95 p-4 shadow-2xl backdrop-blur-md',
+              isFullscreen ? 'top-16' : 'top-3',
+            )}
+          >
             {selectedProp ? (
               <div className="grid gap-3.5">
                 <div className="flex items-start justify-between border-b border-line pb-2.5">
@@ -1615,18 +1652,30 @@ export function OwnerFloorMap({
                     </div>
                   </>
                 ) : (
-                  <div className="flex flex-1 flex-col items-center justify-center gap-2.5 text-center">
-                    <div className="flex size-10 items-center justify-center rounded-xl" style={{ backgroundColor: `${brand.primary}12`, color: brand.primary }}>
-                      <Users className="size-5" />
+                  <div className="no-scrollbar flex flex-1 flex-col items-center gap-2.5 overflow-y-auto py-1 text-center">
+                    {/* Scannable Branded Table QR Code (always crisp white for phone cameras!) */}
+                    <div
+                      className="dg-keep-light w-full max-w-[210px] rounded-2xl border border-neutral-200 bg-white p-2.5 shadow-xs"
+                      style={{ backgroundColor: '#ffffff', color: '#111111' }}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={`/api/qr/table?label=${encodeURIComponent(selectedTable.label)}&kind=qr`}
+                        alt={`QR code for Table ${selectedTable.label}`}
+                        className="mx-auto aspect-square w-full rounded-lg bg-white object-contain"
+                      />
+                      <p className="mt-1.5 font-mono text-[10px] font-bold tracking-[0.06em] text-neutral-700">
+                        TABLE {selectedTable.label} · SCAN TO ORDER
+                      </p>
                     </div>
-                    <p className="text-[12.5px] font-semibold text-ink">Ready for guests</p>
+
                     <div className="w-full rounded-xl border border-line bg-paper p-2.5 text-center">
-                      <p className="text-[10.5px] font-semibold uppercase tracking-[0.06em] text-muted">
+                      <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-muted">
                         Table QR Mode
                       </p>
                       <p
                         className={cn(
-                          'mt-0.5 text-[12px] font-semibold',
+                          'mt-0.5 text-[11.5px] font-semibold',
                           selectedTable.qrMode === 'review' ? 'text-[#1f4d80]' : 'text-[#1f6a32]',
                         )}
                       >
@@ -1655,7 +1704,7 @@ export function OwnerFloorMap({
                         </button>
                       </div>
                     </div>
-                    <div className="flex flex-wrap justify-center gap-1.5">
+                    <div className="flex w-full flex-wrap justify-center gap-1.5">
                       <a href={`${appUrl}/r/${restaurantSlug}/dine-${selectedTable.qrCode}`} target="_blank" rel="noopener noreferrer" className="dg-btn dg-btn-outline dg-btn-sm">
                         Menu <ExternalLink className="size-3" />
                       </a>
@@ -1826,6 +1875,40 @@ export function OwnerFloorMap({
             flash('Order sent to the kitchen pass!')
             await refreshData(false)
           }}
+        />
+      ) : null}
+
+      {/* Live Floor Info & PIN Pop-up */}
+      {showInfoModal ? (
+        <FloorInfoModal
+          tablePin={tablePin}
+          occupiedTables={occupiedTables}
+          totalTables={tables.length}
+          occupiedSeats={occupiedSeats}
+          totalSeats={totalSeats}
+          floorRevenue={floorRevenue}
+          staffCountOnline={staffCountOnline}
+          queuedCount={queuedCount}
+          preparingCount={preparingCount}
+          readyCount={readyCount}
+          verifyCount={verifyCount}
+          pingCount={serviceRequests.length}
+          soldOutCount={stockItems.filter((i) => !i.isAvailable).length}
+          soundOn={soundOn}
+          shiftStatus={shift?.status ?? 'ended'}
+          shiftBusy={shiftBusy}
+          menuUrl={`${appUrl}/r/${restaurantSlug}`}
+          dineHubUrl={`${appUrl}/r/${restaurantSlug}/dine`}
+          onClose={() => setShowInfoModal(false)}
+          onToggleSound={() => setSoundOn((s) => !s)}
+          onShiftAction={(action) => void handleShiftAction(action)}
+          onOpenKitchen={() => setKitchenOpen(true)}
+          onOpenActivity={() => {
+            setSelectedEntity(null)
+            setActivityOpen(true)
+          }}
+          onOpenOrder={() => setOrderModalTable(selectedTable?.label ?? tables[0]?.label ?? '')}
+          onResetCamera={() => setCameraCommand((c) => ({ kind: 'orbit', seq: c.seq + 1 }))}
         />
       ) : null}
 

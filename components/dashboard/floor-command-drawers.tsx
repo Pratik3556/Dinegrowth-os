@@ -401,6 +401,7 @@ export function FloorActivityDrawer({
   orders,
   serviceRequests,
   busyId,
+  topOffsetClass = 'top-3',
   onClose,
   onApproveOrder,
   onOpenCancel,
@@ -411,6 +412,7 @@ export function FloorActivityDrawer({
   orders: OrderWithItems[]
   serviceRequests: CanvasServiceRequest[]
   busyId: string | null
+  topOffsetClass?: string
   onClose: () => void
   onApproveOrder: (orderId: string) => Promise<void>
   onOpenCancel: (order: OrderWithItems) => void
@@ -498,7 +500,7 @@ export function FloorActivityDrawer({
   const urgentTotal = serviceRequests.length + pendingOrders.length + readyOrders.length
 
   return (
-    <aside className="absolute bottom-3 right-3 top-3 z-20 flex w-[310px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-2xl border border-line bg-white/95 shadow-2xl backdrop-blur-md">
+    <aside className={cn('absolute bottom-3 right-3 z-20 flex w-[310px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-2xl border border-line bg-white/95 shadow-2xl backdrop-blur-md', topOffsetClass)}>
       <div className="flex items-center justify-between gap-2 border-b border-line px-3.5 py-2.5">
         <div className="flex items-center gap-2">
           <span className="flex size-7 items-center justify-center rounded-lg bg-[#fbf7f2] text-[#9a5c1f]">
@@ -1132,6 +1134,254 @@ export function playFloorBell() {
   } catch {
     /* ignore blocked audio */
   }
+}
+
+export function FloorInfoModal({
+  tablePin,
+  occupiedTables,
+  totalTables,
+  occupiedSeats,
+  totalSeats,
+  floorRevenue,
+  staffCountOnline,
+  queuedCount,
+  preparingCount,
+  readyCount,
+  verifyCount,
+  pingCount,
+  soldOutCount,
+  soundOn,
+  shiftStatus,
+  shiftBusy,
+  menuUrl,
+  dineHubUrl,
+  onClose,
+  onToggleSound,
+  onShiftAction,
+  onOpenKitchen,
+  onOpenActivity,
+  onOpenOrder,
+  onResetCamera,
+}: {
+  tablePin?: { pin: string; minutesRemaining: number }
+  occupiedTables: number
+  totalTables: number
+  occupiedSeats: number
+  totalSeats: number
+  floorRevenue: number
+  staffCountOnline: number
+  queuedCount: number
+  preparingCount: number
+  readyCount: number
+  verifyCount: number
+  pingCount: number
+  soldOutCount: number
+  soundOn: boolean
+  shiftStatus: 'active' | 'on_break' | 'ended'
+  shiftBusy: boolean
+  menuUrl: string
+  dineHubUrl: string
+  onClose: () => void
+  onToggleSound: () => void
+  onShiftAction: (action: 'clock_in' | 'start_break' | 'end_break') => void
+  onOpenKitchen: () => void
+  onOpenActivity: () => void
+  onOpenOrder: () => void
+  onResetCamera: () => void
+}) {
+  const [copied, setCopied] = useState<string | null>(null)
+
+  function copy(key: string, val: string) {
+    void navigator.clipboard.writeText(val)
+    setCopied(key)
+    setTimeout(() => setCopied(null), 1500)
+  }
+
+  return (
+    <Modal
+      onClose={onClose}
+      title="Floor Info & Controls"
+      subtitle="Everything you need live — without leaving fullscreen."
+      widthClass="max-w-lg"
+    >
+      <div className="grid gap-3.5">
+        {/* Live 4-Digit Table Dining PIN */}
+        {tablePin ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-paper px-4 py-3">
+            <div>
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+                Table Dining PIN · Refreshes in {tablePin.minutesRemaining}m
+              </p>
+              <p className="mt-0.5 font-mono text-[26px] font-bold leading-none tracking-[0.22em] text-ink tabular-nums">
+                {tablePin.pin}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => copy('pin', tablePin.pin)}
+              className="dg-btn dg-btn-outline dg-btn-sm bg-white"
+            >
+              {copied === 'pin' ? <Check className="size-3.5 text-[#1f6a32]" /> : null}
+              {copied === 'pin' ? 'Copied' : 'Copy PIN'}
+            </button>
+          </div>
+        ) : null}
+
+        {/* Live Numbers Grid */}
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <div className="rounded-xl border border-line bg-paper p-2.5">
+            <p className="text-[10px] uppercase text-muted">Tables Occupied</p>
+            <p className="font-mono text-[16px] font-bold text-ink">
+              {occupiedTables}/{totalTables}
+            </p>
+          </div>
+          <div className="rounded-xl border border-line bg-paper p-2.5">
+            <p className="text-[10px] uppercase text-muted">Open Bills</p>
+            <p className="font-mono text-[16px] font-bold text-ink">{formatInr(floorRevenue)}</p>
+          </div>
+          <div className="rounded-xl border border-line bg-paper p-2.5">
+            <p className="text-[10px] uppercase text-muted">Seated Guests</p>
+            <p className="font-mono text-[16px] font-bold text-ink">
+              {occupiedSeats}/{totalSeats}
+            </p>
+          </div>
+          <div className="rounded-xl border border-line bg-paper p-2.5">
+            <p className="text-[10px] uppercase text-muted">Kitchen Queue</p>
+            <p className="font-mono text-[13.5px] font-bold text-ink">
+              {queuedCount}Q · {preparingCount}P · {readyCount}R
+            </p>
+          </div>
+          <div className="rounded-xl border border-line bg-paper p-2.5">
+            <p className="text-[10px] uppercase text-muted">Urgent Alerts</p>
+            <p className={cn('font-mono text-[16px] font-bold', verifyCount + pingCount > 0 ? 'text-red' : 'text-[#1f6a32]')}>
+              {verifyCount + pingCount}
+            </p>
+          </div>
+          <div className="rounded-xl border border-line bg-paper p-2.5">
+            <p className="text-[10px] uppercase text-muted">Staff On Duty</p>
+            <p className="font-mono text-[16px] font-bold text-[#1f6a32]">
+              {staffCountOnline}
+              {soldOutCount > 0 ? (
+                <span className="ml-1.5 text-[10px] font-semibold text-red">({soldOutCount} 86&apos;d)</span>
+              ) : null}
+            </p>
+          </div>
+        </div>
+
+        {/* One-Tap Command Actions */}
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <button
+            type="button"
+            onClick={() => {
+              onClose()
+              onOpenOrder()
+            }}
+            className="dg-btn dg-btn-primary dg-btn-sm"
+          >
+            + New Order
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onClose()
+              onOpenKitchen()
+            }}
+            className="dg-btn dg-btn-outline dg-btn-sm"
+          >
+            Kitchen Pass ({queuedCount + preparingCount + readyCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              onClose()
+              onOpenActivity()
+            }}
+            className="dg-btn dg-btn-outline dg-btn-sm"
+          >
+            Activity Feed ({verifyCount + pingCount + readyCount})
+          </button>
+          <button type="button" onClick={onToggleSound} className="dg-btn dg-btn-outline dg-btn-sm">
+            {soundOn ? 'Bell: On' : 'Bell: Muted'}
+          </button>
+          {shiftStatus === 'active' ? (
+            <button
+              type="button"
+              disabled={shiftBusy}
+              onClick={() => onShiftAction('start_break')}
+              className="dg-btn dg-btn-outline dg-btn-sm"
+            >
+              Take Break
+            </button>
+          ) : shiftStatus === 'on_break' ? (
+            <button
+              type="button"
+              disabled={shiftBusy}
+              onClick={() => onShiftAction('end_break')}
+              className="dg-btn dg-btn-outline dg-btn-sm"
+            >
+              Resume Shift
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={shiftBusy}
+              onClick={() => onShiftAction('clock_in')}
+              className="dg-btn dg-btn-outline dg-btn-sm"
+            >
+              Clock In
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              onResetCamera()
+              onClose()
+            }}
+            className="dg-btn dg-btn-outline dg-btn-sm"
+          >
+            Reset 3D View
+          </button>
+        </div>
+
+        {/* Quick Share Links */}
+        <div className="grid gap-1.5 rounded-xl border border-line bg-paper p-3">
+          <p className="text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">Quick Links</p>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => copy('menu', menuUrl)}
+              className="rounded-lg border border-line bg-white px-2.5 py-1 text-[11px] font-semibold text-ink hover:border-ink"
+            >
+              {copied === 'menu' ? 'Copied Menu!' : 'Copy Public Menu'}
+            </button>
+            <button
+              type="button"
+              onClick={() => copy('dine', dineHubUrl)}
+              className="rounded-lg border border-line bg-white px-2.5 py-1 text-[11px] font-semibold text-ink hover:border-ink"
+            >
+              {copied === 'dine' ? 'Copied Dining Hub!' : 'Copy Dining Hub'}
+            </button>
+          </div>
+        </div>
+
+        {/* Map Legend */}
+        <div className="rounded-xl border border-line bg-paper p-3 text-[11px]">
+          <p className="mb-2 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">Floor Legend</p>
+          <div className="grid grid-cols-2 gap-1.5 text-ink sm:grid-cols-3">
+            <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full border border-line bg-white" /> Available</span>
+            <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-red" /> Seated</span>
+            <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-[#d97706]" /> Needs Confirm</span>
+            <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-[#16a34a]" /> Food Ready</span>
+            <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-[#d12c42]" /> Bill Requested</span>
+            <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-full bg-[#1f4d80]" /> QR: Review</span>
+          </div>
+          <p className="mt-2 text-[10.5px] text-muted">
+            Click empty floor to close any side panel · Click Kitchen Pass for tickets &amp; 86 stock · Click any table for orders, QR code &amp; bill.
+          </p>
+        </div>
+      </div>
+    </Modal>
+  )
 }
 
 export { Bell, CheckCircle2, Sparkles }

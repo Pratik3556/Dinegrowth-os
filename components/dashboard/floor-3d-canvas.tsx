@@ -1061,6 +1061,7 @@ export function Floor3DCanvas({
   onSelectTable,
   onSelectProp,
   onSelectKitchen,
+  onClearSelection,
   onMoveTable,
   onMoveProp,
   onPlaceProp,
@@ -1084,6 +1085,7 @@ export function Floor3DCanvas({
   onSelectTable: (id: string) => void
   onSelectProp: (id: string) => void
   onSelectKitchen?: () => void
+  onClearSelection?: () => void
   onMoveTable: (id: string, layoutX: number, layoutY: number) => void
   onMoveProp: (id: string, x: number, y: number) => void
   onPlaceProp: (kind: FloorPropKind, x: number, y: number) => void
@@ -1119,6 +1121,7 @@ export function Floor3DCanvas({
     onSelectTable,
     onSelectProp,
     onSelectKitchen,
+    onClearSelection,
     onMoveTable,
     onMoveProp,
     onPlaceProp,
@@ -1135,6 +1138,7 @@ export function Floor3DCanvas({
     onSelectTable,
     onSelectProp,
     onSelectKitchen,
+    onClearSelection,
     onMoveTable,
     onMoveProp,
     onPlaceProp,
@@ -1549,8 +1553,19 @@ export function Floor3DCanvas({
     }
 
     const onPointerUp = (e: PointerEvent) => {
-      if (!dragging) return
       const moved = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y)
+      if (!dragging) {
+        // Short click on empty floor dismisses open table inspector cleanly!
+        if (moved < 5 && !sceneDataRef.current.placingPropKind) {
+          setPointer(e)
+          raycaster.setFromCamera(pointer, camera)
+          const hits = raycaster.intersectObjects([...dynamicGroup.children, ...liveMotionGroup.children], true)
+          if (hits.length === 0) {
+            sceneDataRef.current.onClearSelection?.()
+          }
+        }
+        return
+      }
       const lx = toLayoutX(dragging.obj.position.x)
       const ly = toLayoutY(dragging.obj.position.z)
       if (moved > 4) {
