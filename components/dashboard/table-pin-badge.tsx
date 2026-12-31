@@ -26,7 +26,7 @@ export function TablePinBadge({
       type="button"
       onClick={copyPin}
       title="Click to copy the 4-digit PIN for seated guests. Refreshes automatically."
-      className="inline-flex h-8 items-center gap-2 rounded-lg border border-line bg-white px-2.5 text-[12px] text-ink transition-colors hover:border-ink/40"
+      className="inline-flex h-[34px] items-center gap-2 rounded-lg border border-line bg-white px-2.5 text-[12px] text-ink transition-colors hover:border-ink/40"
     >
       <KeyRound className="size-3.5 text-muted" aria-hidden="true" />
       <span className="text-[11px] font-medium text-muted">PIN</span>

@@ -139,37 +139,35 @@ export default async function BookingsPage({
   return (
     <div className="grid gap-4">
       <PageHeader
-        eyebrow="Host stand"
         title={date === today ? 'Tonight’s book' : `Service on ${formatDateLabel(date)}`}
-        description="One tap per table. Seat guests, close visits and log no-shows as the evening unfolds — the guest book updates with every completed visit."
+        description="Seat guests, close visits, and log no-shows across the evening."
         actions={
           <>
+            <ShiftBreakBar initialShift={myShift} roleLabel="Host" compact />
             <TablePinBadge pin={tablePin.pin} minutesRemaining={tablePin.minutesRemaining} />
             <Link href="/dashboard/manual?role=host" className="dg-btn dg-btn-outline dg-btn-sm">
-              <BookOpen className="size-4" aria-hidden="true" />
+              <BookOpen className="size-3.5" aria-hidden="true" />
               Guide
             </Link>
             <Link href={`/dashboard/bookings?tab=enquiries`} className="dg-btn dg-btn-outline dg-btn-sm">
-              Enquiries {newEnquiries > 0 ? `· ${newEnquiries} new` : ''}
+              Enquiries {newEnquiries > 0 ? `(${newEnquiries})` : ''}
             </Link>
           </>
         }
       />
 
-      <ShiftBreakBar initialShift={myShift} roleLabel="Host" />
-
       {hostPendingTasks.length > 0 ? (
-        <section className="rounded-2xl border-2 border-[#c88d42] bg-[#fbf7f2] p-4">
-          <p className="text-[13px] font-bold text-[#7a4b1f]">
-            Backup floor assistance needed ({hostPendingTasks.length}) — waiters are busy:
+        <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#e6d6c3] bg-[#fbf7f2] px-3.5 py-2.5">
+          <p className="text-[12.5px] font-semibold text-[#7a4b1f]">
+            Floor assist needed ({hostPendingTasks.length}) — waiters are busy
           </p>
-          <div className="mt-2.5 flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-1.5">
             {hostPendingTasks.map((t) => (
               <span
                 key={t.id}
-                className="inline-flex items-center gap-2 rounded-full border border-[#e6d6c3] bg-white px-3.5 py-1.5 font-mono text-[12px] font-semibold text-ink"
+                className="inline-flex items-center gap-1.5 rounded-md border border-[#e6d6c3] bg-white px-2.5 py-1 text-[11.5px] font-medium text-ink tabular-nums"
               >
-                Table {t.tableLabel} · {t.orderNumber} ({t.status === 'ready' ? 'Ready to serve' : 'Verify order'})
+                Table {t.tableLabel} · {t.orderNumber} ({t.status === 'ready' ? 'Ready' : 'Verify'})
               </span>
             ))}
           </div>
@@ -177,11 +175,11 @@ export default async function BookingsPage({
       ) : null}
 
       {activeTables.some((t) => t.status === 'bill_requested') ? (
-        <section className="rounded-2xl border border-[#e0b8bc] bg-[#fbf0f1] p-4">
-          <p className="text-[13px] font-semibold text-[#7a1620]">
-            Bill requested — open bill to print or mark paid:
+        <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#e8cdd0] bg-[#fbf3f4] px-3.5 py-2.5">
+          <p className="text-[12.5px] font-semibold text-[#7a1620]">
+            Bill requested — open to print or mark paid
           </p>
-          <div className="mt-2.5 flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-1.5">
             {activeTables
               .filter((t) => t.status === 'bill_requested')
               .map((t) => (
@@ -189,16 +187,16 @@ export default async function BookingsPage({
                   key={t.id}
                   href={`/dashboard/tables/${t.id}/bill`}
                   target="_blank"
-                  className="inline-flex items-center gap-2 rounded-full border border-[#d8a5aa] bg-white px-3.5 py-1.5 text-[12.5px] font-semibold text-ink hover:border-red"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-[#e0b8bc] bg-white px-2.5 py-1 text-[11.5px] font-semibold text-ink tabular-nums hover:border-red"
                 >
-                  Table {t.tableLabel} · {formatInr(t.totalInr)} → Generate Bill
+                  Table {t.tableLabel} · {formatInr(t.totalInr)} → Bill
                 </Link>
               ))}
           </div>
         </section>
       ) : null}
 
-      <section className="dg-card flex flex-wrap items-center justify-between gap-3 p-4">
+      <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-white px-3.5 py-2.5">
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href={`/dashboard/bookings?date=${prevDate}&tab=${tab}`}

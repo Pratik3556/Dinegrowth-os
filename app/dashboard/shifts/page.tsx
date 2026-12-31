@@ -64,23 +64,23 @@ export default async function ShiftsPage() {
       <ShiftBreakBar initialShift={myShift} roleLabel={ROLE_LABELS[role]} />
 
       <div className="grid grid-cols-2 divide-y divide-line overflow-hidden rounded-xl border border-line bg-white lg:grid-cols-4 lg:divide-x lg:divide-y-0">
-        <div className="px-4 py-2.5">
+        <div className="px-4 py-3">
           <p className="text-[11px] font-medium text-muted">Active now</p>
-          <p className="mt-0.5 font-mono text-[22px] font-semibold leading-none text-[#224d28] tabular-nums">{activeCount}</p>
+          <p className="mt-1 text-[22px] font-semibold leading-none text-[#224d28] tabular-nums">{activeCount}</p>
         </div>
-        <div className="px-4 py-2.5">
+        <div className="px-4 py-3">
           <p className="text-[11px] font-medium text-muted">On break</p>
-          <p className="mt-0.5 font-mono text-[22px] font-semibold leading-none text-[#9a5c1f] tabular-nums">{breakCount}</p>
+          <p className="mt-1 text-[22px] font-semibold leading-none text-[#9a5c1f] tabular-nums">{breakCount}</p>
         </div>
-        <div className="px-4 py-2.5">
+        <div className="px-4 py-3">
           <p className="text-[11px] font-medium text-muted">Hours today</p>
-          <p className="mt-0.5 font-mono text-[20px] font-semibold leading-none text-ink tabular-nums">
+          <p className="mt-1 text-[20px] font-semibold leading-none text-ink tabular-nums">
             {formatDurationMinutes(totalTodayMinutes)}
           </p>
         </div>
-        <div className="px-4 py-2.5">
+        <div className="px-4 py-3">
           <p className="text-[11px] font-medium text-muted">Last 7 days</p>
-          <p className="mt-0.5 font-mono text-[20px] font-semibold leading-none text-ink tabular-nums">
+          <p className="mt-1 text-[20px] font-semibold leading-none text-ink tabular-nums">
             {formatDurationMinutes(totalWeekMinutes)}
           </p>
         </div>

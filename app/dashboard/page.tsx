@@ -124,7 +124,7 @@ export default async function DashboardHome({
             <CalendarCheck2 className="size-3.5 text-red/75" strokeWidth={1.8} aria-hidden="true" />
           </div>
           <div className="mt-1.5 flex items-baseline justify-between gap-2">
-            <span className="font-mono text-[24px] font-semibold leading-none text-ink tabular-nums">
+            <span className="text-[24px] font-semibold leading-none text-ink tabular-nums">
               {metrics.coversToday}
             </span>
             <span className="text-[11px] text-muted">
@@ -139,7 +139,7 @@ export default async function DashboardHome({
             <Inbox className="size-3.5 text-muted" strokeWidth={1.8} aria-hidden="true" />
           </div>
           <div className="mt-1.5 flex items-baseline justify-between gap-2">
-            <span className="font-mono text-[24px] font-semibold leading-none text-ink tabular-nums">
+            <span className="text-[24px] font-semibold leading-none text-ink tabular-nums">
               {metrics.pendingEnquiries}
             </span>
             <span className="inline-flex items-center gap-0.5 text-[11px] text-muted">
@@ -154,7 +154,7 @@ export default async function DashboardHome({
             <Users className="size-3.5 text-muted" strokeWidth={1.8} aria-hidden="true" />
           </div>
           <div className="mt-1.5 flex items-baseline justify-between gap-2">
-            <span className="font-mono text-[24px] font-semibold leading-none text-ink tabular-nums">
+            <span className="text-[24px] font-semibold leading-none text-ink tabular-nums">
               {metrics.newGuests30d}
             </span>
             <span className="text-[11px] text-muted">+91 profiles</span>

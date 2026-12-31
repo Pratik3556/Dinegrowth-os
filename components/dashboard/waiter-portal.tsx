@@ -418,37 +418,39 @@ export function WaiterPortal({
   )
 
   return (
-    <div className="grid gap-5">
-      <ShiftBreakBar
-        initialShift={initialShift}
-        roleLabel="Waiter"
-        onStatusChange={(next) => setShiftStatus(next?.status ?? 'ended')}
-      />
-
+    <div className="grid gap-4">
       {actionError ? (
-        <div role="alert" className="flex items-center justify-between gap-2 rounded-xl border border-[#e0b8bc] bg-[#fbf0f1] px-4 py-2.5 text-[13px] font-medium text-[#7a1620]">
+        <div role="alert" className="flex items-center justify-between gap-2 rounded-lg border border-[#e8cdd0] bg-[#fbf3f4] px-3.5 py-2 text-[12.5px] font-medium text-[#7a1620]">
           <span>{actionError}</span>
-          <button type="button" onClick={() => setActionError('')} className="text-xs underline">
+          <button type="button" onClick={() => setActionError('')} className="text-[11.5px] underline">
             Dismiss
           </button>
         </div>
       ) : null}
 
-      {/* Mobile-first compact status strip + actions */}
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto sm:flex-wrap">
-          <span className={cn('rounded-xl border px-3 py-2 text-center text-[11.5px] font-semibold', readyCount > 0 ? 'border-[#2a7a3b] bg-[#f3f8f2] text-[#224d28]' : 'border-line bg-white text-muted')}>
-            <strong className="mr-1 font-mono text-[13px]">{readyCount}</strong> Ready
-          </span>
-          <span className={cn('rounded-xl border px-3 py-2 text-center text-[11.5px] font-semibold', requests.length > 0 ? 'border-[#d8a5aa] bg-[#fbf0f1] text-red' : 'border-line bg-white text-muted')}>
-            <strong className="mr-1 font-mono text-[13px]">{requests.length}</strong> Pings
-          </span>
-          <span className={cn('rounded-xl border px-3 py-2 text-center text-[11.5px] font-semibold', verifyCount > 0 ? 'border-[#b37432] bg-[#fbf7f2] text-[#7a4b1f]' : 'border-line bg-white text-muted')}>
-            <strong className="mr-1 font-mono text-[13px]">{verifyCount}</strong> Verify
-          </span>
+      {/* Unified structured toolbar: shift status + counters + bell + new order */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-white px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <ShiftBreakBar
+            initialShift={initialShift}
+            roleLabel="Waiter"
+            compact
+            onStatusChange={(next) => setShiftStatus(next?.status ?? 'ended')}
+          />
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className={cn('inline-flex h-8 items-center rounded-lg border px-2.5 text-[12px] font-medium tabular-nums', readyCount > 0 ? 'border-[#b9dfc1] bg-[#edf7ef] text-[#1f6a32]' : 'border-line bg-paper text-muted')}>
+              <strong className="mr-1 font-semibold">{readyCount}</strong> Ready
+            </span>
+            <span className={cn('inline-flex h-8 items-center rounded-lg border px-2.5 text-[12px] font-medium tabular-nums', requests.length > 0 ? 'border-[#e8cdd0] bg-[#fbf3f4] text-red' : 'border-line bg-paper text-muted')}>
+              <strong className="mr-1 font-semibold">{requests.length}</strong> Pings
+            </span>
+            <span className={cn('inline-flex h-8 items-center rounded-lg border px-2.5 text-[12px] font-medium tabular-nums', verifyCount > 0 ? 'border-[#e6d6c3] bg-[#fbf7f2] text-[#9a5c1f]' : 'border-line bg-paper text-muted')}>
+              <strong className="mr-1 font-semibold">{verifyCount}</strong> Verify
+            </span>
+          </div>
         </div>
 
-        <div className="flex w-full gap-2 sm:w-auto">
+        <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => {
@@ -456,17 +458,17 @@ export function WaiterPortal({
               setSound(next)
               if (next) playChime()
             }}
-            className="dg-btn dg-btn-outline dg-btn-sm flex-1 sm:flex-none"
+            className="dg-btn dg-btn-outline dg-btn-sm"
           >
-            {sound ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+            {sound ? <Volume2 className="size-3.5" /> : <VolumeX className="size-3.5" />}
             {sound ? 'Bell on' : 'Muted'}
           </button>
           <button
             type="button"
             onClick={() => setNewOrderOpen(true)}
-            className="dg-btn dg-btn-primary dg-btn-sm flex-1 sm:flex-none"
+            className="dg-btn dg-btn-primary dg-btn-sm"
           >
-            <Plus className="size-4" />
+            <Plus className="size-3.5" />
             New order
           </button>
         </div>

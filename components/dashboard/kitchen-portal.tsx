@@ -274,12 +274,12 @@ export function KitchenPortal({
 
     return (
       <article className="dg-card flex flex-col overflow-hidden">
-        <div className="flex items-center justify-between gap-2 border-b border-line bg-paper/70 px-4 py-3">
+        <div className="flex items-center justify-between gap-2 border-b border-line bg-paper/70 px-4 py-2.5">
           <div>
-            <p className="font-mono text-[16px] font-bold text-ink">Table {order.tableLabel}</p>
-            <p className="font-mono text-[11px] text-muted">{order.orderNumber}</p>
+            <p className="text-[15px] font-semibold text-ink tabular-nums">Table {order.tableLabel}</p>
+            <p className="text-[11px] text-muted tabular-nums">{order.orderNumber}</p>
           </div>
-          <span className={cn('rounded-full border px-2.5 py-0.5 font-mono text-[12px] font-bold tabular-nums', timerTone)}>
+          <span className={cn('rounded-md border px-2 py-0.5 text-[11.5px] font-semibold tabular-nums', timerTone)}>
             {mins}m
           </span>
         </div>
@@ -361,21 +361,15 @@ export function KitchenPortal({
   }
 
   return (
-    <div className="grid gap-5">
-      <ShiftBreakBar
-        initialShift={initialShift}
-        roleLabel="Kitchen"
-        onStatusChange={(next) => setShiftStatus(next?.status ?? 'ended')}
-      />
-
+    <div className="grid gap-4">
       {queued.length > 0 && shiftStatus !== 'on_break' ? (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#e0b8bc] bg-[#fbf0f1] px-4 py-3 text-[13px] text-[#7a1620]"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#e8cdd0] bg-[#fbf3f4] px-3.5 py-2 text-[12.5px] text-[#7a1620]"
         >
           <span className="flex items-center gap-2 font-semibold">
-            <Bell className="size-4 animate-bounce text-red" />
-            Kitchen bell ringing — {queued.length} new ticket{queued.length > 1 ? 's' : ''} waiting to start
+            <Bell className="size-3.5 text-red" />
+            {queued.length} new ticket{queued.length > 1 ? 's' : ''} waiting to start
           </span>
           <button
             type="button"
@@ -383,36 +377,45 @@ export function KitchenPortal({
               if (!sound) setSound(true)
               playTicketDing()
             }}
-            className="rounded-full border border-[#d8a5aa] bg-white px-3 py-1 text-[11.5px] font-semibold text-red hover:bg-[#fff7f8]"
+            className="rounded-md border border-[#e0b8bc] bg-white px-2.5 py-1 text-[11px] font-semibold text-red hover:bg-[#fff7f8]"
           >
             {sound ? 'Ring again' : 'Unmute bell'}
           </button>
         </div>
       ) : null}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-1.5">
-          {STATIONS.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => setStation(s.id)}
-              className={cn(
-                'rounded-full border px-3 py-1.5 text-[12.5px] font-semibold transition-colors',
-                station === s.id ? 'border-ink bg-ink text-white' : 'border-line bg-white text-muted hover:text-ink',
-              )}
-            >
-              {s.label}
-            </button>
-          ))}
+      {/* Unified structured toolbar: shift status + stations + controls */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-white px-3.5 py-2.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <ShiftBreakBar
+            initialShift={initialShift}
+            roleLabel="Kitchen"
+            compact
+            onStatusChange={(next) => setShiftStatus(next?.status ?? 'ended')}
+          />
+          <div className="flex flex-wrap gap-1">
+            {STATIONS.map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setStation(s.id)}
+                className={cn(
+                  'h-8 rounded-lg border px-2.5 text-[12px] font-medium transition-colors',
+                  station === s.id ? 'border-ink bg-ink text-paper' : 'border-line bg-paper text-muted hover:text-ink',
+                )}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <button type="button" onClick={() => setStockOpen(true)} className="dg-btn dg-btn-outline dg-btn-sm">
-            <PackageX className="size-4" />
+            <PackageX className="size-3.5" />
             86 Stock
           </button>
           {realtimeStatus === 'live' ? (
-            <span className="hidden items-center gap-1.5 rounded-full border border-[#cde0cc] bg-[#f3f8f2] px-2.5 py-1 text-[11px] font-semibold text-[#1f6a32] sm:inline-flex">
+            <span className="hidden items-center gap-1.5 rounded-lg border border-[#cde0cc] bg-[#f3f8f2] px-2.5 py-1.5 text-[11px] font-medium text-[#1f6a32] sm:inline-flex">
               <span className="size-1.5 rounded-full bg-[#1f6a32]" />
               Live
             </span>
@@ -427,7 +430,7 @@ export function KitchenPortal({
             className="dg-btn dg-btn-outline dg-btn-sm"
             title="Toggle kitchen bell"
           >
-            {sound ? <Volume2 className="size-4" /> : <VolumeX className="size-4" />}
+            {sound ? <Volume2 className="size-3.5" /> : <VolumeX className="size-3.5" />}
           </button>
           <button
             type="button"
@@ -435,7 +438,7 @@ export function KitchenPortal({
             className="dg-btn dg-btn-outline dg-btn-sm"
             title="Fullscreen tablet mode"
           >
-            <Maximize2 className="size-4" />
+            <Maximize2 className="size-3.5" />
           </button>
         </div>
       </div>
