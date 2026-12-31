@@ -2,7 +2,6 @@ import type { Metadata } from 'next'
 import { headers } from 'next/headers'
 import { notFound } from 'next/navigation'
 import { SiteExperience } from '@/components/site/site-experience'
-import { DineInOrderBar } from '@/components/site/dinein-order-bar'
 import { EnquirySection } from '@/components/site/enquiry-form'
 import { SiteFooter } from '@/components/site/site-footer'
 import type { BookingDateOption } from '@/components/site/booking-dialog'
@@ -19,10 +18,8 @@ import { brandingCssVars, resolveBranding, resolveOrderConfig } from '@/lib/bran
 import {
   DEMO_BRANDING,
   DEMO_CATEGORIES,
-  DEMO_ORDER_CONFIG,
   DEMO_RESTAURANT_VIEW,
   DEMO_SOCIALS,
-  DEMO_TABLE_PIN,
   isDemoSlug,
 } from '@/lib/demo-outlet'
 import { addDaysToDateString, istDateString } from '@/lib/format'
@@ -116,13 +113,8 @@ export default async function RestaurantPublicPage({
           style={{ background: DEMO_BRANDING.primaryColor }}
         >
           <span>
-            <strong>Sandbox Demo</strong> — no real orders, bookings, or charges. Demo Table PIN:{' '}
-            <code className="rounded bg-white/20 px-1.5 py-0.5 font-mono font-bold">{DEMO_TABLE_PIN}</code>
+            <strong>Sandbox Demo</strong> — sample restaurant website (menu lookup, bookings &amp; enquiries).
           </span>
-          <Link href={`/r/${DEMO_RESTAURANT_VIEW.slug}/dine-DEMO1`} className="underline underline-offset-2 hover:text-white/90">
-            Try Table QR
-          </Link>
-          <span aria-hidden="true">·</span>
           <Link href="/signup" className="font-semibold underline underline-offset-2 hover:text-white/90">
             Create your real outlet →
           </Link>
@@ -138,7 +130,7 @@ export default async function RestaurantPublicPage({
           maxPartySize={12}
           linkCode={linkCode}
           initialOpenBooking={query.book === '1'}
-          showBottomBar={false}
+          showBottomBar
         />
         <EnquirySection
           slug={DEMO_RESTAURANT_VIEW.slug}
@@ -150,19 +142,6 @@ export default async function RestaurantPublicPage({
           restaurant={DEMO_RESTAURANT_VIEW}
           whatsappHref={demoWa}
           socialLinks={DEMO_SOCIALS}
-        />
-        <DineInOrderBar
-          slug={DEMO_RESTAURANT_VIEW.slug}
-          restaurantName={DEMO_RESTAURANT_VIEW.name}
-          categories={DEMO_CATEGORIES}
-          initialTable={query.table?.slice(0, 20) || 'T1'}
-          orderFlow={DEMO_ORDER_CONFIG.orderFlow}
-          gstPercent={DEMO_ORDER_CONFIG.gstPercent}
-          serviceChargePercent={DEMO_ORDER_CONFIG.serviceChargePercent}
-          requireTableNumber={DEMO_ORDER_CONFIG.requireTableNumber}
-          requireGuestPhone={DEMO_ORDER_CONFIG.requireGuestPhone}
-          pinRequired
-          initialPinVerified={false}
         />
       </div>
     )
@@ -257,7 +236,7 @@ export default async function RestaurantPublicPage({
         maxPartySize={rules.maxPartySize}
         linkCode={linkCode}
         initialOpenBooking={query.book === '1'}
-        showBottomBar={!orderConfig.enableDineInOrdering || orderConfig.orderFlow === 'waiter_only'}
+        showBottomBar
       />
       {orderConfig.enablePrivateDining ? (
         <EnquirySection
@@ -272,19 +251,6 @@ export default async function RestaurantPublicPage({
         whatsappHref={enquiryWhatsapp}
         socialLinks={branding.showSocials ? restaurant.socialLinks : undefined}
       />
-      {orderConfig.enableDineInOrdering ? (
-        <DineInOrderBar
-          slug={restaurant.slug}
-          restaurantName={restaurant.name}
-          categories={categories}
-          initialTable={query.table?.slice(0, 20)}
-          orderFlow={orderConfig.orderFlow}
-          gstPercent={orderConfig.gstPercent}
-          serviceChargePercent={orderConfig.serviceChargePercent}
-          requireTableNumber={orderConfig.requireTableNumber}
-          requireGuestPhone={orderConfig.requireGuestPhone}
-        />
-      ) : null}
     </div>
   )
 }

@@ -7,11 +7,16 @@ import {
   Bell,
   CheckCircle2,
   Droplets,
+  History,
+  Home,
   Lock,
   ReceiptText,
+  RotateCcw,
   Search,
   ShoppingBag,
   Sparkles,
+  User,
+  UtensilsCrossed,
   X,
 } from 'lucide-react'
 import type { PublicMenuCategory, PublicRestaurantView } from '@/lib/services/public'
@@ -58,6 +63,23 @@ type TrackedOrder = {
     name: string
     quantity: number
     isJain?: boolean
+    selectedModifiers?: SelectedModifier[]
+  }>
+}
+
+type PastOrder = {
+  orderNumber: string
+  tableLabel: string
+  status: string
+  cancelledReason?: string | null
+  totalInr: number
+  createdAt: string
+  items: Array<{
+    menuItemId: string | null
+    name: string
+    quantity: number
+    isJain?: boolean
+    priceInr: number
     selectedModifiers?: SelectedModifier[]
   }>
 }
@@ -143,6 +165,12 @@ export function DineInTableExperience({
   const [activeCat, setActiveCat] = useState<string>(categories[0]?.id ?? 'all')
   const [search, setSearch] = useState('')
   const [dietFilter, setDietFilter] = useState<'all' | 'veg' | 'jain'>('all')
+  const [activeTab, setActiveTab] = useState<'home' | 'menu' | 'cart' | 'profile'>('menu')
+  const [profileTab, setProfileTab] = useState<'today' | 'older'>('today')
+  const [pastOrders, setPastOrders] = useState<PastOrder[]>([])
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyError, setHistoryError] = useState('')
+  const [historyLoadedPhone, setHistoryLoadedPhone] = useState('')
 
   const [cart, setCart] = useState<Record<string, CartEntry>>({})
   const [modModalItem, setModModalItem] = useState<MenuItemView | null>(null)
@@ -162,6 +190,123 @@ export function DineInTableExperience({
   const [billRequested, setBillRequested] = useState(initialActiveSession?.sessionStatus === 'bill_requested')
   const [pingMsg, setPingMsg] = useState('')
   const [sessionPaid, setSessionPaid] = useState(false)
+
+  const fetchGuestHistory = useCallback(
+    async (phoneOverride?: string) => {
+      const digits = (phoneOverride ?? guestPhone).replace(/\D/g, '')
+      if (!pinVerified || digits.length < 10) return
+      setHistoryLoading(true)
+      setHistoryError('')
+      try {
+        const res = await fetch(
+          `/api/public/${restaurant.slug}/orders?history=1&phone=${encodeURIComponent(digits)}`,
+          { cache: 'no-store' },
+        )
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean
+          error?: string
+          todayOrders?: TrackedOrder[]
+          pastOrders?: PastOrder[]
+        }
+        if (!res.ok || !data.ok) {
+          setHistoryError(data.error ?? 'Could not load order history.')
+          return
+        }
+        if (Array.isArray(data.todayOrders) && data.todayOrders.length > 0) {
+          setSessionOrders((prev) => {
+            const seen = new Set(prev.map((o) => o.orderNumber))
+            const merged = [...prev]
+            for (const ord of data.todayOrders!) {
+              if (!seen.has(ord.orderNumber)) merged.push(ord)
+            }
+            return merged
+          })
+        }
+        setPastOrders(Array.isArray(data.pastOrders) ? data.pastOrders : [])
+        setHistoryLoadedPhone(digits)
+      } catch {
+        setHistoryError('Could not load older orders right now.')
+      } finally {
+        setHistoryLoading(false)
+      }
+    },
+    [guestPhone, pinVerified, restaurant.slug],
+  )
+
+  useEffect(() => {
+    const digits = guestPhone.replace(/\D/g, '')
+    if (!pinVerified || activeTab !== 'profile' || digits.length < 10) return
+    if (historyLoadedPhone === digits) return
+    void fetchGuestHistory(digits)
+  }, [activeTab, fetchGuestHistory, guestPhone, historyLoadedPhone, pinVerified])
+
+  const allMenuItemsById = useMemo(() => {
+    const map = new Map<string, MenuItemView>()
+    for (const c of categories) {
+      for (const item of c.items) {
+        map.set(item.id, item)
+      }
+    }
+    return map
+  }, [categories])
+
+  const signatureItems = useMemo(
+    () =>
+      categories
+        .flatMap((c) => c.items)
+        .filter((i) => i.isAvailable && i.isSignature)
+        .slice(0, 6),
+    [categories],
+  )
+
+  function addPastItemToCart(pastItem: PastOrder['items'][number]) {
+    if (!pastItem.menuItemId) return
+    const live = allMenuItemsById.get(pastItem.menuItemId)
+    if (!live || !live.isAvailable) return
+    const mods = pastItem.selectedModifiers ?? []
+    const isJain = Boolean(pastItem.isJain && live.isJain)
+    const key = `${live.id}::${modifierKey(mods, isJain)}`
+    setCart((cur) => {
+      const existing = cur[key]
+      const nextQty = (existing?.quantity ?? 0) + Math.max(1, pastItem.quantity)
+      return { ...cur, [key]: { key, item: live, quantity: nextQty, isJain, selectedModifiers: mods } }
+    })
+    setPingMsg(`Added ${live.name} to cart`)
+    setTimeout(() => setPingMsg(''), 2200)
+  }
+
+  function reorderAll(order: PastOrder) {
+    let added = 0
+    setCart((cur) => {
+      const next = { ...cur }
+      for (const pastItem of order.items) {
+        if (!pastItem.menuItemId) continue
+        const live = allMenuItemsById.get(pastItem.menuItemId)
+        if (!live || !live.isAvailable) continue
+        const mods = pastItem.selectedModifiers ?? []
+        const isJain = Boolean(pastItem.isJain && live.isJain)
+        const key = `${live.id}::${modifierKey(mods, isJain)}`
+        const existing = next[key]
+        next[key] = {
+          key,
+          item: live,
+          quantity: (existing?.quantity ?? 0) + Math.max(1, pastItem.quantity),
+          isJain,
+          selectedModifiers: mods,
+        }
+        added += 1
+      }
+      return next
+    })
+    if (added > 0) {
+      setActiveTab('cart')
+      setPingMsg(`Added ${added} item${added === 1 ? '' : 's'} from ${order.orderNumber} to cart`)
+      setTimeout(() => setPingMsg(''), 2600)
+    } else {
+      setPingMsg('Those dishes are currently unavailable today.')
+      setTimeout(() => setPingMsg(''), 2600)
+    }
+  }
 
   // Keep local state synchronized if server refreshes after PIN verification on an active table!
   useEffect(() => {
@@ -578,7 +723,9 @@ export function DineInTableExperience({
       setCart({})
       setNotes('')
       setCheckoutOpen(false)
-      setTrackOpen(true)
+      setTrackOpen(false)
+      setProfileTab('today')
+      setActiveTab('profile')
 
       try {
         window.localStorage.setItem(
@@ -650,11 +797,15 @@ export function DineInTableExperience({
         </div>
       ) : null}
 
-      {/* ANIMATED COVER + LOGO HERO (Morphs from full-screen PIN gate to sleek top hero!) */}
+      {/* ANIMATED COVER + LOGO HERO (Morphs from full-screen PIN gate to sleek top hero on Home/Menu!) */}
       <header
         className={cn(
           'relative w-full overflow-hidden transition-all duration-700 ease-[cubic-bezier(0.22,1,0.36,1)]',
-          heroExpanded ? 'min-h-[100dvh] flex items-center justify-center px-5 py-10' : 'min-h-[240px] sm:min-h-[290px]',
+          heroExpanded
+            ? 'min-h-[100dvh] flex items-center justify-center px-5 py-10'
+            : activeTab === 'cart' || activeTab === 'profile'
+              ? 'hidden'
+              : 'min-h-[210px] sm:min-h-[260px]',
         )}
       >
         {/* Background Cover Image */}
@@ -794,322 +945,900 @@ export function DineInTableExperience({
         )}
       </header>
 
-      {/* MENU SECTION ONLY (Shown after PIN verification!) */}
+      {/* VERIFIED 4-TAB TABLE QR APP (Home · Menu · Cart · Profile) */}
       {pinVerified ? (
-        <main className="dg-enter w-full pb-32">
-          {/* Sticky category + filter bar */}
-          <div className="sticky top-0 z-20 border-b border-line bg-paper/95 backdrop-blur-md">
-            <div className="flex w-full flex-col gap-3 px-5 py-3.5 sm:px-8 lg:px-12 xl:px-16">
-              <div className="flex flex-wrap items-center justify-between gap-2.5">
-                <div className="relative min-w-[200px] flex-1 max-w-sm">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
-                  <input
-                    type="search"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search dishes…"
-                    className="dg-input py-2 pl-9 text-[13.5px]"
-                  />
-                </div>
-                <div className="flex items-center gap-1.5">
-                  {(['all', 'veg', 'jain'] as const).map((f) => (
-                    <button
-                      key={f}
-                      type="button"
-                      onClick={() => setDietFilter(f)}
-                      className={cn(
-                        'rounded-full border px-3 py-1 text-[12px] font-semibold capitalize transition-colors',
-                        dietFilter === f
-                          ? 'border-ink bg-ink text-white'
-                          : 'border-line bg-white text-muted hover:text-ink',
-                      )}
-                    >
-                      {f === 'all' ? 'All' : f}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="no-scrollbar flex gap-2 overflow-x-auto pb-0.5">
-                <button
-                  type="button"
-                  onClick={() => setActiveCat('all')}
-                  className={cn(
-                    'shrink-0 rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors',
-                    activeCat === 'all'
-                      ? 'border-transparent text-white'
-                      : 'border-line bg-white text-muted hover:text-ink',
-                  )}
-                  style={activeCat === 'all' ? { background: primaryColor } : undefined}
-                >
-                  Full menu
-                </button>
-                {categories.map((cat) => (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setActiveCat(cat.id)}
-                    className={cn(
-                      'shrink-0 rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors',
-                      activeCat === cat.id
-                        ? 'border-transparent text-white'
-                        : 'border-line bg-white text-muted hover:text-ink',
-                    )}
-                    style={activeCat === cat.id ? { background: primaryColor } : undefined}
-                  >
-                    {cat.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Active table notification bar */}
+        <main className="dg-enter w-full pb-[calc(6.5rem+env(safe-area-inset-bottom))]">
+          {/* Active table notification toast */}
           {pingMsg ? (
-            <div className="mx-5 mt-4 rounded-xl border border-[#cde0cc] bg-[#f3f8f2] px-4 py-2.5 text-[13px] font-medium text-[#224d28] sm:mx-8 lg:mx-12 xl:mx-16">
+            <div className="mx-4 mt-3 rounded-xl border border-[#cde0cc] bg-[#f3f8f2] px-4 py-2.5 text-[13px] font-medium text-[#224d28] sm:mx-8 lg:mx-12 xl:mx-16">
               {pingMsg}
             </div>
           ) : null}
 
           {sessionPaid ? (
-            <div className="mx-5 mt-6 rounded-2xl border border-[#cde0cc] bg-[#f3f8f2] p-6 text-center sm:mx-8 lg:mx-12 xl:mx-16">
+            <div className="mx-4 mt-5 rounded-2xl border border-[#cde0cc] bg-[#f3f8f2] p-6 text-center sm:mx-8 lg:mx-12 xl:mx-16">
               <CheckCircle2 className="mx-auto size-8 text-[#224d28]" />
               <h2 className="mt-2 font-display text-[24px] text-[#224d28]">Bill paid — Thank you!</h2>
               <p className="mt-1 text-[13.5px] text-muted">
-                Table {tableLabel} is now closed and ready for the next guest. We hope to welcome you back soon!
+                Table {tableLabel} is now closed and ready for the next guest. Taking you to share your feedback…
               </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setSessionPaid(false)
-                  setTracked(null)
-                  setBillRequested(false)
-                }}
-                className="dg-btn dg-btn-outline dg-btn-sm mt-4"
-              >
-                Start a new order
-              </button>
             </div>
           ) : null}
 
-          {/* Menu Categories & Dishes */}
-          <div className="grid gap-10 px-5 pt-7 sm:px-8 lg:px-12 xl:px-16">
-            {visibleCategories.length === 0 ? (
-              <p className="rounded-2xl border border-dashed border-line py-12 text-center text-[14px] text-muted">
-                No dishes match your filter.
-              </p>
-            ) : (
-              visibleCategories.map((cat) => (
-                <section key={cat.id}>
-                  <div className="mb-4 border-b border-line pb-2">
-                    <h2 className="font-display text-[26px] leading-tight text-ink">{cat.name}</h2>
-                    {cat.description ? (
-                      <p className="mt-1 text-[13.5px] text-muted">{cat.description}</p>
-                    ) : null}
+          {/* ---------------- TAB 1: HOME ---------------- */}
+          {activeTab === 'home' ? (
+            <div className="grid gap-6 px-4 pt-5 sm:px-8 lg:px-12 xl:px-16">
+              {/* Quick Table Service Actions */}
+              <section className="grid grid-cols-3 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => void sendServicePing('call_waiter')}
+                  className="dg-card flex flex-col items-center justify-center gap-1.5 px-2 py-3.5 text-center transition-colors hover:border-ink/40"
+                >
+                  <Bell className="size-4.5" style={{ color: primaryColor }} />
+                  <span className="text-[12px] font-semibold text-ink">Call waiter</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void sendServicePing('water')}
+                  className="dg-card flex flex-col items-center justify-center gap-1.5 px-2 py-3.5 text-center transition-colors hover:border-ink/40"
+                >
+                  <Droplets className="size-4.5" style={{ color: primaryColor }} />
+                  <span className="text-[12px] font-semibold text-ink">Water</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={!tracked || billRequested}
+                  onClick={() => void sendServicePing('bill')}
+                  className="dg-card flex flex-col items-center justify-center gap-1.5 px-2 py-3.5 text-center transition-colors hover:border-ink/40 disabled:opacity-55"
+                >
+                  <ReceiptText className="size-4.5" style={{ color: billRequested ? '#1f6a32' : primaryColor }} />
+                  <span className="text-[12px] font-semibold text-ink">
+                    {billRequested ? 'Bill sent' : 'Request bill'}
+                  </span>
+                </button>
+              </section>
+
+              {/* Active Order Live Card */}
+              {tracked ? (
+                <section className="dg-card p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted">
+                        Table {tracked.tableLabel} · Today&apos;s order
+                      </p>
+                      <h2 className="mt-0.5 text-[18px] font-semibold text-ink tabular-nums">
+                        {tracked.orderNumber}
+                      </h2>
+                    </div>
+                    <span
+                      className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold text-white"
+                      style={{ background: tracked.status === 'cancelled' ? '#b42334' : primaryColor }}
+                    >
+                      {tracked.status.replaceAll('_', ' ')}
+                    </span>
                   </div>
-                  <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                    {cat.items.map((item) => {
+                  {tracked.status !== 'cancelled' ? (
+                    <div className="mt-3 flex gap-1">
+                      {ORDER_STEPS.map((st, idx) => (
+                        <span
+                          key={st.key}
+                          className="h-1.5 flex-1 rounded-full"
+                          style={{ background: idx <= stepIndex(tracked.status) ? primaryColor : 'var(--line)' }}
+                        />
+                      ))}
+                    </div>
+                  ) : null}
+                  <div className="mt-3 flex items-center justify-between text-[13px]">
+                    <span className="text-muted">Current table bill</span>
+                    <strong className="font-semibold text-ink tabular-nums">
+                      {formatInr(tracked.billTotalInr ?? tracked.totalInr)}
+                    </strong>
+                  </div>
+                  <div className="mt-3 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileTab('today')
+                        setActiveTab('profile')
+                      }}
+                      className="dg-btn dg-btn-outline dg-btn-sm flex-1"
+                    >
+                      View orders
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('menu')}
+                      className="dg-btn dg-btn-sm flex-1 text-white"
+                      style={{ background: primaryColor }}
+                    >
+                      Order more
+                    </button>
+                  </div>
+                </section>
+              ) : (
+                <section className="dg-card flex items-center justify-between gap-3 p-4">
+                  <div>
+                    <h2 className="text-[15.5px] font-semibold text-ink">Ready to order?</h2>
+                    <p className="mt-0.5 text-[12.5px] text-muted">
+                      Browse our live menu and send straight to your waiter.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('menu')}
+                    className="dg-btn dg-btn-sm shrink-0 text-white"
+                    style={{ background: primaryColor }}
+                  >
+                    View menu
+                  </button>
+                </section>
+              )}
+
+              {/* Chef's Signature Highlights */}
+              {signatureItems.length > 0 ? (
+                <section className="grid gap-3">
+                  <div className="flex items-center justify-between">
+                    <h2 className="font-display text-[22px] text-ink">Popular picks</h2>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('menu')}
+                      className="text-[12.5px] font-semibold"
+                      style={{ color: primaryColor }}
+                    >
+                      Full menu →
+                    </button>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {signatureItems.map((item) => {
                       const hasMods = Boolean(item.modifierGroups && item.modifierGroups.length > 0)
                       const itemQty = itemTotalInCart(item.id)
-                      const plainCart = Object.values(cart).find((e) => e.item.id === item.id)
-                      const lowStock =
-                        item.isAvailable &&
-                        typeof item.stockRemaining === 'number' &&
-                        item.stockRemaining > 0 &&
-                        item.stockRemaining <= 5
                       return (
-                        <article
-                          key={item.id}
-                          className={cn(
-                            'dg-card flex flex-col justify-between gap-4 p-5',
-                            !item.isAvailable && 'opacity-60',
+                        <article key={item.id} className="dg-card flex items-center justify-between gap-3 p-3.5">
+                          <div className="min-w-0">
+                            <p className="truncate text-[14.5px] font-semibold text-ink">{item.name}</p>
+                            <p className="mt-0.5 text-[12.5px] font-medium text-muted tabular-nums">
+                              {formatInr(item.priceInr)}
+                            </p>
+                          </div>
+                          {itemQty > 0 ? (
+                            <span
+                              className="rounded-full px-3 py-1 text-[12px] font-semibold text-white tabular-nums"
+                              style={{ background: primaryColor }}
+                            >
+                              {itemQty} in cart
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => updateQty(item, 1)}
+                              className="shrink-0 rounded-full border px-3.5 py-1.5 text-[12px] font-semibold"
+                              style={{ borderColor: primaryColor, color: primaryColor }}
+                            >
+                              {hasMods ? 'Add +' : 'Add'}
+                            </button>
                           )}
-                        >
-                          <div>
-                            <div className="flex items-start justify-between gap-3">
-                              <div className="flex items-center gap-2">
-                                <span
-                                  className="inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] border"
-                                  style={{ borderColor: DIET_COLOR[item.diet] ?? '#227a34' }}
-                                >
-                                  <span
-                                    className="size-2 rounded-full"
-                                    style={{ background: DIET_COLOR[item.diet] ?? '#227a34' }}
-                                  />
-                                </span>
-                                <h3 className="text-[16px] font-semibold leading-snug text-ink">
-                                  {item.name}
-                                </h3>
-                              </div>
-                              <span className="shrink-0 font-mono text-[15px] font-semibold text-ink tabular-nums">
-                                {formatInr(item.priceInr)}
-                              </span>
-                            </div>
-
-                            {item.description ? (
-                              <p className="mt-2 text-[13px] leading-relaxed text-muted">
-                                {item.description}
-                              </p>
-                            ) : null}
-
-                            <div className="mt-2.5 flex flex-wrap gap-1.5">
-                              {item.isSignature ? (
-                                <span className="dg-chip bg-paper text-[10.5px]">Chef&apos;s pick</span>
-                              ) : null}
-                              {item.isJain ? (
-                                <span className="rounded-full bg-[#eef2e9] px-2 py-0.5 text-[10.5px] font-semibold text-[#224d28]">
-                                  Jain available
-                                </span>
-                              ) : null}
-                              {hasMods ? (
-                                <span className="rounded-full border border-line bg-paper px-2 py-0.5 text-[10.5px] font-medium text-muted">
-                                  Customizable
-                                </span>
-                              ) : null}
-                              {lowStock ? (
-                                <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800">
-                                  Only {item.stockRemaining} left
-                                </span>
-                              ) : null}
-                            </div>
-                          </div>
-
-                          <div className="flex items-center justify-between border-t border-line/70 pt-3">
-                            {plainCart && !hasMods && item.isJain ? (
-                              <label className="flex cursor-pointer items-center gap-1.5 text-[12px] font-medium text-[#224d28]">
-                                <input
-                                  type="checkbox"
-                                  checked={plainCart.isJain}
-                                  onChange={() => toggleJain(item.id)}
-                                  className="size-3.5 accent-[#224d28]"
-                                />
-                                Make it Jain
-                              </label>
-                            ) : (
-                              <span />
-                            )}
-
-                            {!item.isAvailable ? (
-                              <span className="text-[12px] font-semibold text-muted">Sold out</span>
-                            ) : orderFlow === 'waiter_only' ? (
-                              <span className="text-[12px] text-muted">Order via server</span>
-                            ) : itemQty > 0 ? (
-                              <div
-                                className="inline-flex items-center gap-3 rounded-full px-2 py-1 text-white"
-                                style={{ background: primaryColor }}
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => updateQty(item, -1)}
-                                  className="flex size-6 items-center justify-center rounded-full bg-white/15 font-bold hover:bg-white/25"
-                                  aria-label={`Remove one ${item.name}`}
-                                >
-                                  −
-                                </button>
-                                <span className="min-w-4 text-center font-mono text-[13px] font-bold">
-                                  {itemQty}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => updateQty(item, 1)}
-                                  className="flex size-6 items-center justify-center rounded-full bg-white/15 font-bold hover:bg-white/25"
-                                  aria-label={`Add one more ${item.name}`}
-                                >
-                                  +
-                                </button>
-                              </div>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => updateQty(item, 1)}
-                                className="rounded-full border px-4 py-1.5 text-[12.5px] font-semibold transition-colors hover:text-white"
-                                style={{ borderColor: primaryColor, color: primaryColor }}
-                                onMouseEnter={(e) => (e.currentTarget.style.background = primaryColor)}
-                                onMouseLeave={(e) => (e.currentTarget.style.background = 'transparent')}
-                              >
-                                {hasMods ? 'Customize +' : 'Add'}
-                              </button>
-                            )}
-                          </div>
                         </article>
                       )
                     })}
                   </div>
                 </section>
-              ))
-            )}
-          </div>
+              ) : null}
+            </div>
+          ) : null}
 
-          {/* Sticky Bottom Action Bar */}
-          <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-white/95 px-4 py-3 shadow-[0_-8px_30px_rgba(36,21,20,0.08)] backdrop-blur-md">
-            <div className="flex w-full flex-wrap items-center justify-between gap-2.5 sm:px-4 lg:px-8">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => sendServicePing('call_waiter')}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-2 text-[12px] font-semibold hover:border-ink"
-                >
-                  <Bell className="size-3.5" />
-                  Waiter
-                </button>
-                <button
-                  type="button"
-                  onClick={() => sendServicePing('water')}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-line bg-paper px-3 py-2 text-[12px] font-semibold hover:border-ink"
-                >
-                  <Droplets className="size-3.5" />
-                  Water
-                </button>
-                {tracked ? (
-                  <button
-                    type="button"
-                    disabled={billRequested}
-                    onClick={() => sendServicePing('bill')}
-                    className={cn(
-                      'inline-flex items-center gap-1.5 rounded-full border px-3 py-2 text-[12px] font-semibold',
-                      billRequested
-                        ? 'border-[#e6d6c3] bg-[#fbf7f2] text-[#7a4b1f]'
-                        : 'border-line bg-paper hover:border-ink',
-                    )}
-                  >
-                    <ReceiptText className="size-3.5" />
-                    {billRequested ? 'Bill requested' : 'Request bill'}
-                  </button>
-                ) : null}
+          {/* ---------------- TAB 2: MENU ---------------- */}
+          {activeTab === 'menu' ? (
+            <>
+              <div className="sticky top-0 z-20 border-b border-line bg-paper/95 backdrop-blur-md">
+                <div className="flex w-full flex-col gap-2.5 px-4 py-3 sm:px-8 lg:px-12 xl:px-16">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="relative min-w-[180px] flex-1 max-w-sm">
+                      <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
+                      <input
+                        type="search"
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        placeholder="Search dishes…"
+                        className="dg-input py-2 pl-9 text-[13.5px]"
+                      />
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {(['all', 'veg', 'jain'] as const).map((f) => (
+                        <button
+                          key={f}
+                          type="button"
+                          onClick={() => setDietFilter(f)}
+                          className={cn(
+                            'rounded-full border px-3 py-1 text-[12px] font-semibold capitalize transition-colors',
+                            dietFilter === f
+                              ? 'border-ink bg-ink text-paper'
+                              : 'border-line bg-white text-muted hover:text-ink',
+                          )}
+                        >
+                          {f === 'all' ? 'All' : f}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="no-scrollbar flex gap-2 overflow-x-auto pb-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setActiveCat('all')}
+                      className={cn(
+                        'shrink-0 rounded-full border px-3.5 py-1.5 text-[12px] font-semibold transition-colors',
+                        activeCat === 'all'
+                          ? 'border-transparent text-white'
+                          : 'border-line bg-white text-muted hover:text-ink',
+                      )}
+                      style={activeCat === 'all' ? { background: primaryColor } : undefined}
+                    >
+                      Full menu
+                    </button>
+                    {categories.map((cat) => (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => setActiveCat(cat.id)}
+                        className={cn(
+                          'shrink-0 rounded-full border px-3.5 py-1.5 text-[12px] font-semibold transition-colors',
+                          activeCat === cat.id
+                            ? 'border-transparent text-white'
+                            : 'border-line bg-white text-muted hover:text-ink',
+                        )}
+                        style={activeCat === cat.id ? { background: primaryColor } : undefined}
+                      >
+                        {cat.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
 
-              <div className="flex items-center gap-2">
-                {cartCount > 0 ? (
-                  <button
-                    type="button"
-                    onClick={() => setCheckoutOpen(true)}
-                    className="inline-flex items-center gap-2.5 rounded-full px-5 py-2.5 text-[13.5px] font-semibold text-white shadow-sm"
-                    style={{ background: primaryColor }}
-                  >
-                    <ShoppingBag className="size-4" />
-                    Checkout ({cartCount}) · {formatInr(totalInr)}
-                  </button>
-                ) : tracked ? (
-                  <button
-                    type="button"
-                    onClick={() => setTrackOpen(true)}
-                    className={cn(
-                      'inline-flex items-center gap-2 rounded-full border px-4 py-2 text-[13px] font-semibold text-white',
-                      tracked.status === 'cancelled'
-                        ? 'border-[#b42334] bg-[#b42334]'
-                        : 'border-ink bg-ink',
-                    )}
-                  >
-                    {tracked.status === 'cancelled'
-                      ? 'Order cancelled · View reason'
-                      : `Track order · ${formatInr(tracked.billTotalInr ?? tracked.totalInr)}`}
-                  </button>
+              <div className="grid gap-8 px-4 pt-5 sm:px-8 lg:px-12 xl:px-16">
+                {visibleCategories.length === 0 ? (
+                  <p className="rounded-2xl border border-dashed border-line py-12 text-center text-[14px] text-muted">
+                    No dishes match your filter.
+                  </p>
                 ) : (
-                  <span className="text-[12.5px] text-muted">Add dishes to order</span>
+                  visibleCategories.map((cat) => (
+                    <section key={cat.id}>
+                      <div className="mb-3.5 border-b border-line pb-2">
+                        <h2 className="font-display text-[24px] leading-tight text-ink">{cat.name}</h2>
+                        {cat.description ? (
+                          <p className="mt-0.5 text-[13px] text-muted">{cat.description}</p>
+                        ) : null}
+                      </div>
+                      <div className="grid gap-3.5 md:grid-cols-2 xl:grid-cols-3">
+                        {cat.items.map((item) => {
+                          const hasMods = Boolean(item.modifierGroups && item.modifierGroups.length > 0)
+                          const itemQty = itemTotalInCart(item.id)
+                          const plainCart = Object.values(cart).find((e) => e.item.id === item.id)
+                          const lowStock =
+                            item.isAvailable &&
+                            typeof item.stockRemaining === 'number' &&
+                            item.stockRemaining > 0 &&
+                            item.stockRemaining <= 5
+                          return (
+                            <article
+                              key={item.id}
+                              className={cn(
+                                'dg-card flex flex-col justify-between gap-3.5 p-4',
+                                !item.isAvailable && 'opacity-60',
+                              )}
+                            >
+                              <div>
+                                <div className="flex items-start justify-between gap-3">
+                                  <div className="flex items-center gap-2">
+                                    <span
+                                      className="inline-flex size-4 shrink-0 items-center justify-center rounded-[4px] border"
+                                      style={{ borderColor: DIET_COLOR[item.diet] ?? '#227a34' }}
+                                    >
+                                      <span
+                                        className="size-2 rounded-full"
+                                        style={{ background: DIET_COLOR[item.diet] ?? '#227a34' }}
+                                      />
+                                    </span>
+                                    <h3 className="text-[15.5px] font-semibold leading-snug text-ink">
+                                      {item.name}
+                                    </h3>
+                                  </div>
+                                  <span className="shrink-0 text-[15px] font-semibold text-ink tabular-nums">
+                                    {formatInr(item.priceInr)}
+                                  </span>
+                                </div>
+
+                                {item.description ? (
+                                  <p className="mt-1.5 text-[13px] leading-relaxed text-muted">
+                                    {item.description}
+                                  </p>
+                                ) : null}
+
+                                <div className="mt-2 flex flex-wrap gap-1.5">
+                                  {item.isSignature ? (
+                                    <span className="dg-chip bg-paper text-[10.5px]">Chef&apos;s pick</span>
+                                  ) : null}
+                                  {item.isJain ? (
+                                    <span className="rounded-full bg-[#eef2e9] px-2 py-0.5 text-[10.5px] font-semibold text-[#224d28]">
+                                      Jain available
+                                    </span>
+                                  ) : null}
+                                  {hasMods ? (
+                                    <span className="rounded-full border border-line bg-paper px-2 py-0.5 text-[10.5px] font-medium text-muted">
+                                      Customizable
+                                    </span>
+                                  ) : null}
+                                  {lowStock ? (
+                                    <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800">
+                                      Only {item.stockRemaining} left
+                                    </span>
+                                  ) : null}
+                                </div>
+                              </div>
+
+                              <div className="flex items-center justify-between border-t border-line/70 pt-3">
+                                {plainCart && !hasMods && item.isJain ? (
+                                  <label className="flex cursor-pointer items-center gap-1.5 text-[12px] font-medium text-[#224d28]">
+                                    <input
+                                      type="checkbox"
+                                      checked={plainCart.isJain}
+                                      onChange={() => toggleJain(item.id)}
+                                      className="size-3.5 accent-[#224d28]"
+                                    />
+                                    Make it Jain
+                                  </label>
+                                ) : (
+                                  <span />
+                                )}
+
+                                {!item.isAvailable ? (
+                                  <span className="text-[12px] font-semibold text-muted">Sold out</span>
+                                ) : orderFlow === 'waiter_only' ? (
+                                  <span className="text-[12px] text-muted">Order via server</span>
+                                ) : itemQty > 0 ? (
+                                  <div
+                                    className="inline-flex items-center gap-3 rounded-full px-2 py-1 text-white"
+                                    style={{ background: primaryColor }}
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => updateQty(item, -1)}
+                                      className="flex size-6 items-center justify-center rounded-full bg-white/15 font-bold hover:bg-white/25"
+                                      aria-label={`Remove one ${item.name}`}
+                                    >
+                                      −
+                                    </button>
+                                    <span className="min-w-4 text-center text-[13px] font-bold tabular-nums">
+                                      {itemQty}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => updateQty(item, 1)}
+                                      className="flex size-6 items-center justify-center rounded-full bg-white/15 font-bold hover:bg-white/25"
+                                      aria-label={`Add one more ${item.name}`}
+                                    >
+                                      +
+                                    </button>
+                                  </div>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => updateQty(item, 1)}
+                                    className="rounded-full border px-4 py-1.5 text-[12.5px] font-semibold transition-colors"
+                                    style={{ borderColor: primaryColor, color: primaryColor }}
+                                  >
+                                    {hasMods ? 'Customize +' : 'Add'}
+                                  </button>
+                                )}
+                              </div>
+                            </article>
+                          )
+                        })}
+                      </div>
+                    </section>
+                  ))
                 )}
               </div>
+            </>
+          ) : null}
+
+          {/* ---------------- TAB 3: CART ---------------- */}
+          {activeTab === 'cart' ? (
+            <div className="mx-auto grid w-full max-w-2xl gap-4 px-4 pt-5 sm:px-6">
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-[24px] text-ink">Your cart</h2>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('menu')}
+                  className="text-[12.5px] font-semibold"
+                  style={{ color: primaryColor }}
+                >
+                  + Add more
+                </button>
+              </div>
+
+              {cartLines.length === 0 ? (
+                <div className="dg-card flex flex-col items-center justify-center gap-3 px-6 py-12 text-center">
+                  <ShoppingBag className="size-8 text-muted/60" />
+                  <p className="text-[15px] font-semibold text-ink">Your cart is empty</p>
+                  <p className="max-w-xs text-[13px] text-muted">
+                    Add dishes from the menu or reorder a favorite from your older orders in Profile.
+                  </p>
+                  <div className="mt-1 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('menu')}
+                      className="dg-btn dg-btn-sm text-white"
+                      style={{ background: primaryColor }}
+                    >
+                      Browse menu
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setProfileTab('older')
+                        setActiveTab('profile')
+                      }}
+                      className="dg-btn dg-btn-outline dg-btn-sm"
+                    >
+                      Older orders
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <form onSubmit={placeOrder} className="grid gap-4">
+                  <ul className="dg-card divide-y divide-line overflow-hidden">
+                    {cartLines.map((line) => (
+                      <li key={line.key} className="flex items-center justify-between gap-3 px-4 py-3 text-[13.5px]">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-semibold text-ink">
+                            {line.quantity}× {line.item.name}
+                          </p>
+                          {line.selectedModifiers.length > 0 ? (
+                            <p className="text-[11.5px] text-muted">
+                              {line.selectedModifiers
+                                .map((m) => (m.priceInr > 0 ? `${m.option} (+${formatInr(m.priceInr)})` : m.option))
+                                .join(', ')}
+                            </p>
+                          ) : null}
+                          {line.isJain ? (
+                            <p className="text-[11px] font-semibold text-[#224d28]">Jain preparation</p>
+                          ) : null}
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2.5">
+                          <div className="inline-flex items-center gap-1.5 rounded-full border border-line bg-paper px-1.5 py-0.5 text-[12px]">
+                            <button
+                              type="button"
+                              onClick={() => updateEntryQty(line.key, -1)}
+                              className="size-6 rounded-full font-bold text-ink hover:bg-white"
+                              aria-label={`Decrease ${line.item.name}`}
+                            >
+                              −
+                            </button>
+                            <span className="w-4 text-center font-semibold tabular-nums">{line.quantity}</span>
+                            <button
+                              type="button"
+                              onClick={() => updateEntryQty(line.key, 1)}
+                              className="size-6 rounded-full font-bold text-ink hover:bg-white"
+                              aria-label={`Increase ${line.item.name}`}
+                            >
+                              +
+                            </button>
+                          </div>
+                          <span className="font-semibold text-ink tabular-nums">
+                            {formatInr(unitPriceOf(line) * line.quantity)}
+                          </span>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+
+                  <div className="dg-card grid gap-1.5 p-4 text-[13px]">
+                    <div className="flex justify-between text-muted">
+                      <span>Subtotal</span>
+                      <span className="tabular-nums">{formatInr(subtotalInr)}</span>
+                    </div>
+                    {serviceChargeInr > 0 ? (
+                      <div className="flex justify-between text-muted">
+                        <span>Service charge ({serviceChargePercent}%)</span>
+                        <span className="tabular-nums">{formatInr(serviceChargeInr)}</span>
+                      </div>
+                    ) : null}
+                    {gstInr > 0 ? (
+                      <div className="flex justify-between text-muted">
+                        <span>GST ({gstPercent}%)</span>
+                        <span className="tabular-nums">{formatInr(gstInr)}</span>
+                      </div>
+                    ) : null}
+                    <div className="mt-1 flex justify-between border-t border-line pt-2 text-[15px] font-semibold text-ink">
+                      <span>Payable at table</span>
+                      <span className="tabular-nums">{formatInr(totalInr)}</span>
+                    </div>
+                  </div>
+
+                  <div className="dg-card grid gap-3 p-4">
+                    {tableSelectable ? (
+                      <label className="block">
+                        <span className="mb-1 block text-[12px] font-semibold">Table number *</span>
+                        {availableTables.length > 0 ? (
+                          <select
+                            className="dg-input"
+                            required
+                            value={selectedTable}
+                            onChange={(e) => setSelectedTable(e.target.value)}
+                          >
+                            <option value="">Choose your table…</option>
+                            {availableTables.map((t) => (
+                              <option key={t.label} value={t.label}>
+                                {t.label} {t.zone ? `— ${t.zone}` : ''}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input
+                            className="dg-input"
+                            required
+                            value={selectedTable}
+                            onChange={(e) => setSelectedTable(e.target.value)}
+                            placeholder="e.g. T1, A4"
+                          />
+                        )}
+                      </label>
+                    ) : null}
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <label className="block">
+                        <span className="mb-1 block text-[12px] font-semibold">Your name *</span>
+                        <input
+                          className="dg-input"
+                          required
+                          value={guestName}
+                          onChange={(e) => setGuestName(e.target.value)}
+                          placeholder="Full name"
+                        />
+                      </label>
+                      <label className="block">
+                        <span className="mb-1 block text-[12px] font-semibold">Phone number *</span>
+                        <input
+                          type="tel"
+                          inputMode="tel"
+                          className="dg-input"
+                          required
+                          value={guestPhone}
+                          onChange={(e) => setGuestPhone(e.target.value)}
+                          placeholder="10-digit mobile"
+                        />
+                      </label>
+                    </div>
+
+                    <label className="block">
+                      <span className="mb-1 block text-[12px] font-semibold">Kitchen note (optional)</span>
+                      <input
+                        className="dg-input"
+                        value={notes}
+                        onChange={(e) => setNotes(e.target.value)}
+                        placeholder="Less spicy, allergies, serve together…"
+                      />
+                    </label>
+                  </div>
+
+                  {orderError ? (
+                    <p role="alert" className="text-[13px] font-medium text-red">
+                      {orderError}
+                    </p>
+                  ) : null}
+
+                  <button
+                    type="submit"
+                    disabled={submitting}
+                    className="dg-btn w-full py-3.5 text-[14.5px] font-semibold text-white shadow-md"
+                    style={{ background: primaryColor }}
+                  >
+                    {submitting ? 'Sending to waiter…' : `Place order · ${formatInr(totalInr)}`}
+                  </button>
+                  <p className="text-center text-[11.5px] text-muted">
+                    No online payment now — pay comfortably at the table when you finish dining.
+                  </p>
+                </form>
+              )}
             </div>
-          </div>
+          ) : null}
+
+          {/* ---------------- TAB 4: PROFILE (Today's Orders + Older Orders) ---------------- */}
+          {activeTab === 'profile' ? (
+            <div className="mx-auto grid w-full max-w-2xl gap-4 px-4 pt-5 sm:px-6">
+              {/* Guest Profile Card */}
+              <section className="dg-card p-4">
+                <div className="flex items-center gap-3">
+                  <span
+                    className="flex size-11 shrink-0 items-center justify-center rounded-full text-[15px] font-semibold text-white"
+                    style={{ background: primaryColor }}
+                  >
+                    {(guestName.trim() || 'G').slice(0, 1).toUpperCase()}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="truncate text-[16px] font-semibold text-ink">
+                      {guestName.trim() || 'Welcome, guest'}
+                    </h2>
+                    <p className="text-[12px] text-muted">
+                      {tableLabel ? `Table ${tableLabel}` : 'Dine-in'}
+                      {guestPhone.trim() ? ` · ${guestPhone.trim()}` : ''}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Quick phone lookup to load previous orders */}
+                <div className="mt-3 flex gap-2">
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    value={guestPhone}
+                    onChange={(e) => setGuestPhone(e.target.value)}
+                    placeholder="Enter 10-digit mobile for past orders"
+                    className="dg-input py-2 text-[13px]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void fetchGuestHistory()}
+                    className="dg-btn dg-btn-outline dg-btn-sm shrink-0"
+                  >
+                    {historyLoading ? 'Loading…' : 'Load'}
+                  </button>
+                </div>
+              </section>
+
+              {/* Today's Orders vs Older Orders Toggle */}
+              <div className="grid grid-cols-2 gap-1 rounded-xl border border-line bg-white p-1">
+                <button
+                  type="button"
+                  onClick={() => setProfileTab('today')}
+                  className={cn(
+                    'h-9 rounded-lg text-[13px] font-semibold transition-colors',
+                    profileTab === 'today' ? 'text-white' : 'text-muted hover:text-ink',
+                  )}
+                  style={profileTab === 'today' ? { background: primaryColor } : undefined}
+                >
+                  Today&apos;s orders ({sessionOrders.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setProfileTab('older')}
+                  className={cn(
+                    'inline-flex h-9 items-center justify-center gap-1.5 rounded-lg text-[13px] font-semibold transition-colors',
+                    profileTab === 'older' ? 'text-white' : 'text-muted hover:text-ink',
+                  )}
+                  style={profileTab === 'older' ? { background: primaryColor } : undefined}
+                >
+                  <History className="size-3.5" />
+                  Older orders ({pastOrders.length})
+                </button>
+              </div>
+
+              {historyError ? (
+                <p className="text-[12.5px] font-medium text-red">{historyError}</p>
+              ) : null}
+
+              {profileTab === 'today' ? (
+                sessionOrders.length === 0 ? (
+                  <div className="dg-card px-5 py-10 text-center">
+                    <p className="text-[14.5px] font-semibold text-ink">No orders placed today yet</p>
+                    <p className="mt-1 text-[12.5px] text-muted">
+                      Your orders will appear here with live kitchen tracking as soon as you place one.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('menu')}
+                      className="dg-btn dg-btn-sm mt-4 text-white"
+                      style={{ background: primaryColor }}
+                    >
+                      Browse menu
+                    </button>
+                  </div>
+                ) : (
+                  <div className="grid gap-3">
+                    {sessionOrders.map((ord) => (
+                      <article key={ord.orderNumber} className="dg-card grid gap-3 p-4">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="text-[15px] font-semibold text-ink tabular-nums">{ord.orderNumber}</p>
+                            <p className="text-[12px] text-muted">Table {ord.tableLabel}</p>
+                          </div>
+                          <span
+                            className="rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize text-white"
+                            style={{ background: ord.status === 'cancelled' ? '#b42334' : primaryColor }}
+                          >
+                            {ord.status.replaceAll('_', ' ')}
+                          </span>
+                        </div>
+
+                        {ord.status === 'cancelled' ? (
+                          <p className="rounded-lg border border-[#e0b8bc] bg-[#fbf0f1] px-3 py-2 text-[12.5px] text-[#9e1c20]">
+                            {ord.cancelledReason ? `Cancelled: ${ord.cancelledReason}` : 'This order was cancelled.'}
+                          </p>
+                        ) : (
+                          <div className="flex gap-1">
+                            {ORDER_STEPS.map((st, idx) => (
+                              <span
+                                key={st.key}
+                                className="h-1.5 flex-1 rounded-full"
+                                style={{ background: idx <= stepIndex(ord.status) ? primaryColor : 'var(--line)' }}
+                              />
+                            ))}
+                          </div>
+                        )}
+
+                        <ul className="divide-y divide-line text-[13px]">
+                          {ord.items.map((item, i) => (
+                            <li key={`${item.name}-${i}`} className="py-1.5">
+                              <span className="font-medium text-ink">
+                                {item.quantity}× {item.name}
+                              </span>
+                              {item.isJain ? (
+                                <span className="ml-1.5 text-[11px] font-semibold text-[#224d28]">(Jain)</span>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+
+                        <div className="flex items-center justify-between border-t border-line pt-2.5 text-[13.5px]">
+                          <span className="font-semibold text-ink tabular-nums">{formatInr(ord.totalInr)}</span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setTracked(ord)
+                              setTrackOpen(true)
+                            }}
+                            className="text-[12.5px] font-semibold underline underline-offset-4"
+                            style={{ color: primaryColor }}
+                          >
+                            Live tracker
+                          </button>
+                        </div>
+                      </article>
+                    ))}
+
+                    <button
+                      type="button"
+                      disabled={billRequested || sessionPaid}
+                      onClick={() => void sendServicePing('bill')}
+                      className="dg-btn w-full py-3 text-white disabled:opacity-60"
+                      style={{ background: billRequested ? '#6f605b' : primaryColor }}
+                    >
+                      <ReceiptText className="size-4" />
+                      {billRequested ? 'Bill requested — staff notified' : 'Request table bill'}
+                    </button>
+                  </div>
+                )
+              ) : (
+                pastOrders.length === 0 ? (
+                  <div className="dg-card px-5 py-10 text-center">
+                    <History className="mx-auto size-7 text-muted/60" />
+                    <p className="mt-2 text-[14.5px] font-semibold text-ink">
+                      {guestPhone.replace(/\D/g, '').length < 10
+                        ? 'Enter your mobile number above'
+                        : 'No earlier orders found'}
+                    </p>
+                    <p className="mt-1 text-[12.5px] text-muted">
+                      Returning guests can view past visits and reorder dishes in one tap.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid gap-3">
+                    {pastOrders.map((ord) => (
+                      <article key={ord.orderNumber} className="dg-card grid gap-3 p-4">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="text-[14.5px] font-semibold text-ink tabular-nums">{ord.orderNumber}</p>
+                            <p className="text-[12px] text-muted">
+                              {new Intl.DateTimeFormat('en-IN', {
+                                day: 'numeric',
+                                month: 'short',
+                                year: 'numeric',
+                              }).format(new Date(ord.createdAt))}{' '}
+                              · Table {ord.tableLabel}
+                            </p>
+                          </div>
+                          <span className="text-[14px] font-semibold text-ink tabular-nums">
+                            {formatInr(ord.totalInr)}
+                          </span>
+                        </div>
+
+                        <ul className="divide-y divide-line text-[13px]">
+                          {ord.items.map((item, idx) => {
+                            const liveItem = item.menuItemId ? allMenuItemsById.get(item.menuItemId) : undefined
+                            const available = Boolean(liveItem && liveItem.isAvailable)
+                            return (
+                              <li key={`${ord.orderNumber}-${idx}`} className="flex items-center justify-between gap-2 py-2">
+                                <span className="text-ink">
+                                  {item.quantity}× {item.name}
+                                  {item.isJain ? ' (Jain)' : ''}
+                                </span>
+                                {available ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => addPastItemToCart(item)}
+                                    className="rounded-full border px-2.5 py-0.5 text-[11px] font-semibold"
+                                    style={{ borderColor: primaryColor, color: primaryColor }}
+                                  >
+                                    + Add
+                                  </button>
+                                ) : (
+                                  <span className="text-[11px] text-muted">Unavailable</span>
+                                )}
+                              </li>
+                            )
+                          })}
+                        </ul>
+
+                        <button
+                          type="button"
+                          onClick={() => reorderAll(ord)}
+                          className="dg-btn dg-btn-outline dg-btn-sm w-full"
+                        >
+                          <RotateCcw className="size-3.5" />
+                          Order again
+                        </button>
+                      </article>
+                    ))}
+                  </div>
+                )
+              )}
+            </div>
+          ) : null}
+
+          {/* THEME-MATCHED FIXED BOTTOM NAVIGATION BAR (Safe-area aware!) */}
+          <nav
+            aria-label="Dine-in navigation"
+            className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-[0_-6px_24px_rgba(36,21,20,0.08)] backdrop-blur-md"
+          >
+            <div className="mx-auto grid max-w-2xl grid-cols-4">
+              {([
+                { id: 'home', label: 'Home', Icon: Home },
+                { id: 'menu', label: 'Menu', Icon: UtensilsCrossed },
+                { id: 'cart', label: 'Cart', Icon: ShoppingBag, badge: cartCount },
+                { id: 'profile', label: 'Profile', Icon: User, dot: Boolean(tracked && tracked.status !== 'cancelled') },
+              ] as const).map(({ id, label, Icon, ...extra }) => {
+                const active = activeTab === id
+                const badge = 'badge' in extra ? extra.badge : 0
+                const dot = 'dot' in extra ? extra.dot : false
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => setActiveTab(id)}
+                    aria-current={active ? 'page' : undefined}
+                    className="relative flex flex-col items-center justify-center gap-1 py-2 text-[11px] font-semibold transition-colors"
+                    style={{ color: active ? primaryColor : 'var(--muted)' }}
+                  >
+                    {active ? (
+                      <span
+                        className="absolute inset-x-5 top-0 h-[2.5px] rounded-full"
+                        style={{ background: primaryColor }}
+                      />
+                    ) : null}
+                    <span className="relative">
+                      <Icon className="size-5" strokeWidth={active ? 2.2 : 1.8} />
+                      {badge > 0 ? (
+                        <span
+                          className="absolute -right-2.5 -top-1.5 flex min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-bold leading-[18px] text-white tabular-nums"
+                          style={{ background: primaryColor }}
+                        >
+                          {badge}
+                        </span>
+                      ) : dot ? (
+                        <span
+                          className="absolute -right-1 -top-0.5 size-2 rounded-full ring-2 ring-white"
+                          style={{ background: primaryColor }}
+                        />
+                      ) : null}
+                    </span>
+                    <span>{label}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </nav>
         </main>
       ) : null}
 

@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm'
+import { and, desc, eq, inArray } from 'drizzle-orm'
 import { cookies } from 'next/headers'
 import { db } from '@/lib/db'
 import { orderItems, orders, tableSessions } from '@/lib/db/schema'
@@ -6,14 +6,110 @@ import { getPublicRestaurant } from '@/lib/services/public'
 import { createOrder } from '@/lib/services/orders'
 import { DEMO_RESTAURANT_ID, buildDemoOrderFromInput, isDemoSlug } from '@/lib/demo-outlet'
 import { tablePinCookieName, verifyTablePinProof } from '@/lib/table-pin'
+import { istDateString } from '@/lib/format'
 import { normalizeIndianPhone } from '@/lib/phone'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params
+  const reqUrl = new URL(request.url)
+
+  // Verified guest order history (Today's orders + Older orders for this phone at this outlet)
+  if (reqUrl.searchParams.get('history') === '1') {
+    const rawPhone = reqUrl.searchParams.get('phone') ?? ''
+    const cleanPhone = normalizeIndianPhone(rawPhone)
+    if (!cleanPhone) {
+      return Response.json({ error: 'Enter a valid 10-digit phone number.' }, { status: 400 })
+    }
+
+    if (isDemoSlug(slug)) {
+      return Response.json(
+        {
+          ok: true,
+          demo: true,
+          todayOrders: [],
+          pastOrders: [
+            {
+              orderNumber: 'ORD-DEMO1',
+              tableLabel: 'T2',
+              status: 'completed',
+              totalInr: 798,
+              createdAt: new Date(Date.now() - 86_400_000 * 4).toISOString(),
+              items: [
+                { menuItemId: 'demo-item-1', name: 'Paneer Tikka Masala', quantity: 1, isJain: false, priceInr: 399, selectedModifiers: [] },
+                { menuItemId: 'demo-item-2', name: 'Dal Makhani', quantity: 1, isJain: false, priceInr: 349, selectedModifiers: [] },
+              ],
+            },
+          ],
+        },
+        { headers: { 'Cache-Control': 'no-store' } },
+      )
+    }
+
+    const restaurant = await getPublicRestaurant(slug)
+    if (!restaurant) return Response.json({ error: 'Not found' }, { status: 404 })
+
+    const jar = await cookies()
+    const pinProof = verifyTablePinProof(jar.get(tablePinCookieName(restaurant.id))?.value, restaurant.id)
+    if (!pinProof.valid) {
+      return Response.json({ error: 'Verify your table PIN first.' }, { status: 403 })
+    }
+
+    const guestOrders = await db
+      .select()
+      .from(orders)
+      .where(and(eq(orders.restaurantId, restaurant.id), eq(orders.guestPhone, cleanPhone)))
+      .orderBy(desc(orders.createdAt))
+      .limit(40)
+
+    const orderIds = guestOrders.map((o) => o.id)
+    const itemRows =
+      orderIds.length > 0
+        ? await db
+            .select()
+            .from(orderItems)
+            .where(and(eq(orderItems.restaurantId, restaurant.id), inArray(orderItems.orderId, orderIds)))
+        : []
+
+    const byOrder = new Map<string, typeof itemRows>()
+    for (const row of itemRows) {
+      const list = byOrder.get(row.orderId) ?? []
+      list.push(row)
+      byOrder.set(row.orderId, list)
+    }
+
+    const todayIst = istDateString()
+    const formatted = guestOrders.map((o) => ({
+      orderNumber: o.orderNumber,
+      tableLabel: o.tableLabel,
+      status: o.status,
+      cancelledReason: o.cancelledReason ?? null,
+      totalInr: o.totalInr,
+      createdAt: o.createdAt.toISOString(),
+      isToday: istDateString(o.createdAt) === todayIst,
+      items: (byOrder.get(o.id) ?? []).map((it) => ({
+        menuItemId: it.menuItemId,
+        name: it.nameSnapshot,
+        quantity: it.quantity,
+        isJain: it.isJain,
+        priceInr: it.priceInrSnapshot,
+        selectedModifiers: it.selectedModifiers ?? [],
+      })),
+    }))
+
+    return Response.json(
+      {
+        ok: true,
+        todayOrders: formatted.filter((o) => o.isToday),
+        pastOrders: formatted.filter((o) => !o.isToday).slice(0, 25),
+      },
+      { headers: { 'Cache-Control': 'no-store' } },
+    )
+  }
+
   if (isDemoSlug(slug)) {
-    const orderNumber = new URL(request.url).searchParams.get('order')?.trim().toUpperCase() || 'ORD-DEMO'
+    const orderNumber = reqUrl.searchParams.get('order')?.trim().toUpperCase() || 'ORD-DEMO'
     return Response.json(
       {
         ok: true,

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import Image from 'next/image'
-import { Check, Clock, MapPin, MessageCircle, Phone, Plus, Search } from 'lucide-react'
+import { Clock, MapPin, MessageCircle, Phone, Search } from 'lucide-react'
 import { DietBadge } from '@/components/ui/diet-badge'
 import { BookingDialog, type BookingDateOption } from '@/components/site/booking-dialog'
 import { formatInr } from '@/lib/format'
@@ -54,29 +54,15 @@ export function SiteExperience({
   const [bookingOpen, setBookingOpen] = useState(Boolean(initialOpenBooking))
   const [filter, setFilter] = useState<DietFilter>('all')
   const [menuSearch, setMenuSearch] = useState('')
-  const [selected, setSelected] = useState<string[]>([])
 
   const allItems = useMemo(() => categories.flatMap((c) => c.items), [categories])
-  const selectedItems = useMemo(
-    () => allItems.filter((item) => selected.includes(item.id)),
-    [allItems, selected],
-  )
-  const orderTotal = selectedItems.reduce((sum, item) => sum + item.priceInr, 0)
 
   const whatsappDigits = restaurant.whatsappNumber.replace(/\D/g, '')
-  const orderMessage = selectedItems.length
-    ? `Hi ${restaurant.name}, I'd like to order:\n${selectedItems.map((item) => `• ${item.name} — ${formatInr(item.priceInr)}`).join('\n')}\nEstimated total: ${formatInr(orderTotal)}.\nName: \nPickup / dine-in: `
-    : `Hi ${restaurant.name}, I have a question about a table booking.`
+  const orderMessage = `Hi ${restaurant.name}, I have a question about a table booking.`
   const whatsappHref = `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(orderMessage)}`
 
   const coverSrc = restaurant.coverImageUrl || '/images/example-cover.jpg'
   const placeLine = [restaurant.locality, restaurant.city].filter(Boolean).join(' · ')
-
-  function toggleItem(id: string) {
-    setSelected((current) =>
-      current.includes(id) ? current.filter((x) => x !== id) : [...current, id],
-    )
-  }
 
   const q = menuSearch.trim().toLowerCase()
   const visibleCategories = categories
@@ -314,10 +300,8 @@ export function SiteExperience({
                         <p className="mt-2 text-[13px] text-muted">{category.description}</p>
                       ) : null}
                       <ul className="divide-y divide-line">
-                        {category.items.map((item) => {
-                          const isSelected = selected.includes(item.id)
-                          return (
-                            <li key={item.id} className="flex gap-4 py-4">
+                        {category.items.map((item) => (
+                          <li key={item.id} className="flex gap-4 py-4">
                               <div className="min-w-0 flex-1">
                                 <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
                                   <h4 className="text-[16px] font-bold leading-snug tracking-[-0.02em]">
@@ -370,41 +354,13 @@ export function SiteExperience({
                                   </p>
                                 ) : null}
                               </div>
-                              <div className="flex shrink-0 flex-col items-end justify-between gap-2">
+                              <div className="flex shrink-0 items-start">
                                 <span className="text-[16px] font-bold tabular-nums tracking-[-0.02em]">
                                   {formatInr(item.priceInr)}
                                 </span>
-                                {item.isAvailable ? (
-                                  <button
-                                    type="button"
-                                    onClick={() => toggleItem(item.id)}
-                                    aria-pressed={isSelected}
-                                    aria-label={
-                                      isSelected
-                                        ? `Remove ${item.name} from WhatsApp order`
-                                        : `Add ${item.name} to WhatsApp order`
-                                    }
-                                    className={
-                                      isSelected
-                                        ? 'inline-flex items-center gap-1 rounded-full border border-red bg-red px-2.5 py-1 text-[12px] font-bold text-white'
-                                        : 'inline-flex items-center gap-1 rounded-full border border-line bg-white px-2.5 py-1 text-[12px] font-bold text-ink hover:border-red hover:text-red'
-                                    }
-                                  >
-                                    {isSelected ? (
-                                      <>
-                                        <Check className="size-3.5" aria-hidden="true" /> Added
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Plus className="size-3.5" aria-hidden="true" /> Add
-                                      </>
-                                    )}
-                                  </button>
-                                ) : null}
                               </div>
                             </li>
-                          )
-                        })}
+                        ))}
                       </ul>
                     </section>
                   ))}
@@ -437,13 +393,8 @@ export function SiteExperience({
       </main>
 
       {showBottomBar ? (
-        <div className="fixed inset-x-3 bottom-3 z-30 sm:inset-x-0 sm:bottom-5 sm:mx-auto sm:w-fit">
+        <div className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 sm:inset-x-0 sm:bottom-5 sm:mx-auto sm:w-fit">
           <div className="flex items-center gap-2 rounded-full border border-line bg-white/96 p-1.5 shadow-[0_16px_40px_rgba(57,19,20,0.16)] backdrop-blur">
-            {selectedItems.length > 0 ? (
-              <span className="hidden rounded-full bg-peach px-3 py-2 text-[12px] font-bold sm:inline-flex">
-                {selectedItems.length} {selectedItems.length === 1 ? 'dish' : 'dishes'} · {formatInr(orderTotal)}
-              </span>
-            ) : null}
             <a
               href={whatsappHref}
               target="_blank"
@@ -451,12 +402,7 @@ export function SiteExperience({
               className="dg-btn dg-btn-soft flex-1 sm:flex-none"
             >
               <MessageCircle className="size-4" aria-hidden="true" />
-              <span className="sm:hidden">
-                {selectedItems.length > 0 ? `WhatsApp (${selectedItems.length})` : 'WhatsApp'}
-              </span>
-              <span className="hidden sm:inline">
-                {selectedItems.length > 0 ? 'Order on WhatsApp' : 'Enquire on WhatsApp'}
-              </span>
+              <span>WhatsApp</span>
             </a>
             <button
               type="button"
