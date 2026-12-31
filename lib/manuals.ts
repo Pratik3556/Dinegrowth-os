@@ -74,14 +74,14 @@ export const ROLE_MANUALS: Record<MemberRole, RoleManual> = {
         ],
       },
       {
-        heading: '4. 3D Floor Map & Zone Management',
-        keywords: ['floor', '3d', 'zone', 'delete zone', 'decor', 'courtyard', 'bistro', 'lounge', 'sky', 'ist', 'qr mode'],
+        heading: '4. 3D Floor Map, Fullscreen Command Center & Zones',
+        keywords: ['floor', '3d', 'fullscreen', 'command', 'kitchen pass', 'zone', 'delete zone', 'decor', 'courtyard', 'bistro', 'lounge', 'sky', 'ist', 'qr mode', 'order', 'activity', 'runner'],
         steps: [
-          'Open Floor Map to view all tables in real-time with seated guests, plates, status icons (Bill, Food Ready, Confirm, Seated), and automatic IST Day/Sunset/Night sky.',
-          'Click + Zone to add areas (e.g. Terrace, Garden, VIP). Click Design & Decor to place 3D items or tap a 1-click Style Room preset (Courtyard, Bistro, or Lounge).',
+          'Open Floor Map to view all tables in real-time with seated guests, plates, status icons (Bill, Food Ready, Confirm, Seated), automatic IST Day/Sunset/Night sky, and the live 3D Kitchen Pass.',
+          'Watch live moving visuals right on the map: orange tickets arc from tables to the Kitchen Pass, steam rises while dishes cook, green-tray runners carry ready food to the table, and waiters walk to attend pings or pending QR orders.',
+          'Tap Fullscreen in the top toolbar to run end-to-end service from one screen: view the rotating 4-digit Table PIN, ring/mute the bell, punch new orders (+ Order), manage Kitchen Pass tickets & 86 stock, watch live Activity & pings, settle bills with UPI/Cash/Card, and switch Review QR / Reset QR without leaving the floor.',
+          'Click the 3D Kitchen Pass (or the Kitchen button) anytime to toggle live station tickets and 86 stock. Click + Zone or Design & Decor to add areas or apply a Courtyard, Bistro, or Lounge layout preset.',
           'To delete a zone, first move or remove every table in that zone, then click the trash icon on the zone pill inside Design & Decor.',
-          'Click any free table on the map to check its Table QR Mode and switch between Review QR and Reset QR in one tap.',
-          'Click Done or Save 3D Plan to hide the side panel and return to the full-width floor map.',
         ],
       },
       {

@@ -5,9 +5,17 @@ import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { FloorMaterial, FloorProp, FloorPropKind } from '@/lib/floor-scene'
 import { getFloorMaterial } from '@/lib/floor-scene'
-import type { ActiveTableSessionView } from '@/lib/services/orders'
+import type { ActiveTableSessionView, OrderWithItems } from '@/lib/services/orders'
 import { formatInr } from '@/lib/format'
 import { cn } from '@/lib/utils'
+
+export type CanvasServiceRequest = {
+  id: string
+  tableLabel: string
+  type: string
+  note: string | null
+  createdAt: string
+}
 
 export type CanvasTable = {
   id: string
@@ -740,10 +748,305 @@ function buildLanternPost(sky: ResolvedSky): THREE.Group {
   return g
 }
 
+const KITCHEN_POS = new THREE.Vector3(0, 0, -WORLD_D / 2 - 0.15)
+
+function buildWaiterAvatar(
+  shirtColor: string,
+  apronColor: string,
+  carryingTray: 'food' | 'none' = 'none',
+): THREE.Group {
+  const g = new THREE.Group()
+  const skinMat = new THREE.MeshStandardMaterial({ color: '#e6b892', roughness: 0.6 })
+  const hairMat = new THREE.MeshStandardMaterial({ color: '#241a15', roughness: 0.85 })
+  const shirtMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.55 })
+  const apronMat = new THREE.MeshStandardMaterial({ color: apronColor, roughness: 0.72 })
+
+  // Legs (animated via subtle bounce on the whole group)
+  for (const lx of [-0.08, 0.08]) {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.055, 0.48, 8), apronMat)
+    leg.position.set(lx, 0.24, 0)
+    leg.castShadow = true
+    g.add(leg)
+  }
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.34, 6, 10), shirtMat)
+  torso.position.y = 0.72
+  torso.castShadow = true
+  g.add(torso)
+  const apron = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.38, 0.14), apronMat)
+  apron.position.set(0, 0.64, 0.12)
+  g.add(apron)
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.15, 12, 12), skinMat)
+  head.position.y = 1.16
+  head.castShadow = true
+  g.add(head)
+  const hair = new THREE.Mesh(
+    new THREE.SphereGeometry(0.156, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+    hairMat,
+  )
+  hair.position.y = 1.19
+  g.add(hair)
+
+  if (carryingTray === 'food') {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.34), shirtMat)
+    arm.position.set(0.16, 0.88, 0.22)
+    g.add(arm)
+    const tray = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.28, 0.26, 0.04, 18),
+      new THREE.MeshStandardMaterial({ color: '#d8dee6', metalness: 0.7, roughness: 0.25 }),
+    )
+    tray.position.set(0.08, 0.94, 0.42)
+    tray.castShadow = true
+    g.add(tray)
+    const cloche = new THREE.Mesh(
+      new THREE.SphereGeometry(0.18, 12, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshStandardMaterial({
+        color: '#22c55e',
+        emissive: '#16a34a',
+        emissiveIntensity: 0.75,
+        metalness: 0.35,
+        roughness: 0.25,
+      }),
+    )
+    cloche.position.set(0.08, 0.96, 0.42)
+    g.add(cloche)
+    const glow = new THREE.Mesh(
+      new THREE.SphereGeometry(0.32, 10, 10),
+      new THREE.MeshBasicMaterial({ color: '#4ade80', transparent: true, opacity: 0.22, depthWrite: false }),
+    )
+    glow.position.set(0.08, 1.04, 0.42)
+    g.add(glow)
+  }
+
+  return g
+}
+
+function buildKitchenPassGroup(
+  queuedCount: number,
+  preparingCount: number,
+  readyCount: number,
+  sky: ResolvedSky,
+  primaryColor: string,
+): { group: THREE.Group; animate: (t: number) => void } {
+  const g = new THREE.Group()
+  g.position.copy(KITCHEN_POS)
+  g.userData = { entityType: 'kitchen', id: 'kitchen-pass' }
+
+  const woodMat = new THREE.MeshStandardMaterial({ color: '#2b201b', roughness: 0.65 })
+  const steelMat = new THREE.MeshStandardMaterial({ color: '#d7dce2', metalness: 0.68, roughness: 0.28 })
+  const darkBackMat = new THREE.MeshStandardMaterial({ color: '#1f1e21', roughness: 0.78 })
+  const brassMat = new THREE.MeshStandardMaterial({ color: '#cfa557', metalness: 0.65, roughness: 0.28 })
+
+  // Raised kitchen tile deck
+  const deck = new THREE.Mesh(
+    new THREE.BoxGeometry(6.8, 0.14, 2.2),
+    new THREE.MeshStandardMaterial({ color: '#333136', roughness: 0.8 }),
+  )
+  deck.position.set(0, 0.05, -0.35)
+  deck.receiveShadow = true
+  g.add(deck)
+
+  // Front service pass counter
+  const counterBase = new THREE.Mesh(new THREE.BoxGeometry(6.2, 1.02, 0.82), woodMat)
+  counterBase.position.set(0, 0.56, 0.35)
+  counterBase.castShadow = true
+  counterBase.receiveShadow = true
+  g.add(counterBase)
+
+  const passTop = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.1, 1.02), steelMat)
+  passTop.position.set(0, 1.1, 0.35)
+  passTop.castShadow = true
+  passTop.receiveShadow = true
+  g.add(passTop)
+
+  // Back wall + kitchen canopy hood
+  const backWall = new THREE.Mesh(new THREE.BoxGeometry(6.4, 2.55, 0.28), darkBackMat)
+  backWall.position.set(0, 1.32, -1.15)
+  backWall.castShadow = true
+  g.add(backWall)
+
+  for (const sx of [-3.05, 3.05]) {
+    const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.55, 0.22), brassMat)
+    pillar.position.set(sx, 1.32, 0.35)
+    pillar.castShadow = true
+    g.add(pillar)
+  }
+
+  const canopy = new THREE.Mesh(new THREE.BoxGeometry(6.55, 0.38, 1.78), darkBackMat)
+  canopy.position.set(0, 2.65, -0.38)
+  canopy.castShadow = true
+  g.add(canopy)
+
+  const brassStrip = new THREE.Mesh(new THREE.BoxGeometry(6.35, 0.08, 0.08), brassMat)
+  brassStrip.position.set(0, 2.48, 0.52)
+  g.add(brassStrip)
+
+  // Hanging heat lamps above the pass — glow brighter when food is cooking/ready!
+  const lampColor = readyCount > 0 ? '#22c55e' : preparingCount > 0 ? '#f59e0b' : '#ffcf7d'
+  const lampInt = readyCount > 0 ? 1.85 : preparingCount > 0 ? 1.65 : sky === 'day' ? 0.55 : 1.15
+  const heatLamps: THREE.Mesh[] = []
+  for (const lx of [-1.8, 0, 1.8]) {
+    const shade = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.22, 14), brassMat)
+    shade.position.set(lx, 2.15, 0.35)
+    g.add(shade)
+    const bulb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.11, 10, 10),
+      new THREE.MeshStandardMaterial({
+        color: lampColor,
+        emissive: lampColor,
+        emissiveIntensity: lampInt,
+      }),
+    )
+    bulb.position.set(lx, 2.02, 0.35)
+    g.add(bulb)
+    heatLamps.push(bulb)
+  }
+
+  // Hanging order tickets along the rail (up to 6 visible)
+  const visibleTickets = Math.min(6, queuedCount + preparingCount + readyCount)
+  for (let i = 0; i < visibleTickets; i++) {
+    const tx = -2.2 + i * 0.42
+    const tColor = i < readyCount ? '#bbf7d0' : i < readyCount + preparingCount ? '#fde68a' : '#fed7aa'
+    const slip = new THREE.Mesh(
+      new THREE.BoxGeometry(0.22, 0.32, 0.02),
+      new THREE.MeshStandardMaterial({ color: tColor, roughness: 0.7 }),
+    )
+    slip.position.set(tx, 2.32, 0.54)
+    g.add(slip)
+  }
+
+  // Ready dishes sitting on the pass counter awaiting pickup!
+  const readyDishes = Math.min(4, readyCount)
+  for (let i = 0; i < readyDishes; i++) {
+    const dishX = -1.35 + i * 0.9
+    const plate = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.22, 0.2, 0.04, 16),
+      new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.3 }),
+    )
+    plate.position.set(dishX, 1.18, 0.42)
+    g.add(plate)
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(0.16, 12, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+      new THREE.MeshStandardMaterial({
+        color: '#22c55e',
+        emissive: '#16a34a',
+        emissiveIntensity: 0.85,
+      }),
+    )
+    dome.position.set(dishX, 1.2, 0.42)
+    g.add(dome)
+  }
+
+  // Chef figure behind the pass!
+  const chef = new THREE.Group()
+  const chefBody = new THREE.Mesh(
+    new THREE.CapsuleGeometry(0.18, 0.36, 6, 10),
+    new THREE.MeshStandardMaterial({ color: '#f9fafb', roughness: 0.65 }),
+  )
+  chefBody.position.y = 0.78
+  chef.add(chefBody)
+  const chefHead = new THREE.Mesh(
+    new THREE.SphereGeometry(0.15, 12, 12),
+    new THREE.MeshStandardMaterial({ color: '#e6b892', roughness: 0.6 }),
+  )
+  chefHead.position.y = 1.22
+  chef.add(chefHead)
+  const toqueBase = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.16, 0.14, 0.22, 12),
+    new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.7 }),
+  )
+  toqueBase.position.y = 1.44
+  chef.add(toqueBase)
+  const toqueTop = new THREE.Mesh(
+    new THREE.SphereGeometry(0.19, 10, 10),
+    new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.75 }),
+  )
+  toqueTop.position.y = 1.62
+  chef.add(toqueTop)
+  chef.position.set(0, 0.1, -0.45)
+  g.add(chef)
+
+  // Glowing stove / cooking ember bar + steam puffs when actively preparing!
+  const steamPuffs: THREE.Mesh[] = []
+  if (preparingCount > 0 || queuedCount > 0) {
+    const ember = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 0.08, 0.35),
+      new THREE.MeshStandardMaterial({
+        color: '#f97316',
+        emissive: '#ea580c',
+        emissiveIntensity: preparingCount > 0 ? 1.8 : 0.7,
+      }),
+    )
+    ember.position.set(-0.6, 1.15, -0.25)
+    g.add(ember)
+
+    const steamCount = Math.min(7, preparingCount * 3 + 2)
+    for (let i = 0; i < steamCount; i++) {
+      const puff = new THREE.Mesh(
+        new THREE.SphereGeometry(0.14 + (i % 3) * 0.04, 8, 8),
+        new THREE.MeshBasicMaterial({
+          color: '#f8fafc',
+          transparent: true,
+          opacity: 0.42,
+          depthWrite: false,
+        }),
+      )
+      puff.position.set(-1.3 + (i % 4) * 0.7, 1.35 + (i % 3) * 0.22, -0.25)
+      g.add(puff)
+      steamPuffs.push(puff)
+    }
+  }
+
+  // Subtle status ring / front trim in brand or status color
+  const trimColor =
+    readyCount > 0 ? '#16a34a' : preparingCount > 0 ? '#f59e0b' : queuedCount > 0 ? '#ea580c' : primaryColor
+  const frontTrim = new THREE.Mesh(
+    new THREE.BoxGeometry(6.28, 0.07, 0.06),
+    new THREE.MeshStandardMaterial({
+      color: trimColor,
+      emissive: trimColor,
+      emissiveIntensity: queuedCount + preparingCount + readyCount > 0 ? 0.95 : 0.25,
+    }),
+  )
+  frontTrim.position.set(0, 0.22, 0.78)
+  g.add(frontTrim)
+
+  g.traverse((obj) => {
+    obj.userData = { entityType: 'kitchen', id: 'kitchen-pass' }
+  })
+
+  const animate = (t: number) => {
+    if (preparingCount > 0) {
+      chef.position.x = Math.sin(t * 1.4) * 1.45
+      chef.position.y = 0.1 + Math.abs(Math.sin(t * 6.0)) * 0.04
+    } else if (queuedCount > 0) {
+      chef.position.x = Math.sin(t * 0.7) * 0.6
+      chef.position.y = 0.1
+    }
+    heatLamps.forEach((lamp, i) => {
+      if (readyCount > 0 || preparingCount > 0) {
+        const mat = lamp.material as THREE.MeshStandardMaterial
+        mat.emissiveIntensity = 1.2 + Math.sin(t * 4 + i) * 0.55
+      }
+    })
+    steamPuffs.forEach((puff, i) => {
+      const cycle = (t * 0.55 + i * 0.21) % 1
+      puff.position.y = 1.25 + cycle * 1.35
+      puff.position.x = -1.1 + (i % 4) * 0.65 + Math.sin(t * 2 + i) * 0.15
+      const sc = 0.7 + cycle * 1.4
+      puff.scale.setScalar(sc)
+      ;(puff.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 0.45 * (1 - cycle))
+    })
+  }
+
+  return { group: g, animate }
+}
+
 export function Floor3DCanvas({
   tables,
   props,
   sessionsByLabel,
+  orders = [],
+  serviceRequests = [],
   getTableState,
   floorMaterial,
   primaryColor,
@@ -753,8 +1056,10 @@ export function Floor3DCanvas({
   placingPropKind,
   cameraCommand,
   heightClass = 'h-[580px]',
+  showKitchenPass = true,
   onSelectTable,
   onSelectProp,
+  onSelectKitchen,
   onMoveTable,
   onMoveProp,
   onPlaceProp,
@@ -762,6 +1067,8 @@ export function Floor3DCanvas({
   tables: CanvasTable[]
   props: FloorProp[]
   sessionsByLabel: Map<string, ActiveTableSessionView>
+  orders?: OrderWithItems[]
+  serviceRequests?: CanvasServiceRequest[]
   getTableState: (t: CanvasTable) => CanvasTableState
   floorMaterial: FloorMaterial
   primaryColor: string
@@ -771,16 +1078,29 @@ export function Floor3DCanvas({
   placingPropKind: FloorPropKind | null
   cameraCommand: { kind: 'orbit' | 'top' | 'reset'; seq: number }
   heightClass?: string
+  showKitchenPass?: boolean
   onSelectTable: (id: string) => void
   onSelectProp: (id: string) => void
+  onSelectKitchen?: () => void
   onMoveTable: (id: string, layoutX: number, layoutY: number) => void
   onMoveProp: (id: string, x: number, y: number) => void
   onPlaceProp: (kind: FloorPropKind, x: number, y: number) => void
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const [pins, setPins] = useState<
-    Array<{ id: string; label: string; x: number; y: number; total?: number; state: CanvasTableState; selected: boolean }>
+    Array<{
+      id: string
+      label: string
+      x: number
+      y: number
+      total?: number
+      state: CanvasTableState
+      selected: boolean
+      pingType?: string
+      qrReview?: boolean
+    }>
   >([])
+  const [kitchenPin, setKitchenPin] = useState<{ x: number; y: number; queued: number; preparing: number; ready: number } | null>(null)
 
   const sceneDataRef = useRef({
     tables,
@@ -793,6 +1113,7 @@ export function Floor3DCanvas({
     placingPropKind,
     onSelectTable,
     onSelectProp,
+    onSelectKitchen,
     onMoveTable,
     onMoveProp,
     onPlaceProp,
@@ -808,6 +1129,7 @@ export function Floor3DCanvas({
     placingPropKind,
     onSelectTable,
     onSelectProp,
+    onSelectKitchen,
     onMoveTable,
     onMoveProp,
     onPlaceProp,
@@ -822,12 +1144,30 @@ export function Floor3DCanvas({
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null)
   const controlsRef = useRef<OrbitControls | null>(null)
   const dynamicGroupRef = useRef<THREE.Group | null>(null)
+  const liveMotionGroupRef = useRef<THREE.Group | null>(null)
   const floorMeshRef = useRef<THREE.Mesh | null>(null)
   const floorEdgeRef = useRef<THREE.Mesh | null>(null)
   const animatorsRef = useRef<Array<(t: number) => void>>([])
+  const liveAnimatorsRef = useRef<Array<(t: number) => void>>([])
+  const kitchenCountsRef = useRef<{ queued: number; preparing: number; ready: number }>({
+    queued: 0,
+    preparing: 0,
+    ready: 0,
+  })
   const skyAnimatorsRef = useRef<Array<(t: number) => void>>([])
   const beaconMeshesRef = useRef<THREE.Mesh[]>([])
-  const tablePositionsRef = useRef<Array<{ id: string; label: string; pos: THREE.Vector3; total?: number; state: CanvasTableState; selected: boolean }>>([])
+  const tablePositionsRef = useRef<
+    Array<{
+      id: string
+      label: string
+      pos: THREE.Vector3
+      total?: number
+      state: CanvasTableState
+      selected: boolean
+      pingType?: string
+      qrReview?: boolean
+    }>
+  >([])
   const targetCamRef = useRef<{ pos: THREE.Vector3; look: THREE.Vector3 } | null>(null)
 
   // Initialize Three.js WebGL scene ONCE
@@ -1124,6 +1464,10 @@ export function Floor3DCanvas({
     scene.add(dynamicGroup)
     dynamicGroupRef.current = dynamicGroup
 
+    const liveMotionGroup = new THREE.Group()
+    scene.add(liveMotionGroup)
+    liveMotionGroupRef.current = liveMotionGroup
+
     // Raycasting
     const raycaster = new THREE.Raycaster()
     const pointer = new THREE.Vector2()
@@ -1163,8 +1507,13 @@ export function Floor3DCanvas({
         return
       }
 
-      const hits = raycaster.intersectObjects(dynamicGroup.children, true)
+      const hits = raycaster.intersectObjects([...dynamicGroup.children, ...liveMotionGroup.children], true)
       if (hits.length > 0) {
+        const kitchenHit = hits[0]!.object.userData?.entityType === 'kitchen'
+        if (kitchenHit) {
+          sRef.onSelectKitchen?.()
+          return
+        }
         const entity = findEntityObj(hits[0]!.object)
         if (entity) {
           if (entity.type === 'table') sRef.onSelectTable(entity.id)
@@ -1236,6 +1585,7 @@ export function Floor3DCanvas({
 
       controls.update()
       animatorsRef.current.forEach((fn) => fn(t))
+      liveAnimatorsRef.current.forEach((fn) => fn(t))
       skyAnimatorsRef.current.forEach((fn) => fn(t))
       beaconMeshesRef.current.forEach((m, i) => {
         const s = 1 + ((t * 0.8 + i * 0.3) % 1) * 0.65
@@ -1248,11 +1598,26 @@ export function Floor3DCanvas({
       // Update projected pins smoothly — ALWAYS clear when zone has 0 tables!
       frameCount += 1
       if (frameCount % 2 === 0) {
+        const w = renderer.domElement.clientWidth
+        const h = renderer.domElement.clientHeight
+
+        if (showKitchenPass) {
+          proj.set(KITCHEN_POS.x, 3.25, KITCHEN_POS.z + 0.1)
+          proj.project(camera)
+          if (proj.z < 1) {
+            setKitchenPin({
+              x: (proj.x * 0.5 + 0.5) * w,
+              y: (-proj.y * 0.5 + 0.5) * h,
+              queued: kitchenCountsRef.current.queued,
+              preparing: kitchenCountsRef.current.preparing,
+              ready: kitchenCountsRef.current.ready,
+            })
+          }
+        }
+
         if (tablePositionsRef.current.length === 0) {
           setPins((prev) => (prev.length === 0 ? prev : []))
         } else {
-          const w = renderer.domElement.clientWidth
-          const h = renderer.domElement.clientHeight
           const nextPins = tablePositionsRef.current.map((tp) => {
             proj.copy(tp.pos)
             proj.project(camera)
@@ -1264,6 +1629,8 @@ export function Floor3DCanvas({
               total: tp.total,
               state: tp.state,
               selected: tp.selected,
+              pingType: tp.pingType,
+              qrReview: tp.qrReview,
             }
           })
           setPins(nextPins)
@@ -1531,6 +1898,7 @@ export function Floor3DCanvas({
       if (beaconMesh) beacons.push(beaconMesh)
 
       const sess = sessionsByLabel.get(t.label.toLowerCase())
+      const openPing = serviceRequests.find((r) => r.tableLabel.toLowerCase() === t.label.toLowerCase())
       labelTargets.push({
         id: t.id,
         label: t.label,
@@ -1538,6 +1906,8 @@ export function Floor3DCanvas({
         total: sess?.totalInr,
         state: st,
         selected: isSel,
+        pingType: openPing?.type,
+        qrReview: !sess && t.qrMode === 'review',
       })
     })
 
@@ -1545,7 +1915,151 @@ export function Floor3DCanvas({
     beaconMeshesRef.current = beacons
     tablePositionsRef.current = labelTargets
     if (tables.length === 0) setPins([])
-  }, [tables, props, sessionsByLabel, getTableState, primaryColor, selectedEntity, skyMode])
+  }, [tables, props, sessionsByLabel, serviceRequests, getTableState, primaryColor, selectedEntity, skyMode])
+
+  // Live 3D Kitchen Pass + moving animated order orbs & Waiter/Runner avatars (100% client-driven from existing live data!)
+  useEffect(() => {
+    const group = liveMotionGroupRef.current
+    if (!group) return
+    while (group.children.length > 0) group.remove(group.children[0]!)
+
+    const queuedOrders = orders.filter((o) => o.status === 'sent_to_kitchen' || o.status === 'approved')
+    const preparingOrders = orders.filter((o) => o.status === 'preparing')
+    const readyOrders = orders.filter((o) => o.status === 'ready')
+    const verifyOrders = orders.filter((o) => o.status === 'pending_verification')
+
+    kitchenCountsRef.current = {
+      queued: queuedOrders.length,
+      preparing: preparingOrders.length,
+      ready: readyOrders.length,
+    }
+
+    const anims: Array<(t: number) => void> = []
+
+    if (showKitchenPass) {
+      const { group: kp, animate: kpAnim } = buildKitchenPassGroup(
+        queuedOrders.length,
+        preparingOrders.length,
+        readyOrders.length,
+        skyMode,
+        primaryColor,
+      )
+      group.add(kp)
+      anims.push(kpAnim)
+    }
+
+    const tableByLabel = new Map(tables.map((t) => [t.label.toLowerCase(), t]))
+    const passDoor = new THREE.Vector3(0, 0, -WORLD_D / 2 + 1.0)
+    const hostStand = new THREE.Vector3(2.8, 0, WORLD_D / 2 - 1.5)
+
+    // 1. Sent-to-Kitchen glowing ticket orbs arcing smoothly Table → Kitchen Pass
+    const uniqueQueued = Array.from(new Set(queuedOrders.map((o) => o.tableLabel.toLowerCase())))
+      .map((lbl) => tableByLabel.get(lbl))
+      .filter((t): t is CanvasTable => Boolean(t))
+      .slice(0, 6)
+
+    uniqueQueued.forEach((tbl, idx) => {
+      const start = new THREE.Vector3(toWorldX(tbl.layoutX ?? 500), 1.35, toWorldZ(tbl.layoutY ?? 500))
+      const end = new THREE.Vector3(passDoor.x + (idx - 1) * 0.4, 1.55, KITCHEN_POS.z + 0.5)
+
+      // Faint dotted arc path line
+      const mid = start.clone().lerp(end, 0.5)
+      mid.y = 3.2
+      const curve = new THREE.QuadraticBezierCurve3(start, mid, end)
+      const pathGeo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(20))
+      const pathLine = new THREE.Line(
+        pathGeo,
+        new THREE.LineBasicMaterial({ color: '#f97316', transparent: true, opacity: 0.32 }),
+      )
+      group.add(pathLine)
+
+      const ticketOrb = new THREE.Group()
+      const card = new THREE.Mesh(
+        new THREE.BoxGeometry(0.28, 0.36, 0.05),
+        new THREE.MeshStandardMaterial({ color: '#fff7ed', emissive: '#f97316', emissiveIntensity: 0.85 }),
+      )
+      ticketOrb.add(card)
+      const halo = new THREE.Mesh(
+        new THREE.SphereGeometry(0.26, 8, 8),
+        new THREE.MeshBasicMaterial({ color: '#fb923c', transparent: true, opacity: 0.25, depthWrite: false }),
+      )
+      ticketOrb.add(halo)
+      group.add(ticketOrb)
+
+      anims.push((t) => {
+        const u = (t * 0.38 + idx * 0.27) % 1
+        const p = curve.getPoint(u)
+        ticketOrb.position.copy(p)
+        ticketOrb.rotation.y = t * 2.2
+      })
+    })
+
+    // 2. Ready orders: animated 3D Waiter/Runner carrying glowing green dish tray from Kitchen Pass → Table!
+    const uniqueReady = Array.from(new Set(readyOrders.map((o) => o.tableLabel.toLowerCase())))
+      .map((lbl) => tableByLabel.get(lbl))
+      .filter((t): t is CanvasTable => Boolean(t))
+      .slice(0, 4)
+
+    uniqueReady.forEach((tbl, idx) => {
+      const target = new THREE.Vector3(toWorldX(tbl.layoutX ?? 500), 0, toWorldZ(tbl.layoutY ?? 500))
+      const dir = target.clone().sub(passDoor).normalize()
+      const stopPoint = target.clone().addScaledVector(dir, -1.25)
+
+      const pathGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(passDoor.x, 0.08, passDoor.z),
+        new THREE.Vector3(stopPoint.x, 0.08, stopPoint.z),
+      ])
+      group.add(
+        new THREE.Line(
+          pathGeo,
+          new THREE.LineBasicMaterial({ color: '#22c55e', transparent: true, opacity: 0.45 }),
+        ),
+      )
+
+      const runner = buildWaiterAvatar('#ffffff', '#1f2937', 'food')
+      group.add(runner)
+
+      anims.push((t) => {
+        const cycle = (t * 0.22 + idx * 0.33) % 1
+        // Walk from pass → table smoothly, briefly pause, repeat
+        const u = cycle < 0.8 ? cycle / 0.8 : 1
+        runner.position.lerpVectors(passDoor, stopPoint, u)
+        runner.position.y = u < 1 ? Math.abs(Math.sin(t * 7.5 + idx)) * 0.07 : 0
+        runner.lookAt(stopPoint.x, runner.position.y, stopPoint.z)
+      })
+    })
+
+    // 3. Pending verification OR live service pings: Waiter avatar heading to attend table!
+    const attendLabels = Array.from(
+      new Set([
+        ...verifyOrders.map((o) => o.tableLabel.toLowerCase()),
+        ...serviceRequests.map((r) => r.tableLabel.toLowerCase()),
+      ]),
+    )
+      .filter((lbl) => !uniqueReady.some((t) => t.label.toLowerCase() === lbl))
+      .map((lbl) => tableByLabel.get(lbl))
+      .filter((t): t is CanvasTable => Boolean(t))
+      .slice(0, 3)
+
+    attendLabels.forEach((tbl, idx) => {
+      const target = new THREE.Vector3(toWorldX(tbl.layoutX ?? 500), 0, toWorldZ(tbl.layoutY ?? 500))
+      const dir = target.clone().sub(hostStand).normalize()
+      const stopPoint = target.clone().addScaledVector(dir, -1.3)
+
+      const waiter = buildWaiterAvatar(primaryColor || '#800e16', '#18181b', 'none')
+      group.add(waiter)
+
+      anims.push((t) => {
+        const cycle = (t * 0.2 + idx * 0.4) % 1
+        const u = cycle < 0.72 ? cycle / 0.72 : 1
+        waiter.position.lerpVectors(hostStand, stopPoint, u)
+        waiter.position.y = u < 1 ? Math.abs(Math.sin(t * 6.5 + idx)) * 0.06 : 0
+        waiter.lookAt(stopPoint.x, waiter.position.y, stopPoint.z)
+      })
+    })
+
+    liveAnimatorsRef.current = anims
+  }, [orders, serviceRequests, tables, skyMode, primaryColor, showKitchenPass])
 
   return (
     <div className={cn('relative w-full overflow-hidden', heightClass)}>
@@ -1557,8 +2071,41 @@ export function Floor3DCanvas({
         )}
       />
 
-      {/* Crisp Google Maps style floating 3D projected table pins with status icons! */}
+      {/* Crisp Google Maps style floating 3D projected Kitchen Pass & Table pins! */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden">
+        {showKitchenPass && kitchenPin ? (
+          <button
+            type="button"
+            onClick={() => onSelectKitchen?.()}
+            style={{
+              left: `${kitchenPin.x}px`,
+              top: `${kitchenPin.y}px`,
+            }}
+            className={cn(
+              'pointer-events-auto absolute flex -translate-x-1/2 -translate-y-full items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[10.5px] font-bold shadow-lg backdrop-blur-sm transition-transform hover:scale-105',
+              kitchenPin.ready > 0
+                ? 'border-[#16a34a] bg-[#16a34a] text-white'
+                : kitchenPin.preparing > 0
+                  ? 'border-[#d97706] bg-[#d97706] text-white'
+                  : 'border-white/25 bg-[#1b1615]/92 text-white',
+            )}
+          >
+            <span>👨‍🍳</span>
+            <span>Kitchen Pass</span>
+            {kitchenPin.queued > 0 ? (
+              <span className="rounded-full bg-white/20 px-1.5 font-mono text-[9.5px]">{kitchenPin.queued} new</span>
+            ) : null}
+            {kitchenPin.preparing > 0 ? (
+              <span className="rounded-full bg-white/25 px-1.5 font-mono text-[9.5px]">{kitchenPin.preparing} cooking</span>
+            ) : null}
+            {kitchenPin.ready > 0 ? (
+              <span className="animate-pulse rounded-full bg-white px-1.5 font-mono text-[9.5px] text-[#167c41]">
+                {kitchenPin.ready} ready
+              </span>
+            ) : null}
+          </button>
+        ) : null}
+
         {pins.map((pin) => {
           const badgeBg =
             pin.state === 'bill'
@@ -1569,18 +2116,26 @@ export function Floor3DCanvas({
                   ? '#d97706'
                   : pin.state === 'occupied'
                     ? primaryColor
-                    : '#ffffff'
-          const darkText = pin.state === 'available'
+                    : pin.qrReview
+                      ? '#1f4d80'
+                      : '#ffffff'
+          const darkText = pin.state === 'available' && !pin.qrReview
           const icon =
-            pin.state === 'bill'
-              ? '🧾'
-              : pin.state === 'ready'
-                ? '🍽️'
-                : pin.state === 'verify'
-                  ? '🔔'
-                  : pin.state === 'occupied'
-                    ? '👥'
-                    : ''
+            pin.pingType === 'water'
+              ? '💧'
+              : pin.pingType === 'call_waiter'
+                ? '🙋'
+                : pin.pingType === 'bill' || pin.state === 'bill'
+                  ? '🧾'
+                  : pin.state === 'ready'
+                    ? '🍽️'
+                    : pin.state === 'verify'
+                      ? '🔔'
+                      : pin.state === 'occupied'
+                        ? '👥'
+                        : pin.qrReview
+                          ? '⭐'
+                          : ''
           return (
             <button
               key={pin.id}
@@ -1595,7 +2150,7 @@ export function Floor3DCanvas({
               }}
               className={cn(
                 'pointer-events-auto absolute flex -translate-x-1/2 -translate-y-full items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 font-mono text-[10.5px] font-bold shadow-md transition-transform hover:scale-110',
-                (pin.state === 'bill' || pin.state === 'ready' || pin.state === 'verify') && 'animate-pulse',
+                (pin.state === 'bill' || pin.state === 'ready' || pin.state === 'verify' || pin.pingType) && 'animate-pulse',
                 pin.selected && 'ring-2 ring-white',
               )}
             >

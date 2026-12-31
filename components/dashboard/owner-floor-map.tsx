@@ -4,16 +4,23 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import {
+  Activity,
   Check,
   CheckCircle2,
+  ChefHat,
   Circle,
+  Coffee,
   Compass,
   Copy,
   ExternalLink,
+  KeyRound,
   Layers,
   Loader2,
+  Maximize2,
+  Minimize2,
   Moon,
   Move,
+  Play,
   Plus,
   Printer,
   QrCode,
@@ -26,14 +33,29 @@ import {
   Trash2,
   Trees,
   Users,
+  UtensilsCrossed,
+  Volume2,
+  VolumeX,
   X,
 } from 'lucide-react'
 import {
   resolveIstSky,
+  type CanvasServiceRequest,
   type CanvasTable,
   type CanvasTableState,
   type TimeOfDayMode,
 } from '@/components/dashboard/floor-3d-canvas'
+import {
+  FloorActivityDrawer,
+  FloorCancelOrderModal,
+  FloorKitchenDrawer,
+  FloorOrderModal,
+  PAYMENT_METHOD_OPTIONS,
+  playFloorBell,
+  type FloorMenuItem,
+} from '@/components/dashboard/floor-command-drawers'
+import { Modal } from '@/components/ui/modal'
+import { SelectMenu } from '@/components/ui/select-menu'
 import {
   FLOOR_MATERIALS,
   FLOOR_PROP_CATALOG,
@@ -44,6 +66,7 @@ import {
   type FloorZone,
 } from '@/lib/floor-scene'
 import { useOrdersRealtime } from '@/lib/hooks/use-orders-realtime'
+import type { ActiveShiftView } from '@/lib/services/shifts'
 import type { ActiveTableSessionView, OrderWithItems } from '@/lib/services/orders'
 import { formatInr } from '@/lib/format'
 import { cn } from '@/lib/utils'
@@ -114,6 +137,12 @@ export function OwnerFloorMap({
   initialScene,
   initialSessions,
   initialOrders,
+  initialRequests = [],
+  menuItems = [],
+  tablePin,
+  initialShift = null,
+  userRole = 'owner',
+  soundDefault = true,
   canEditLayout = true,
   staffCountOnline = 0,
   theme,
@@ -125,6 +154,12 @@ export function OwnerFloorMap({
   initialScene: FloorScene
   initialSessions: ActiveTableSessionView[]
   initialOrders: OrderWithItems[]
+  initialRequests?: CanvasServiceRequest[]
+  menuItems?: FloorMenuItem[]
+  tablePin?: { pin: string; minutesRemaining: number }
+  initialShift?: ActiveShiftView | null
+  userRole?: string
+  soundDefault?: boolean
   canEditLayout?: boolean
   staffCountOnline?: number
   theme?: FloorThemeTokens
@@ -138,6 +173,7 @@ export function OwnerFloorMap({
     line: '#e6dfd7',
   }
 
+  const rootRef = useRef<HTMLDivElement | null>(null)
   const versionRef = useRef(initialVersion)
 
   const [zones, setZones] = useState<FloorZone[]>(initialScene.zones)
@@ -151,10 +187,19 @@ export function OwnerFloorMap({
   )
   const [sessions, setSessions] = useState<ActiveTableSessionView[]>(initialSessions)
   const [orders, setOrders] = useState<OrderWithItems[]>(initialOrders)
+  const [serviceRequests, setServiceRequests] = useState<CanvasServiceRequest[]>(initialRequests)
+  const [stockItems, setStockItems] = useState<FloorMenuItem[]>(menuItems)
+  const [shift, setShift] = useState<ActiveShiftView | null>(initialShift)
+  const [shiftBusy, setShiftBusy] = useState(false)
+
+  // Command center & fullscreen states
+  const [isFullscreen, setIsFullscreen] = useState(false)
+  const [kitchenOpen, setKitchenOpen] = useState(false)
+  const [activityOpen, setActivityOpen] = useState(false)
+  const [soundOn, setSoundOn] = useState(soundDefault)
 
   const [editMode, setEditMode] = useState(false)
   const [placingProp, setPlacingProp] = useState<FloorPropKind | null>(null)
-  // Start NULL so the 3D Floor Map takes FULL 100% tab width! Side panel appears only when editing or inspecting a clicked table/prop.
   const [selectedEntity, setSelectedEntity] = useState<{ type: 'table' | 'prop'; id: string } | null>(null)
   const [timeMode, setTimeMode] = useState<TimeOfDayMode>('auto')
   const [skyNow, setSkyNow] = useState(() => resolveIstSky('auto'))
@@ -165,41 +210,17 @@ export function OwnerFloorMap({
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
+  const [busyId, setBusyId] = useState<string | null>(null)
   const [busyPayId, setBusyPayId] = useState<string | null>(null)
+  const [payMethod, setPayMethod] = useState<'upi' | 'cash' | 'card' | 'other'>('upi')
   const [busyQrLabel, setBusyQrLabel] = useState<string | null>(null)
 
-  async function switchTableQrMode(tableLabel: string, mode: 'review' | 'ordering') {
-    setBusyQrLabel(tableLabel)
-    try {
-      const res = await fetch('/api/tables/qr-mode', {
-        method: 'PATCH',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ tableLabel, mode }),
-      })
-      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }
-      if (!res.ok || !data.ok) {
-        flash(data.error ?? 'Could not update QR mode.', false)
-        return
-      }
-      flash(
-        mode === 'review'
-          ? `Table ${tableLabel} QR switched to Review portal.`
-          : `Table ${tableLabel} QR reset to Dine-in Ordering.`,
-      )
-      await refreshData()
-    } catch {
-      flash('Network error while updating QR mode.', false)
-    } finally {
-      setBusyQrLabel(null)
-    }
-  }
-
-  // Add Zone Modal
+  // Modals
+  const [orderModalTable, setOrderModalTable] = useState<string | null>(null)
+  const [cancelOrderTarget, setCancelOrderTarget] = useState<OrderWithItems | null>(null)
   const [showAddZone, setShowAddZone] = useState(false)
   const [zoneNameInput, setZoneNameInput] = useState('')
   const [zoneMatInput, setZoneMatInput] = useState<FloorMaterial>('deck')
-
-  // Add Table Modal
   const [showAddTable, setShowAddTable] = useState(false)
   const [addMode, setAddMode] = useState<'single' | 'batch'>('single')
   const [newLabel, setNewLabel] = useState('')
@@ -210,6 +231,39 @@ export function OwnerFloorMap({
   const [newShape, setNewShape] = useState<SpatialTable['shape']>('square')
   const [addingTable, setAddingTable] = useState(false)
   const [addError, setAddError] = useState<string | null>(null)
+
+  const canVoidPostPrep = userRole === 'owner' || userRole === 'manager'
+  const anyModalOpen =
+    showAddZone || showAddTable || orderModalTable !== null || cancelOrderTarget !== null
+
+  // Escape exits Fullscreen Command Mode ONLY when no modal is open
+  useEffect(() => {
+    if (!isFullscreen || anyModalOpen) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsFullscreen(false)
+        setKitchenOpen(false)
+        setActivityOpen(false)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = prevOverflow
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [isFullscreen, anyModalOpen])
+
+  function toggleFullscreen() {
+    if (!isFullscreen) {
+      setIsFullscreen(true)
+    } else {
+      setIsFullscreen(false)
+      setKitchenOpen(false)
+      setActivityOpen(false)
+    }
+  }
 
   // Refresh IST sky automatically every minute
   useEffect(() => {
@@ -224,42 +278,63 @@ export function OwnerFloorMap({
     setTimeout(() => setNotice(null), 3500)
   }
 
-  const refreshData = useCallback(async () => {
-    try {
-      const res = await fetch('/api/orders', { cache: 'no-store', redirect: 'manual' })
-      if (res.type === 'opaqueredirect' || res.status === 401 || res.status === 403 || !res.ok) return
-      const data = (await res.json()) as {
-        version: number
-        orders: OrderWithItems[]
-        activeSessions?: ActiveTableSessionView[]
-        tables?: SpatialTable[]
+  const refreshData = useCallback(
+    async (chime = false) => {
+      try {
+        const res = await fetch('/api/orders', { cache: 'no-store', redirect: 'manual' })
+        if (res.type === 'opaqueredirect' || res.status === 401 || res.status === 403 || !res.ok) return
+        const data = (await res.json()) as {
+          version: number
+          orders: OrderWithItems[]
+          activeSessions?: ActiveTableSessionView[]
+          serviceRequests?: CanvasServiceRequest[]
+          tables?: SpatialTable[]
+        }
+        versionRef.current = data.version
+        setOrders(data.orders)
+        if (data.activeSessions) setSessions(data.activeSessions)
+        if (data.serviceRequests) setServiceRequests(data.serviceRequests)
+        if (data.tables && !editMode) {
+          setTables(
+            data.tables.map((t, i) => {
+              const def = defaultCoords(i, data.tables!.length)
+              return { ...t, layoutX: t.layoutX ?? def.x, layoutY: t.layoutY ?? def.y, shape: t.shape || 'square' }
+            }),
+          )
+        }
+        if (chime && soundOn && shift?.status !== 'on_break') {
+          playFloorBell()
+        }
+      } catch {
+        /* ignore transient */
       }
-      versionRef.current = data.version
-      setOrders(data.orders)
-      if (data.activeSessions) setSessions(data.activeSessions)
-      if (data.tables && !editMode) {
-        setTables(
-          data.tables.map((t, i) => {
-            const def = defaultCoords(i, data.tables!.length)
-            return { ...t, layoutX: t.layoutX ?? def.x, layoutY: t.layoutY ?? def.y, shape: t.shape || 'square' }
-          }),
-        )
-      }
-    } catch {
-      /* ignore transient */
-    }
-  }, [editMode])
+    },
+    [editMode, soundOn, shift?.status],
+  )
 
   const liveState = useOrdersRealtime({
     signalEndpoint: '/api/orders/live-signal',
     initialVersion,
     onVersionBump: () => {
-      void refreshData()
+      void refreshData(true)
     },
     onFallbackTick: () => {
-      void refreshData()
+      void refreshData(false)
     },
   })
+
+  // Gentle repeating bell inside Fullscreen Command Mode when urgent orders/pings wait
+  useEffect(() => {
+    if (!isFullscreen || !soundOn || shift?.status === 'on_break') return
+    const hasUrgent =
+      orders.some((o) => o.status === 'pending_verification' || o.status === 'ready') ||
+      serviceRequests.length > 0
+    if (!hasUrgent) return
+    const loop = setInterval(() => {
+      playFloorBell()
+    }, 6500)
+    return () => clearInterval(loop)
+  }, [isFullscreen, soundOn, shift?.status, orders, serviceRequests])
 
   const sessionByLabel = useMemo(
     () => new Map(sessions.map((s) => [s.tableLabel.toLowerCase(), s])),
@@ -300,8 +375,15 @@ export function OwnerFloorMap({
     : []
   const selectedState: CanvasTableState = selectedTable ? getTableState(selectedTable) : 'available'
 
-  // Side drawer shows ONLY when in Edit Mode OR when a table/prop is explicitly clicked!
   const showInspector = editMode || Boolean(selectedTable) || Boolean(selectedProp)
+
+  // Live counters for HUD pills
+  const queuedCount = orders.filter((o) => o.status === 'sent_to_kitchen' || o.status === 'approved').length
+  const preparingCount = orders.filter((o) => o.status === 'preparing').length
+  const readyCount = orders.filter((o) => o.status === 'ready').length
+  const verifyCount = orders.filter((o) => o.status === 'pending_verification').length
+  const kitchenActiveCount = queuedCount + preparingCount + readyCount
+  const urgentFeedCount = serviceRequests.length + verifyCount + readyCount
 
   const occupiedTables = tables.filter((t) => sessionByLabel.has(t.label.toLowerCase())).length
   const totalSeats = tables.reduce((s, t) => s + t.seats, 0)
@@ -318,6 +400,163 @@ export function OwnerFloorMap({
     verify: { text: 'Needs confirm', color: '#9a5c1f', bg: '#fbf7f2' },
     ready: { text: 'Food ready', color: '#167c41', bg: '#e8f7ee' },
     bill: { text: 'Bill requested', color: '#b42334', bg: '#fbf0f1' },
+  }
+
+  async function updateOrderPatch(orderId: string, body: Record<string, unknown>) {
+    setBusyId(orderId)
+    try {
+      const res = await fetch(`/api/orders/${orderId}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      if (!res.ok) {
+        const d = (await res.json().catch(() => ({}))) as { error?: string }
+        flash(d.error ?? 'Could not update order.', false)
+        return
+      }
+      await refreshData(false)
+    } catch {
+      flash('Network error while updating order.', false)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function confirmCancelOrder(orderId: string, reason: string, markAsWaste: boolean) {
+    setBusyId(orderId)
+    try {
+      const res = await fetch(`/api/orders/${orderId}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ status: 'cancelled', reason, markAsWaste }),
+      })
+      if (!res.ok) {
+        const d = (await res.json().catch(() => ({}))) as { error?: string }
+        return { ok: false, error: d.error ?? 'Could not cancel order.' }
+      }
+      await refreshData(false)
+      flash('Order cancelled.')
+      return { ok: true }
+    } catch {
+      return { ok: false, error: 'Network error.' }
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function resolveServiceRequest(requestId: string) {
+    setBusyId(requestId)
+    try {
+      const res = await fetch(`/api/orders/${requestId}`, {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ resolveRequestId: requestId }),
+      })
+      if (!res.ok) {
+        flash('Could not clear ping.', false)
+        return
+      }
+      await refreshData(false)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  async function toggleStock(itemId: string, nextVal: boolean) {
+    const res = await fetch(`/api/orders/${itemId}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ toggleMenuItemId: itemId, isAvailable: nextVal }),
+    })
+    if (res.ok) {
+      const data = (await res.json().catch(() => ({}))) as {
+        item?: { isAvailable: boolean; dailyStock: number | null; stockRemaining: number | null }
+      }
+      setStockItems((cur) =>
+        cur.map((s) =>
+          s.id === itemId
+            ? {
+                ...s,
+                isAvailable: data.item?.isAvailable ?? nextVal,
+                dailyStock: data.item?.dailyStock ?? s.dailyStock,
+                stockRemaining: data.item?.stockRemaining ?? s.stockRemaining,
+              }
+            : s,
+        ),
+      )
+    }
+  }
+
+  async function adjustStock(itemId: string, nextQty: number) {
+    const clamped = Math.max(0, Math.min(999, Math.round(nextQty)))
+    const res = await fetch(`/api/orders/${itemId}`, {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ toggleMenuItemId: itemId, stockRemaining: clamped }),
+    })
+    if (res.ok) {
+      const data = (await res.json().catch(() => ({}))) as {
+        item?: { isAvailable: boolean; dailyStock: number | null; stockRemaining: number | null }
+      }
+      setStockItems((cur) =>
+        cur.map((s) =>
+          s.id === itemId
+            ? {
+                ...s,
+                isAvailable: data.item?.isAvailable ?? clamped > 0,
+                dailyStock: data.item?.dailyStock ?? s.dailyStock,
+                stockRemaining: data.item?.stockRemaining ?? clamped,
+              }
+            : s,
+        ),
+      )
+    }
+  }
+
+  async function handleShiftAction(action: 'clock_in' | 'start_break' | 'end_break') {
+    setShiftBusy(true)
+    try {
+      const res = await fetch('/api/shifts', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action }),
+      })
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; shift?: ActiveShiftView | null; error?: string }
+      if (!res.ok || !data.ok) {
+        flash(data.error ?? 'Could not update shift.', false)
+        return
+      }
+      setShift(data.shift ?? null)
+    } finally {
+      setShiftBusy(false)
+    }
+  }
+
+  async function switchTableQrMode(tableLabel: string, mode: 'review' | 'ordering') {
+    setBusyQrLabel(tableLabel)
+    try {
+      const res = await fetch('/api/tables/qr-mode', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ tableLabel, mode }),
+      })
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string }
+      if (!res.ok || !data.ok) {
+        flash(data.error ?? 'Could not update QR mode.', false)
+        return
+      }
+      flash(
+        mode === 'review'
+          ? `Table ${tableLabel} QR switched to Review portal.`
+          : `Table ${tableLabel} QR reset to Dine-in Ordering.`,
+      )
+      await refreshData(false)
+    } catch {
+      flash('Network error while updating QR mode.', false)
+    } finally {
+      setBusyQrLabel(null)
+    }
   }
 
   function createZone(e: React.FormEvent) {
@@ -374,9 +613,7 @@ export function OwnerFloorMap({
   }
 
   function changeActiveZoneMaterial(mat: FloorMaterial) {
-    setZones((prev) =>
-      prev.map((z) => (z.id === activeZone.id ? { ...z, floorMaterial: mat } : z)),
-    )
+    setZones((prev) => prev.map((z) => (z.id === activeZone.id ? { ...z, floorMaterial: mat } : z)))
   }
 
   async function saveAll() {
@@ -412,7 +649,6 @@ export function OwnerFloorMap({
         flash('Could not save everything — please try again.', false)
         return
       }
-      // Close edit mode & inspector so floor map immediately returns to FULL TAB width!
       setEditMode(false)
       setPlacingProp(null)
       setSelectedEntity(null)
@@ -489,14 +725,15 @@ export function OwnerFloorMap({
       const res = await fetch(`/api/orders/${sessionId}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ closeSessionId: sessionId }),
+        body: JSON.stringify({ closeSessionId: sessionId, paymentMethod: payMethod }),
       })
       if (!res.ok) {
         const d = (await res.json().catch(() => ({}))) as { error?: string }
         flash(d.error ?? 'Serve all orders first before closing the bill.', false)
         return
       }
-      await refreshData()
+      flash('Bill marked paid — table QR switched to 5-min Review mode.')
+      await refreshData(false)
     } finally {
       setBusyPayId(null)
     }
@@ -580,14 +817,32 @@ export function OwnerFloorMap({
     flash(`Applied ${preset} layout — click Save 3D Plan to keep it!`)
   }
 
+  function selectTableByLabel(label: string) {
+    const found = tables.find((t) => t.label.toLowerCase() === label.toLowerCase())
+    if (!found) return
+    if (found.zone.toLowerCase() !== activeZone.name.toLowerCase()) {
+      setActiveZoneName(found.zone)
+    }
+    setActivityOpen(false)
+    setSelectedEntity({ type: 'table', id: found.id })
+  }
+
   const SkyIcon = skyNow === 'night' ? Moon : skyNow === 'sunset' ? Sunset : Sun
 
   return (
-    <div className="relative flex flex-col overflow-hidden rounded-2xl border border-line bg-white shadow-[0_14px_40px_rgba(36,21,20,0.06)]">
-      {/* Top Compact Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-paper px-4 py-2">
+    <div
+      ref={rootRef}
+      className={cn(
+        'relative flex flex-col overflow-hidden bg-white',
+        isFullscreen
+          ? 'fixed inset-0 z-[60] h-dvh w-screen rounded-none border-0'
+          : 'rounded-2xl border border-line shadow-[0_14px_40px_rgba(36,21,20,0.06)]',
+      )}
+    >
+      {/* Top Command Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-paper px-3.5 py-2">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="mr-0.5 inline-flex items-center gap-1.5 rounded-full border border-[#cde0cc] bg-[#f3f8f2] px-2.5 py-0.5 text-[11px] font-semibold text-[#1f6a32]">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-[#cde0cc] bg-[#f3f8f2] px-2.5 py-0.5 text-[11px] font-semibold text-[#1f6a32]">
             <span className={cn('size-1.5 rounded-full bg-[#1f6a32]', liveState === 'live' && 'animate-pulse')} />
             Live
           </span>
@@ -604,11 +859,9 @@ export function OwnerFloorMap({
                     setSelectedEntity(null)
                   }}
                   className={cn(
-                    'h-7.5 border px-3 text-[11.5px] font-semibold transition-colors',
+                    'h-7.5 border px-2.5 text-[11.5px] font-semibold transition-colors',
                     canEditLayout && editMode && zones.length > 1 ? 'rounded-l-full border-r-0' : 'rounded-full',
-                    active
-                      ? 'border-ink bg-ink text-white'
-                      : 'border-line bg-white text-muted hover:text-ink',
+                    active ? 'border-ink bg-ink text-paper' : 'border-line bg-white text-muted hover:text-ink',
                   )}
                 >
                   {z.name} <span className="ml-0.5 opacity-70">{count}</span>
@@ -633,7 +886,7 @@ export function OwnerFloorMap({
             )
           })}
 
-          {canEditLayout ? (
+          {canEditLayout && !isFullscreen ? (
             <button
               type="button"
               onClick={() => setShowAddZone(true)}
@@ -642,9 +895,130 @@ export function OwnerFloorMap({
               <Plus className="size-3" /> Zone
             </button>
           ) : null}
+
+          {tablePin && isFullscreen ? (
+            <span
+              title={`Current 4-digit table PIN (refreshes in ${tablePin.minutesRemaining}m)`}
+              className="inline-flex h-7.5 items-center gap-1.5 rounded-full border border-line bg-white px-2.5 text-[11px] font-semibold text-ink"
+            >
+              <KeyRound className="size-3 text-red" />
+              PIN <strong className="font-mono tracking-[0.14em]">{tablePin.pin}</strong>
+            </span>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          {/* Kitchen Pass HUD Toggle */}
+          <button
+            type="button"
+            onClick={() => setKitchenOpen((o) => !o)}
+            className={cn(
+              'inline-flex h-7.5 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold transition-colors',
+              kitchenOpen
+                ? 'border-ink bg-ink text-paper'
+                : readyCount > 0
+                  ? 'border-[#16a34a] bg-[#edf7ef] text-[#1f6a32]'
+                  : 'border-line bg-white text-ink hover:border-ink/40',
+            )}
+          >
+            <ChefHat className="size-3.5" />
+            <span>Kitchen</span>
+            {kitchenActiveCount > 0 ? (
+              <span
+                className={cn(
+                  'rounded-full px-1.5 font-mono text-[10px]',
+                  kitchenOpen
+                    ? 'bg-white/20 text-white'
+                    : readyCount > 0
+                      ? 'bg-[#16a34a] text-white'
+                      : 'bg-red/[0.12] text-red',
+                )}
+              >
+                {kitchenActiveCount}
+              </span>
+            ) : null}
+          </button>
+
+          {/* Live Activity & Pings Toggle */}
+          <button
+            type="button"
+            onClick={() => {
+              setActivityOpen((o) => !o)
+              if (!activityOpen) setSelectedEntity(null)
+            }}
+            className={cn(
+              'inline-flex h-7.5 items-center gap-1.5 rounded-full border px-2.5 text-[11px] font-semibold transition-colors',
+              activityOpen
+                ? 'border-ink bg-ink text-paper'
+                : urgentFeedCount > 0
+                  ? 'border-[#e6d6c3] bg-[#fbf7f2] text-[#9a5c1f]'
+                  : 'border-line bg-white text-ink hover:border-ink/40',
+            )}
+          >
+            <Activity className="size-3.5" />
+            <span>Activity</span>
+            {urgentFeedCount > 0 ? (
+              <span className="animate-pulse rounded-full bg-red px-1.5 font-mono text-[10px] text-white">
+                {urgentFeedCount}
+              </span>
+            ) : null}
+          </button>
+
+          {/* Fullscreen Bell & Shift Controls */}
+          {isFullscreen ? (
+            <>
+              <button
+                type="button"
+                onClick={() => setSoundOn((s) => !s)}
+                title={soundOn ? 'Mute floor alert bell' : 'Enable floor alert bell'}
+                className="inline-flex h-7.5 items-center gap-1 rounded-full border border-line bg-white px-2.5 text-[11px] font-semibold text-ink hover:border-ink/40"
+              >
+                {soundOn ? <Volume2 className="size-3.5 text-[#1f6a32]" /> : <VolumeX className="size-3.5 text-muted" />}
+              </button>
+
+              {shift?.status === 'active' ? (
+                <button
+                  type="button"
+                  disabled={shiftBusy}
+                  onClick={() => void handleShiftAction('start_break')}
+                  className="inline-flex h-7.5 items-center gap-1 rounded-full border border-[#cde0cc] bg-[#f3f8f2] px-2.5 text-[11px] font-semibold text-[#1f6a32]"
+                >
+                  <Coffee className="size-3" /> Break
+                </button>
+              ) : shift?.status === 'on_break' ? (
+                <button
+                  type="button"
+                  disabled={shiftBusy}
+                  onClick={() => void handleShiftAction('end_break')}
+                  className="inline-flex h-7.5 items-center gap-1 rounded-full border border-[#e6d6c3] bg-[#fbf7f2] px-2.5 text-[11px] font-semibold text-[#9a5c1f]"
+                >
+                  <Play className="size-3" /> Resume
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={shiftBusy}
+                  onClick={() => void handleShiftAction('clock_in')}
+                  className="inline-flex h-7.5 items-center gap-1 rounded-full border border-line bg-white px-2.5 text-[11px] font-semibold text-ink"
+                >
+                  <Play className="size-3 text-[#1f6a32]" /> Clock in
+                </button>
+              )}
+            </>
+          ) : null}
+
+          {/* Quick New Order Button */}
+          {menuItems.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setOrderModalTable(selectedTable?.label ?? tables[0]?.label ?? '')}
+              className="inline-flex h-7.5 items-center gap-1 rounded-full px-3 text-[11.5px] font-semibold text-white"
+              style={{ backgroundColor: brand.primary }}
+            >
+              <UtensilsCrossed className="size-3" /> Order
+            </button>
+          ) : null}
+
           {/* IST Time-of-Day Sky Switcher */}
           <button
             type="button"
@@ -652,10 +1026,10 @@ export function OwnerFloorMap({
               setTimeMode((m) => (m === 'auto' ? 'day' : m === 'day' ? 'sunset' : m === 'sunset' ? 'night' : 'auto'))
             }
             title="Cycle sky lighting (Auto IST → Day → Sunset → Night)"
-            className="inline-flex h-7.5 items-center gap-1.5 rounded-full border border-line bg-white px-2.5 text-[11px] font-semibold text-ink hover:border-ink/40"
+            className="inline-flex h-7.5 items-center gap-1 rounded-full border border-line bg-white px-2.5 text-[11px] font-semibold text-ink hover:border-ink/40"
           >
             <SkyIcon className="size-3.5" style={{ color: skyNow === 'night' ? '#7ea3f2' : '#d97706' }} />
-            <span className="capitalize">{timeMode === 'auto' ? `IST · ${skyNow}` : timeMode}</span>
+            <span className="hidden capitalize sm:inline">{timeMode === 'auto' ? skyNow : timeMode}</span>
           </button>
 
           <button
@@ -694,10 +1068,10 @@ export function OwnerFloorMap({
                 style={{ backgroundColor: brand.primary }}
               >
                 <Save className="size-3.5" />
-                {saving ? 'Saving…' : 'Save 3D Plan'}
+                {saving ? 'Saving…' : 'Save'}
               </button>
             </>
-          ) : canEditLayout ? (
+          ) : canEditLayout && !isFullscreen ? (
             <>
               <button
                 type="button"
@@ -705,24 +1079,39 @@ export function OwnerFloorMap({
                   setAddError(null)
                   setShowAddTable(true)
                 }}
-                className="inline-flex h-7.5 items-center gap-1 rounded-full px-3 text-[11.5px] font-semibold text-white"
-                style={{ backgroundColor: brand.primary }}
+                className="inline-flex h-7.5 items-center gap-1 rounded-full border border-line bg-white px-2.5 text-[11px] font-semibold text-ink hover:border-ink/40"
               >
-                <Plus className="size-3.5" /> Add Table
+                <Plus className="size-3.5" /> Table
               </button>
               <button
                 type="button"
                 onClick={() => setEditMode(true)}
-                className="inline-flex h-7.5 items-center gap-1.5 rounded-full border border-line bg-white px-3 text-[11.5px] font-semibold text-ink hover:border-ink/40"
+                className="inline-flex h-7.5 items-center gap-1 rounded-full border border-line bg-white px-2.5 text-[11px] font-semibold text-ink hover:border-ink/40"
               >
-                <Move className="size-3.5" /> Design &amp; Decor
+                <Move className="size-3.5" /> Decor
               </button>
             </>
           ) : null}
+
+          {/* Fullscreen Command Mode Toggle */}
+          <button
+            type="button"
+            onClick={() => void toggleFullscreen()}
+            className={cn(
+              'inline-flex h-7.5 items-center gap-1.5 rounded-full border px-3 text-[11px] font-semibold transition-colors',
+              isFullscreen
+                ? 'border-ink bg-ink text-paper'
+                : 'border-line bg-white text-ink hover:border-ink',
+            )}
+            title={isFullscreen ? 'Exit Fullscreen Command Mode' : 'Open Fullscreen Floor Command Center'}
+          >
+            {isFullscreen ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+            <span>{isFullscreen ? 'Exit' : 'Fullscreen'}</span>
+          </button>
         </div>
       </div>
 
-      {/* Decor & Floor Surface Bar (ONLY visible in Design & Decor mode — clean wrapping!) */}
+      {/* Decor & Floor Surface Bar (ONLY visible in Design & Decor mode) */}
       {editMode ? (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-paper/60 px-4 py-2">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -806,12 +1195,14 @@ export function OwnerFloorMap({
         </div>
       ) : null}
 
-      {/* FULL-TAB 3D WORLD (Inspector overlays ONLY when editing or when a table/decor is clicked!) */}
-      <div className="relative w-full">
+      {/* FULL-TAB / FULLSCREEN 3D WORLD */}
+      <div className={cn('relative w-full', isFullscreen && 'min-h-0 flex-1')}>
         <Floor3DCanvas
           tables={zoneTables}
           props={zoneProps}
           sessionsByLabel={sessionByLabel}
+          orders={orders}
+          serviceRequests={serviceRequests}
           getTableState={getTableState}
           floorMaterial={activeZone.floorMaterial}
           primaryColor={brand.primary}
@@ -820,9 +1211,14 @@ export function OwnerFloorMap({
           editMode={editMode}
           placingPropKind={placingProp}
           cameraCommand={cameraCommand}
-          heightClass="h-[calc(100vh-230px)] min-h-[500px] max-h-[760px]"
-          onSelectTable={(id) => setSelectedEntity({ type: 'table', id })}
+          heightClass={isFullscreen ? 'h-full' : 'h-[calc(100vh-230px)] min-h-[500px] max-h-[760px]'}
+          showKitchenPass
+          onSelectTable={(id) => {
+            setActivityOpen(false)
+            setSelectedEntity({ type: 'table', id })
+          }}
           onSelectProp={(id) => setSelectedEntity({ type: 'prop', id })}
+          onSelectKitchen={() => setKitchenOpen((o) => !o)}
           onMoveTable={(id, lx, ly) =>
             setTables((prev) => prev.map((t) => (t.id === id ? { ...t, layoutX: lx, layoutY: ly } : t)))
           }
@@ -832,9 +1228,37 @@ export function OwnerFloorMap({
           onPlaceProp={handlePlaceProp}
         />
 
-        {/* Floating Side Drawer (hidden in normal full-tab view!) */}
+        {/* Left Collapsible Kitchen Pass HUD Drawer */}
+        {kitchenOpen ? (
+          <FloorKitchenDrawer
+            orders={orders}
+            stock={stockItems}
+            busyOrderId={busyId}
+            onClose={() => setKitchenOpen(false)}
+            onUpdateOrder={updateOrderPatch}
+            onToggleStock={toggleStock}
+            onAdjustStock={adjustStock}
+          />
+        ) : null}
+
+        {/* Right Collapsible Activity Feed & Pings Drawer */}
+        {activityOpen && !showInspector ? (
+          <FloorActivityDrawer
+            orders={orders}
+            serviceRequests={serviceRequests}
+            busyId={busyId}
+            onClose={() => setActivityOpen(false)}
+            onApproveOrder={(id) => updateOrderPatch(id, { status: 'sent_to_kitchen' })}
+            onOpenCancel={(ord) => setCancelOrderTarget(ord)}
+            onServeOrder={(id) => updateOrderPatch(id, { status: 'served' })}
+            onResolveRequest={resolveServiceRequest}
+            onSelectTableLabel={selectTableByLabel}
+          />
+        ) : null}
+
+        {/* Floating End-to-End Table / Prop Inspector Drawer */}
         {showInspector && (selectedProp || selectedTable) ? (
-          <aside className="absolute bottom-3 right-3 top-3 z-20 flex w-[300px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-2xl border border-line bg-white/95 p-4 shadow-2xl backdrop-blur-md">
+          <aside className="absolute bottom-3 right-3 top-3 z-20 flex w-[320px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-2xl border border-line bg-white/95 p-4 shadow-2xl backdrop-blur-md">
             {selectedProp ? (
               <div className="grid gap-3.5">
                 <div className="flex items-start justify-between border-b border-line pb-2.5">
@@ -893,11 +1317,11 @@ export function OwnerFloorMap({
                 </label>
               </div>
             ) : selectedTable ? (
-              <div className="flex flex-1 flex-col gap-3 overflow-hidden">
+              <div className="flex flex-1 flex-col gap-2.5 overflow-hidden">
                 <div className="flex items-start justify-between gap-2 border-b border-line pb-2.5">
                   <div>
                     <div className="flex items-center gap-2">
-                      <h2 className="font-mono text-[17px] font-bold text-ink">Table {selectedTable.label}</h2>
+                      <h2 className="font-mono text-[16.5px] font-bold text-ink">Table {selectedTable.label}</h2>
                       <span
                         className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
                         style={{ backgroundColor: stateLabel[selectedState].bg, color: stateLabel[selectedState].color }}
@@ -963,24 +1387,26 @@ export function OwnerFloorMap({
                       ))}
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">
-                      <select
-                        value={selectedTable.zone}
-                        onChange={(e) =>
-                          setTables((prev) => prev.map((t) => (t.id === selectedTable.id ? { ...t, zone: e.target.value } : t)))
+                      <SelectMenu
+                        key={selectedTable.zone}
+                        defaultValue={selectedTable.zone}
+                        onChange={(z) =>
+                          setTables((prev) => prev.map((t) => (t.id === selectedTable.id ? { ...t, zone: z } : t)))
                         }
-                        className="dg-input py-1 text-[11.5px]"
-                      >
-                        {zones.map((z) => (
-                          <option key={z.id} value={z.name}>{z.name}</option>
-                        ))}
-                      </select>
+                        options={zones.map((z) => ({ value: z.name, label: z.name }))}
+                        className="w-full"
+                      />
                       <input
                         type="number"
                         min={1}
                         max={24}
                         value={selectedTable.seats}
                         onChange={(e) =>
-                          setTables((prev) => prev.map((t) => (t.id === selectedTable.id ? { ...t, seats: Math.max(1, Math.min(24, Number(e.target.value) || 2)) } : t)))
+                          setTables((prev) =>
+                            prev.map((t) =>
+                              t.id === selectedTable.id ? { ...t, seats: Math.max(1, Math.min(24, Number(e.target.value) || 2)) } : t,
+                            ),
+                          )
                         }
                         className="dg-input py-1 font-mono text-[11.5px]"
                       />
@@ -988,18 +1414,38 @@ export function OwnerFloorMap({
                   </div>
                 ) : null}
 
+                {/* Open pings for this table */}
+                {serviceRequests
+                  .filter((r) => r.tableLabel.toLowerCase() === selectedTable.label.toLowerCase())
+                  .map((req) => (
+                    <div key={req.id} className="flex items-center justify-between gap-2 rounded-lg border border-pink-line bg-pink px-2.5 py-1.5 text-[11px]">
+                      <span className="font-semibold text-ink capitalize">
+                        🔔 {req.type.replace('_', ' ')}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={busyId === req.id}
+                        onClick={() => void resolveServiceRequest(req.id)}
+                        className="rounded bg-ink px-2 py-0.5 text-[10px] font-semibold text-paper"
+                      >
+                        Done
+                      </button>
+                    </div>
+                  ))}
+
                 {selectedSession ? (
                   <>
                     <div className="grid grid-cols-2 gap-2">
                       <div className="rounded-lg border border-line bg-paper p-2">
                         <p className="text-[9.5px] uppercase text-muted">Bill</p>
-                        <p className="font-mono text-[16px] font-bold text-ink">{formatInr(selectedSession.totalInr)}</p>
+                        <p className="font-mono text-[15.5px] font-bold text-ink">{formatInr(selectedSession.totalInr)}</p>
                       </div>
                       <div className="rounded-lg border border-line bg-paper p-2">
                         <p className="text-[9.5px] uppercase text-muted">Seated</p>
-                        <p className="font-mono text-[16px] font-bold text-red">{formatDwell(selectedSession.openedAt)}</p>
+                        <p className="font-mono text-[15.5px] font-bold text-red">{formatDwell(selectedSession.openedAt)}</p>
                       </div>
                     </div>
+
                     <div className="no-scrollbar flex-1 space-y-2 overflow-y-auto">
                       {selectedOrders.map((ord) => (
                         <div key={ord.id} className="rounded-lg border border-line bg-paper p-2.5 text-[11px]">
@@ -1019,33 +1465,116 @@ export function OwnerFloorMap({
                             {ord.items.map((it) => (
                               <li key={it.id} className="flex items-center gap-1">
                                 {it.prepared ? <CheckCircle2 className="size-3 text-[#1f6a32]" /> : <Circle className="size-3 text-muted/40" />}
-                                <span><strong>{it.quantity}×</strong> {it.nameSnapshot}</span>
+                                <span>
+                                  <strong>{it.quantity}×</strong> {it.nameSnapshot}
+                                </span>
                               </li>
                             ))}
                           </ul>
+
+                          {/* Direct inline order actions right inside Floor Map! */}
+                          <div className="mt-2 flex flex-wrap gap-1">
+                            {ord.status === 'pending_verification' ? (
+                              <button
+                                type="button"
+                                disabled={busyId === ord.id}
+                                onClick={() => void updateOrderPatch(ord.id, { status: 'sent_to_kitchen' })}
+                                className="h-6 rounded bg-[#1f6a32] px-2 text-[10px] font-semibold text-white"
+                              >
+                                Approve → Kitchen
+                              </button>
+                            ) : null}
+                            {(ord.status === 'sent_to_kitchen' || ord.status === 'approved') ? (
+                              <button
+                                type="button"
+                                disabled={busyId === ord.id}
+                                onClick={() => void updateOrderPatch(ord.id, { status: 'preparing' })}
+                                className="h-6 rounded bg-[#d97706] px-2 text-[10px] font-semibold text-white"
+                              >
+                                Start Prep
+                              </button>
+                            ) : null}
+                            {ord.status === 'preparing' ? (
+                              <button
+                                type="button"
+                                disabled={busyId === ord.id}
+                                onClick={() => void updateOrderPatch(ord.id, { status: 'ready' })}
+                                className="h-6 rounded bg-[#16a34a] px-2 text-[10px] font-semibold text-white"
+                              >
+                                Mark Ready
+                              </button>
+                            ) : null}
+                            {ord.status === 'ready' ? (
+                              <button
+                                type="button"
+                                disabled={busyId === ord.id}
+                                onClick={() => void updateOrderPatch(ord.id, { status: 'served' })}
+                                className="h-6 rounded bg-ink px-2 text-[10px] font-semibold text-paper"
+                              >
+                                Mark Served
+                              </button>
+                            ) : null}
+                            {ord.status !== 'served' && ord.status !== 'completed' ? (
+                              <button
+                                type="button"
+                                disabled={busyId === ord.id}
+                                onClick={() => setCancelOrderTarget(ord)}
+                                className="h-6 rounded border border-line bg-white px-2 text-[10px] font-semibold text-red hover:border-red"
+                              >
+                                Cancel
+                              </button>
+                            ) : null}
+                          </div>
                         </div>
                       ))}
                     </div>
+
                     <div className="grid gap-1.5 border-t border-line pt-2.5">
+                      {menuItems.length > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => setOrderModalTable(selectedTable.label)}
+                          className="dg-btn dg-btn-outline dg-btn-sm w-full"
+                        >
+                          <Plus className="size-3.5" /> Add Items to Table {selectedTable.label}
+                        </button>
+                      ) : null}
                       <div className="grid grid-cols-2 gap-1.5">
                         <Link href={`/dashboard/tables/${selectedSession.id}/bill`} className="dg-btn dg-btn-outline dg-btn-sm">
                           <ReceiptText className="size-3.5" /> Bill
                         </Link>
                         {selectedOrders[0] ? (
                           <Link href={`/dashboard/orders/${selectedOrders[0].id}/print`} target="_blank" className="dg-btn dg-btn-outline dg-btn-sm">
-                            <Printer className="size-3.5" /> Print
+                            <Printer className="size-3.5" /> Print KOT
                           </Link>
                         ) : null}
                       </div>
                       {selectedSession.canMarkPaid ? (
-                        <button type="button" disabled={busyPayId === selectedSession.id} onClick={() => markPaid(selectedSession.id)} className="dg-btn dg-btn-sm w-full bg-[#1f6a32] text-white">
-                          Mark Paid ({formatInr(selectedSession.totalInr)})
-                        </button>
-                      ) : null}
+                        <div className="grid grid-cols-[1fr_1.4fr] gap-1.5">
+                          <SelectMenu
+                            defaultValue={payMethod}
+                            onChange={(v) => setPayMethod(v as typeof payMethod)}
+                            options={PAYMENT_METHOD_OPTIONS}
+                            className="w-full"
+                          />
+                          <button
+                            type="button"
+                            disabled={busyPayId === selectedSession.id}
+                            onClick={() => void markPaid(selectedSession.id)}
+                            className="dg-btn dg-btn-sm w-full bg-[#1f6a32] text-white"
+                          >
+                            {busyPayId === selectedSession.id ? 'Closing…' : `Mark Paid`}
+                          </button>
+                        </div>
+                      ) : (
+                        <p className="text-center text-[10.5px] text-muted">
+                          Serve all orders ({selectedSession.incompleteCount} open) before closing bill.
+                        </p>
+                      )}
                     </div>
                   </>
                 ) : (
-                  <div className="flex flex-1 flex-col items-center justify-center gap-2 text-center">
+                  <div className="flex flex-1 flex-col items-center justify-center gap-2.5 text-center">
                     <div className="flex size-10 items-center justify-center rounded-xl" style={{ backgroundColor: `${brand.primary}12`, color: brand.primary }}>
                       <Users className="size-5" />
                     </div>
@@ -1079,19 +1608,30 @@ export function OwnerFloorMap({
                           type="button"
                           disabled={busyQrLabel === selectedTable.label || selectedTable.qrMode !== 'review'}
                           onClick={() => void switchTableQrMode(selectedTable.label, 'ordering')}
-                          className="h-7 rounded-md border border-ink bg-ink px-2 text-[10.5px] font-semibold text-white disabled:opacity-45"
+                          className="h-7 rounded-md border border-ink bg-ink px-2 text-[10.5px] font-semibold text-paper disabled:opacity-45"
                         >
                           Reset QR
                         </button>
                       </div>
                     </div>
-                    <div className="flex gap-1.5">
+                    <div className="flex flex-wrap justify-center gap-1.5">
                       <a href={`${appUrl}/r/${restaurantSlug}/dine-${selectedTable.qrCode}`} target="_blank" rel="noopener noreferrer" className="dg-btn dg-btn-outline dg-btn-sm">
                         Menu <ExternalLink className="size-3" />
                       </a>
-                      <Link href="/dashboard/waiter" className="dg-btn dg-btn-sm text-white" style={{ backgroundColor: brand.primary }}>
-                        Order
-                      </Link>
+                      {menuItems.length > 0 ? (
+                        <button
+                          type="button"
+                          onClick={() => setOrderModalTable(selectedTable.label)}
+                          className="dg-btn dg-btn-sm text-white"
+                          style={{ backgroundColor: brand.primary }}
+                        >
+                          + New Order
+                        </button>
+                      ) : (
+                        <Link href="/dashboard/waiter" className="dg-btn dg-btn-sm text-white" style={{ backgroundColor: brand.primary }}>
+                          Order
+                        </Link>
+                      )}
                     </div>
                   </div>
                 )}
@@ -1105,130 +1645,155 @@ export function OwnerFloorMap({
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-paper px-4 py-2">
         <div className="flex flex-wrap items-center gap-4">
           <div className="flex items-center gap-2">
-            <svg width="32" height="32" viewBox="0 0 40 40" className="-rotate-90">
+            <svg width="30" height="30" viewBox="0 0 40 40" className="-rotate-90">
               <circle cx="20" cy="20" r="16" fill="none" stroke="var(--line)" strokeWidth="3.5" />
               <circle cx="20" cy="20" r="16" fill="none" stroke="var(--red)" strokeWidth="3.5" strokeLinecap="round" strokeDasharray={ringCirc} strokeDashoffset={ringCirc * (1 - occupancyPct / 100)} />
             </svg>
             <div>
-              <p className="font-mono text-[12.5px] font-bold leading-none tabular-nums text-ink">{occupancyPct}%</p>
+              <p className="font-mono text-[12px] font-bold leading-none tabular-nums text-ink">{occupancyPct}%</p>
               <p className="text-[10px] text-muted">{occupiedTables}/{tables.length} tables</p>
             </div>
           </div>
           <div>
             <p className="text-[9.5px] uppercase text-muted">Open Bills</p>
-            <p className="font-mono text-[12.5px] font-bold tabular-nums text-ink">{formatInr(floorRevenue)}</p>
+            <p className="font-mono text-[12px] font-bold tabular-nums text-ink">{formatInr(floorRevenue)}</p>
           </div>
           <div>
             <p className="text-[9.5px] uppercase text-muted">Seated</p>
-            <p className="font-mono text-[12.5px] font-bold tabular-nums text-ink">{occupiedSeats}/{totalSeats}</p>
+            <p className="font-mono text-[12px] font-bold tabular-nums text-ink">{occupiedSeats}/{totalSeats}</p>
+          </div>
+          <div>
+            <p className="text-[9.5px] uppercase text-muted">Kitchen</p>
+            <p className="font-mono text-[12px] font-bold tabular-nums text-ink">
+              {queuedCount}Q · {preparingCount}P · {readyCount}R
+            </p>
           </div>
           <div>
             <p className="text-[9.5px] uppercase text-muted">Staff On Duty</p>
-            <p className="font-mono text-[12.5px] font-bold tabular-nums text-[#1f6a32]">{staffCountOnline}</p>
+            <p className="font-mono text-[12px] font-bold tabular-nums text-[#1f6a32]">{staffCountOnline}</p>
           </div>
         </div>
         <p className="text-[11px] font-medium text-muted">
-          <strong className="text-ink">{activeZone.name}</strong> · {zoneTables.length} tables · {zoneProps.length} decor
+          <strong className="text-ink">{activeZone.name}</strong> · {zoneTables.length} tables · Click Kitchen Pass to manage prep
         </p>
       </div>
 
       {/* Add Zone Modal */}
       {showAddZone ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1e100f]/45 p-4 backdrop-blur-[2px]">
-          <form onSubmit={createZone} className="w-full max-w-sm rounded-2xl border border-line bg-white p-5 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-line pb-3">
-              <h2 className="text-[15.5px] font-semibold text-ink">Create New Zone</h2>
-              <button type="button" onClick={() => setShowAddZone(false)}><X className="size-4 text-muted" /></button>
-            </div>
-            <div className="mt-4 grid gap-3">
-              <label className="grid gap-1">
-                <span className="text-[12px] font-medium">Zone Name *</span>
-                <input required autoFocus className="dg-input" value={zoneNameInput} onChange={(e) => setZoneNameInput(e.target.value)} placeholder="Terrace, Balcony, Garden, VIP" />
-              </label>
-              <div className="grid gap-1.5">
-                <span className="text-[12px] font-medium">Floor Surface</span>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {FLOOR_MATERIALS.map((m) => (
-                    <button
-                      key={m.key}
-                      type="button"
-                      onClick={() => setZoneMatInput(m.key)}
-                      className={cn(
-                        'flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-medium',
-                        zoneMatInput === m.key ? 'border-ink bg-paper font-semibold text-ink' : 'border-line bg-white text-muted',
-                      )}
-                    >
-                      <span className="size-3.5 rounded-full border border-black/10" style={{ backgroundColor: m.color }} />
-                      {m.label.split(' ')[0]}
-                    </button>
-                  ))}
-                </div>
+        <Modal onClose={() => setShowAddZone(false)} title="Create New Zone" widthClass="max-w-sm">
+          <form onSubmit={createZone} className="grid gap-3">
+            <label className="grid gap-1">
+              <span className="text-[12px] font-medium text-ink">Zone Name *</span>
+              <input required autoFocus className="dg-input" value={zoneNameInput} onChange={(e) => setZoneNameInput(e.target.value)} placeholder="Terrace, Balcony, Garden, VIP" />
+            </label>
+            <div className="grid gap-1.5">
+              <span className="text-[12px] font-medium text-ink">Floor Surface</span>
+              <div className="grid grid-cols-3 gap-1.5">
+                {FLOOR_MATERIALS.map((m) => (
+                  <button
+                    key={m.key}
+                    type="button"
+                    onClick={() => setZoneMatInput(m.key)}
+                    className={cn(
+                      'flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-[11px] font-medium',
+                      zoneMatInput === m.key ? 'border-ink bg-paper font-semibold text-ink' : 'border-line bg-white text-muted',
+                    )}
+                  >
+                    <span className="size-3.5 rounded-full border border-black/10" style={{ backgroundColor: m.color }} />
+                    {m.label.split(' ')[0]}
+                  </button>
+                ))}
               </div>
             </div>
-            <div className="mt-5 flex justify-end gap-2">
+            <div className="mt-2 flex justify-end gap-2">
               <button type="button" onClick={() => setShowAddZone(false)} className="dg-btn dg-btn-outline dg-btn-sm">Cancel</button>
               <button type="submit" className="dg-btn dg-btn-sm text-white" style={{ backgroundColor: brand.primary }}>Create Zone</button>
             </div>
           </form>
-        </div>
+        </Modal>
       ) : null}
 
       {/* Add Table Modal */}
       {showAddTable ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1e100f]/45 p-4 backdrop-blur-[2px]">
-          <form onSubmit={handleAddTable} className="w-full max-w-md rounded-2xl border border-line bg-white p-5 shadow-2xl">
-            <div className="flex items-start justify-between border-b border-line pb-3">
-              <div>
-                <h2 className="text-[15.5px] font-semibold text-ink">Add Tables to {activeZone.name}</h2>
-                <p className="text-[11.5px] text-muted">Each table automatically gets a unique QR code.</p>
-              </div>
-              <button type="button" onClick={() => setShowAddTable(false)}><X className="size-4 text-muted" /></button>
-            </div>
-            <div className="mt-4 grid grid-cols-2 gap-1 rounded-lg border border-line bg-paper p-0.5">
+        <Modal
+          onClose={() => setShowAddTable(false)}
+          title={`Add Tables to ${activeZone.name}`}
+          subtitle="Each table automatically gets a unique QR code."
+          widthClass="max-w-sm"
+        >
+          <form onSubmit={handleAddTable} className="grid gap-3">
+            <div className="grid grid-cols-2 gap-1 rounded-lg border border-line bg-paper p-0.5">
               {(['single', 'batch'] as const).map((m) => (
                 <button key={m} type="button" onClick={() => setAddMode(m)} className={cn('h-8 rounded-md text-[12px] font-medium', addMode === m ? 'bg-white text-ink shadow-xs' : 'text-muted')}>
                   {m === 'single' ? 'Single Table' : 'Quick Range'}
                 </button>
               ))}
             </div>
-            <div className="mt-4 grid gap-3">
-              {addMode === 'single' ? (
-                <label className="grid gap-1">
-                  <span className="text-[12px] font-medium">Table Label *</span>
-                  <input required autoFocus value={newLabel} onChange={(e) => setNewLabel(e.target.value)} placeholder="e.g. T1, B2" className="dg-input font-mono" />
-                </label>
-              ) : (
-                <div className="grid grid-cols-3 gap-2">
-                  <input value={newPrefix} onChange={(e) => setNewPrefix(e.target.value)} className="dg-input font-mono" placeholder="T" />
-                  <input type="number" min={1} max={500} value={newStart} onChange={(e) => setNewStart(Number(e.target.value) || 1)} className="dg-input font-mono" />
-                  <input type="number" min={1} max={500} value={newEnd} onChange={(e) => setNewEnd(Number(e.target.value) || 1)} className="dg-input font-mono" />
-                </div>
-              )}
-              <div className="grid grid-cols-2 gap-2">
-                <label className="grid gap-1">
-                  <span className="text-[12px] font-medium">Seats</span>
-                  <input type="number" min={1} max={24} value={newSeats} onChange={(e) => setNewSeats(Math.max(1, Math.min(24, Number(e.target.value) || 4)))} className="dg-input font-mono" />
-                </label>
-                <div className="grid gap-1">
-                  <span className="text-[12px] font-medium">Shape</span>
-                  <select value={newShape} onChange={(e) => setNewShape(e.target.value as SpatialTable['shape'])} className="dg-input text-[12.5px]">
-                    <option value="square">Square</option>
-                    <option value="round">Round</option>
-                    <option value="rect">Rectangle</option>
-                    <option value="booth">Booth</option>
-                  </select>
-                </div>
+            {addMode === 'single' ? (
+              <label className="grid gap-1">
+                <span className="text-[12px] font-medium text-ink">Table Label *</span>
+                <input required autoFocus value={newLabel} onChange={(e) => setNewLabel(e.target.value)} placeholder="e.g. T1, B2" className="dg-input font-mono" />
+              </label>
+            ) : (
+              <div className="grid grid-cols-3 gap-2">
+                <input value={newPrefix} onChange={(e) => setNewPrefix(e.target.value)} className="dg-input font-mono" placeholder="T" />
+                <input type="number" min={1} max={500} value={newStart} onChange={(e) => setNewStart(Number(e.target.value) || 1)} className="dg-input font-mono" />
+                <input type="number" min={1} max={500} value={newEnd} onChange={(e) => setNewEnd(Number(e.target.value) || 1)} className="dg-input font-mono" />
               </div>
-              {addError ? <p className="text-[12px] font-medium text-red">{addError}</p> : null}
+            )}
+            <div className="grid grid-cols-2 gap-2">
+              <label className="grid gap-1">
+                <span className="text-[12px] font-medium text-ink">Seats</span>
+                <input type="number" min={1} max={24} value={newSeats} onChange={(e) => setNewSeats(Math.max(1, Math.min(24, Number(e.target.value) || 4)))} className="dg-input font-mono" />
+              </label>
+              <div className="grid gap-1">
+                <span className="text-[12px] font-medium text-ink">Shape</span>
+                <SelectMenu
+                  defaultValue={newShape}
+                  onChange={(v) => setNewShape(v as SpatialTable['shape'])}
+                  options={[
+                    { value: 'square', label: 'Square' },
+                    { value: 'round', label: 'Round' },
+                    { value: 'rect', label: 'Rectangle' },
+                    { value: 'booth', label: 'Booth' },
+                  ]}
+                  className="w-full"
+                />
+              </div>
             </div>
-            <div className="mt-5 flex justify-end gap-2">
+            {addError ? <p className="text-[12px] font-medium text-red">{addError}</p> : null}
+            <div className="mt-2 flex justify-end gap-2">
               <button type="button" onClick={() => setShowAddTable(false)} className="dg-btn dg-btn-outline dg-btn-sm">Cancel</button>
               <button type="submit" disabled={addingTable} className="dg-btn dg-btn-sm text-white" style={{ backgroundColor: brand.primary }}>
                 {addingTable ? 'Creating…' : 'Create'}
               </button>
             </div>
           </form>
-        </div>
+        </Modal>
+      ) : null}
+
+      {/* End-to-End Floor Order Puncher Modal */}
+      {orderModalTable !== null ? (
+        <FloorOrderModal
+          tables={tables}
+          defaultTableLabel={orderModalTable}
+          menuItems={stockItems}
+          onClose={() => setOrderModalTable(null)}
+          onCreated={async () => {
+            flash('Order sent to the kitchen pass!')
+            await refreshData(false)
+          }}
+        />
+      ) : null}
+
+      {/* Mandatory Reason Cancel Order Modal */}
+      {cancelOrderTarget ? (
+        <FloorCancelOrderModal
+          order={cancelOrderTarget}
+          canVoidPostPrep={canVoidPostPrep}
+          onClose={() => setCancelOrderTarget(null)}
+          onConfirm={confirmCancelOrder}
+        />
       ) : null}
     </div>
   )
