@@ -1,7 +1,7 @@
 export const TABLE_QR_REVIEW_WINDOW_MS = 5 * 60 * 1000 // 5 minutes post-payment
 
-export type TableQrOverrideMode = 'auto' | 'review' | 'ordering'
-export type TableQrOverride = { mode: TableQrOverrideMode; updatedAt: number }
+export type TableQrOverrideMode = 'auto' | 'payment' | 'review' | 'ordering'
+export type TableQrOverride = { mode: TableQrOverrideMode; updatedAt: number; sessionId?: string }
 export type TableQrStateMap = Record<string, TableQrOverride>
 
 export function readTableQrStateMap(branding: unknown): TableQrStateMap {
@@ -11,32 +11,44 @@ export function readTableQrStateMap(branding: unknown): TableQrStateMap {
   const out: TableQrStateMap = {}
   for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
     if (!val || typeof val !== 'object') continue
-    const v = val as { mode?: unknown; updatedAt?: unknown }
-    if (v.mode !== 'auto' && v.mode !== 'review' && v.mode !== 'ordering') continue
-    out[key] = { mode: v.mode, updatedAt: Number(v.updatedAt) || 0 }
+    const v = val as { mode?: unknown; updatedAt?: unknown; sessionId?: unknown }
+    if (v.mode !== 'auto' && v.mode !== 'payment' && v.mode !== 'review' && v.mode !== 'ordering') continue
+    out[key] = {
+      mode: v.mode,
+      updatedAt: Number(v.updatedAt) || 0,
+      ...(typeof v.sessionId === 'string' ? { sessionId: v.sessionId } : {}),
+    }
   }
   return out
 }
 
 /**
  * Resolves whether scanning a table's QR code opens:
- * - `'ordering'` — while an unpaid bill is active (ALWAYS locked), after 5 min post-payment, or after manual staff reset
+ * - `'ordering'` — while dining on an open session, after 5 min post-payment, or after manual staff reset
+ * - `'payment'`  — while an open session's bill request has been attended / sent to payment
  * - `'review'`   — automatically for 5 minutes after bill is marked paid, OR when staff manually switches a free table to review mode
  */
 export function resolveTableQrMode(input: {
   hasActiveSession: boolean
+  activeSessionId?: string | null
   lastClosedAtMs: number | null
   override?: TableQrOverride | null
   nowMs?: number
 }): {
-  mode: 'ordering' | 'review'
-  source: 'active_session' | 'post_payment_window' | 'manual_override' | 'default'
+  mode: 'ordering' | 'payment' | 'review'
+  source: 'active_session' | 'bill_attended' | 'post_payment_window' | 'manual_override' | 'default'
   reviewSecondsLeft: number
 } {
   const now = input.nowMs ?? Date.now()
 
-  // Hard lock: NEVER switch QR away while the table has an unpaid session!
+  // Active unpaid session: either normal ordering OR payment screen once bill is attended!
   if (input.hasActiveSession) {
+    if (
+      input.override?.mode === 'payment' &&
+      (!input.override.sessionId || !input.activeSessionId || input.override.sessionId === input.activeSessionId)
+    ) {
+      return { mode: 'payment', source: 'bill_attended', reviewSecondsLeft: 0 }
+    }
     return { mode: 'ordering', source: 'active_session', reviewSecondsLeft: 0 }
   }
 

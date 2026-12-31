@@ -23,6 +23,7 @@ import {
   PanelLeftOpen,
   QrCode,
   Settings,
+  Smartphone,
   Star,
   Ticket,
   UserCog,
@@ -66,6 +67,7 @@ const NAV_ICONS: Record<string, LucideIcon> = {
   '/dashboard/manual': BookOpen,
   '/dashboard/settings': Settings,
   '/dashboard/finance': Wallet,
+  '/dashboard/payments': Smartphone,
   '/dashboard/billing': CreditCard,
 }
 

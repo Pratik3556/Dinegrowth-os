@@ -25,6 +25,7 @@ import {
 } from '@/lib/demo-outlet'
 import { tablePinCookieName, verifyTablePinProof } from '@/lib/table-pin'
 import { readTableQrStateMap, resolveTableQrMode } from '@/lib/table-qr-mode'
+import { readPaymentConfig, toPublicPaymentConfig } from '@/lib/upi'
 
 export const dynamic = 'force-dynamic'
 
@@ -111,6 +112,7 @@ export default async function DineInTablePage({
 
   const proof = verifyTablePinProof(jar.get(tablePinCookieName(restaurant.id))?.value, restaurant.id)
   let initialActiveSession: InitialActiveTableSession | null = null
+  let initialQrMode: 'ordering' | 'payment' | 'review' = 'ordering'
 
   // For a specific table QR, check active session AND 5-minute post-payment review window!
   if (lockedTable) {
@@ -146,9 +148,11 @@ export default async function DineInTablePage({
     const qrOverrides = readTableQrStateMap(restaurant.branding)
     const qrResolution = resolveTableQrMode({
       hasActiveSession: Boolean(openSession),
+      activeSessionId: openSession?.id ?? null,
       lastClosedAtMs,
       override: qrOverrides[lockedTable.qrCode] ?? null,
     })
+    initialQrMode = qrResolution.mode
 
     // Redirect straight to the restaurant review portal during the 5-min post-payment window
     // (or when staff manually switched a free table QR to Review mode).
@@ -232,6 +236,8 @@ export default async function DineInTablePage({
         gstPercent={orderConfig.gstPercent}
         serviceChargePercent={orderConfig.serviceChargePercent}
         primaryColor={branding.primaryColor}
+        paymentConfig={toPublicPaymentConfig(readPaymentConfig(restaurant.branding), restaurant.name)}
+        initialQrMode={initialQrMode}
       />
     </div>
   )

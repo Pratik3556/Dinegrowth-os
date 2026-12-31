@@ -161,6 +161,7 @@ export const NAV_ITEMS: Array<{
   { href: '/dashboard/staff', label: 'My Staff', capability: 'shifts:read', group: 'Manage' },
   { href: '/dashboard/shifts', label: 'Shifts & Hours', capability: 'shifts:read', group: 'Manage' },
   { href: '/dashboard/finance', label: 'Finances', capability: 'finance:read', group: 'Manage' },
+  { href: '/dashboard/payments', label: 'Payments', capability: 'settings:write', group: 'Manage' },
   { href: '/dashboard/billing', label: 'Billing', capability: 'billing:manage', group: 'Manage' },
   {
     href: '/dashboard/settings',

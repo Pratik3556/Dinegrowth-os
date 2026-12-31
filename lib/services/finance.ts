@@ -11,6 +11,8 @@ import {
 } from '@/lib/db/schema'
 import { addDaysToDateString, istDateString } from '@/lib/format'
 
+import { sanitizeSplitPayments, type SplitPayments } from '@/lib/upi'
+
 export const EXPENSE_CATEGORIES = [
   'Ingredients & Groceries',
   'Staff Salary & Tips',
@@ -93,7 +95,7 @@ export async function getFinanceOverview(
           ? addDaysToDateString(today, -89)
           : '1970-01-01'
 
-  const [allOrders, allSessions, allEntries, allItems, adjEvents] = await Promise.all([
+  const [allOrders, allSessions, allEntries, allItems, lifecycleEvents] = await Promise.all([
     db
       .select()
       .from(orders)
@@ -118,17 +120,31 @@ export async function getFinanceOverview(
       .where(eq(orderItems.restaurantId, restaurantId)),
     db
       .select({
+        eventType: orderEvents.eventType,
+        sessionId: orderEvents.sessionId,
         amountDeltaInr: orderEvents.amountDeltaInr,
+        metadata: orderEvents.metadata,
         createdAt: orderEvents.createdAt,
       })
       .from(orderEvents)
       .where(
         and(
           eq(orderEvents.restaurantId, restaurantId),
-          inArray(orderEvents.eventType, ['session_adjusted', 'session_reversed']),
+          inArray(orderEvents.eventType, ['session_adjusted', 'session_reversed', 'session_closed']),
         ),
       ),
   ])
+
+  const adjEvents = lifecycleEvents.filter(
+    (e) => e.eventType === 'session_adjusted' || e.eventType === 'session_reversed',
+  )
+  const splitBySession = new Map<string, SplitPayments>()
+  for (const ev of lifecycleEvents) {
+    if (ev.eventType !== 'session_closed' || !ev.sessionId) continue
+    const rawSplit = (ev.metadata as { splitPayments?: SplitPayments } | null)?.splitPayments
+    const parsed = sanitizeSplitPayments(rawSplit)
+    if (parsed) splitBySession.set(ev.sessionId, parsed)
+  }
 
   const sessionMap = new Map(allSessions.map((s) => [s.id, s]))
 
@@ -180,9 +196,29 @@ export async function getFinanceOverview(
   const paidBillsCount = paidSessionIds.size
   const avgOrderValueInr = paidBillsCount > 0 ? Math.round(rangeDineInRevenueInr / paidBillsCount) : 0
 
-  // Payment breakdown (from closed session paymentMethod + manual income entries)
+  // Payment breakdown (respects split UPI/Cash/Card tender recorded on session close!)
   const payMap = new Map<PaymentMode, { amountInr: number; count: number }>()
+  const accountedSplitSessions = new Set<string>()
   for (const o of rangeCompleted) {
+    if (o.sessionId && splitBySession.has(o.sessionId)) {
+      if (accountedSplitSessions.has(o.sessionId)) continue
+      accountedSplitSessions.add(o.sessionId)
+      const split = splitBySession.get(o.sessionId)!
+      const entries: Array<[PaymentMode, number | undefined]> = [
+        ['upi', split.upiInr],
+        ['cash', split.cashInr],
+        ['card', split.cardInr],
+        ['other', split.otherInr],
+      ]
+      for (const [m, amt] of entries) {
+        if (!amt || amt <= 0) continue
+        const cur = payMap.get(m) ?? { amountInr: 0, count: 0 }
+        cur.amountInr += amt
+        cur.count += 1
+        payMap.set(m, cur)
+      }
+      continue
+    }
     const sess = o.sessionId ? sessionMap.get(o.sessionId) : undefined
     const mode: PaymentMode = sess?.paymentMethod ?? 'upi'
     const cur = payMap.get(mode) ?? { amountInr: 0, count: 0 }

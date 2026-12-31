@@ -23,6 +23,8 @@ import type { PublicMenuCategory, PublicRestaurantView } from '@/lib/services/pu
 import type { ModifierGroup, SelectedModifier } from '@/lib/db/schema'
 import type { OrderFlowMode } from '@/lib/branding'
 import { useOrdersRealtime } from '@/lib/hooks/use-orders-realtime'
+import { TablePaymentScreen } from '@/components/site/table-payment-screen'
+import type { PublicPaymentConfig } from '@/lib/upi'
 import { formatInr } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -57,6 +59,7 @@ type TrackedOrder = {
   status: string
   cancelledReason?: string | null
   sessionStatus?: string
+  qrMode?: 'ordering' | 'payment' | 'review'
   totalInr: number
   billTotalInr?: number
   items: Array<{
@@ -130,6 +133,8 @@ export function DineInTableExperience({
   gstPercent,
   serviceChargePercent,
   primaryColor,
+  paymentConfig = null,
+  initialQrMode = 'ordering',
   isDemo = false,
   demoPin,
 }: {
@@ -146,6 +151,8 @@ export function DineInTableExperience({
   gstPercent: number
   serviceChargePercent: number
   primaryColor: string
+  paymentConfig?: PublicPaymentConfig | null
+  initialQrMode?: 'ordering' | 'payment' | 'review'
   isDemo?: boolean
   demoPin?: string
 }) {
@@ -188,6 +195,10 @@ export function DineInTableExperience({
   const [tracked, setTracked] = useState<TrackedOrder | null>(initialActiveSession?.orders[0] ?? null)
   const [trackOpen, setTrackOpen] = useState(false)
   const [billRequested, setBillRequested] = useState(initialActiveSession?.sessionStatus === 'bill_requested')
+  const [showPaymentScreen, setShowPaymentScreen] = useState(
+    Boolean(initialQrMode === 'payment' && paymentConfig?.enabled && initialActiveSession),
+  )
+  const [paidNotified, setPaidNotified] = useState(false)
   const [pingMsg, setPingMsg] = useState('')
   const [sessionPaid, setSessionPaid] = useState(false)
 
@@ -385,6 +396,9 @@ export function DineInTableExperience({
             : [latest, ...prev]
         })
         if (latest.sessionStatus === 'bill_requested') setBillRequested(true)
+        if (latest.qrMode === 'payment' && paymentConfig?.enabled) {
+          setShowPaymentScreen(true)
+        }
         if (
           latest.sessionStatus === 'closed' ||
           latest.status === 'completed' ||
@@ -954,6 +968,34 @@ export function DineInTableExperience({
               {pingMsg}
             </div>
           ) : null}
+
+          {showPaymentScreen && paymentConfig && tracked && !sessionPaid ? (
+            <TablePaymentScreen
+              slug={restaurant.slug}
+              restaurantName={restaurant.name}
+              tableLabel={tracked.tableLabel || tableLabel}
+              orderNumber={tracked.orderNumber}
+              billTotalInr={tracked.billTotalInr ?? tracked.totalInr}
+              paymentConfig={paymentConfig}
+              primaryColor={primaryColor}
+              paidNotified={paidNotified}
+              onBackToMenu={() => setShowPaymentScreen(false)}
+              onPaidNotify={async (amt) => {
+                await fetch(`/api/public/${restaurant.slug}/service-request`, {
+                  method: 'POST',
+                  headers: { 'content-type': 'application/json' },
+                  body: JSON.stringify({
+                    tableLabel: tracked.tableLabel || tableLabel,
+                    type: 'assistance',
+                    note: `Guest says UPI paid (${formatInr(amt)}) — please verify & confirm`,
+                  }),
+                }).catch(() => {})
+                setPaidNotified(true)
+                setPingMsg('Staff notified to verify your UPI payment.')
+              }}
+            />
+          ) : (
+          <>
 
           {sessionPaid ? (
             <div className="mx-4 mt-5 rounded-2xl border border-[#cde0cc] bg-[#f3f8f2] p-6 text-center sm:mx-8 lg:mx-12 xl:mx-16">
@@ -1839,6 +1881,8 @@ export function DineInTableExperience({
               })}
             </div>
           </nav>
+          </>
+          )}
         </main>
       ) : null}
 

@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
-import { CheckCircle2, Lock, Printer, Users } from 'lucide-react'
+import { CheckCircle2, Lock, Printer, Smartphone, Users } from 'lucide-react'
 import { formatInr } from '@/lib/format'
 
 export function TableBillActions({
@@ -17,6 +17,7 @@ export function TableBillActions({
   initialDiscountLabel = '',
   initialTipInr = 0,
   initialSplitCount = 1,
+  paymentEnabled = false,
 }: {
   sessionId: string
   tableLabel: string
@@ -28,12 +29,17 @@ export function TableBillActions({
   initialDiscountLabel?: string
   initialTipInr?: number
   initialSplitCount?: number
+  paymentEnabled?: boolean
 }) {
   const router = useRouter()
   const [busy, setBusy] = useState(false)
   const [savingAdj, setSavingAdj] = useState(false)
   const [done, setDone] = useState(alreadyClosed)
+  const [tenderMode, setTenderMode] = useState<'single' | 'split'>('single')
   const [paymentMethod, setPaymentMethod] = useState<'upi' | 'cash' | 'card'>('upi')
+  const [splitUpi, setSplitUpi] = useState(0)
+  const [splitCash, setSplitCash] = useState(0)
+  const [splitCard, setSplitCard] = useState(0)
   const [discountInr, setDiscountInr] = useState(initialDiscountInr)
   const [discountLabel, setDiscountLabel] = useState(initialDiscountLabel)
   const [tipInr, setTipInr] = useState(initialTipInr)
@@ -43,7 +49,7 @@ export function TableBillActions({
   const [qrMsg, setQrMsg] = useState('')
   const [qrBusy, setQrBusy] = useState(false)
 
-  async function setTableQrMode(mode: 'review' | 'ordering') {
+  async function setTableQrMode(mode: 'payment' | 'review' | 'ordering') {
     setQrBusy(true)
     setQrMsg('')
     setError('')
@@ -59,9 +65,11 @@ export function TableBillActions({
         return
       }
       setQrMsg(
-        mode === 'review'
-          ? `Table ${tableLabel} QR set to Review portal.`
-          : `Table ${tableLabel} QR reset to Dine-in Ordering.`,
+        mode === 'payment'
+          ? `Payment QR sent live to Table ${tableLabel}!`
+          : mode === 'review'
+            ? `Table ${tableLabel} QR set to Review portal.`
+            : `Table ${tableLabel} QR reset to Dine-in Ordering.`,
       )
     } catch {
       setError('Network error.')
@@ -105,14 +113,33 @@ export function TableBillActions({
     }
   }
 
+  const splitSum = splitUpi + splitCash + splitCard
+  const splitRemaining = adjustedTotal - splitSum
+
   async function markPaid() {
+    if (tenderMode === 'split' && Math.abs(splitRemaining) > 1) {
+      setError(`Split amounts must equal ${formatInr(adjustedTotal)} (${splitRemaining > 0 ? `${formatInr(splitRemaining)} left` : `${formatInr(Math.abs(splitRemaining))} over`}).`)
+      return
+    }
     setBusy(true)
     setError('')
     try {
       const res = await fetch(`/api/orders/${sessionId}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ closeSessionId: sessionId, paymentMethod }),
+        body: JSON.stringify({
+          closeSessionId: sessionId,
+          paymentMethod,
+          ...(tenderMode === 'split'
+            ? {
+                splitPayments: {
+                  upiInr: splitUpi,
+                  cashInr: splitCash,
+                  cardInr: splitCard,
+                },
+              }
+            : {}),
+        }),
       })
       if (!res.ok) {
         const data = (await res.json().catch(() => ({}))) as { error?: string }
@@ -225,6 +252,22 @@ export function TableBillActions({
         </div>
       ) : null}
 
+      {!done && paymentEnabled ? (
+        <button
+          type="button"
+          disabled={qrBusy}
+          onClick={() => void setTableQrMode('payment')}
+          className="flex w-full items-center justify-center gap-2 rounded-full border border-black/25 bg-white px-5 py-2 text-[12px] font-bold text-black hover:border-black disabled:opacity-50"
+        >
+          <Smartphone className="size-3.5" />
+          {qrBusy ? 'Sending…' : `Send Payment QR to Table ${tableLabel}`}
+        </button>
+      ) : null}
+
+      {qrMsg && !done ? (
+        <p className="text-center text-[11px] font-semibold text-[#1f6a32]">{qrMsg}</p>
+      ) : null}
+
       <button
         type="button"
         onClick={() => window.print()}
@@ -279,30 +322,110 @@ export function TableBillActions({
         </div>
       ) : (
         <div className="grid gap-2">
-          <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Payment mode">
-            {(['upi', 'cash', 'card'] as const).map((m) => (
-              <button
-                key={m}
-                type="button"
-                onClick={() => setPaymentMethod(m)}
-                className={
-                  paymentMethod === m
-                    ? 'rounded-full border border-black bg-black py-1 text-[11px] font-bold uppercase text-white'
-                    : 'rounded-full border border-black/25 bg-white py-1 text-[11px] font-semibold uppercase text-black'
+          <div className="grid grid-cols-2 gap-1 rounded-full border border-black/15 bg-neutral-100 p-0.5 text-[11px] font-semibold">
+            <button
+              type="button"
+              onClick={() => setTenderMode('single')}
+              className={
+                tenderMode === 'single'
+                  ? 'rounded-full bg-white py-1 text-black shadow-xs'
+                  : 'py-1 text-neutral-600'
+              }
+            >
+              Single mode
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTenderMode('split')
+                if (splitUpi === 0 && splitCash === 0 && splitCard === 0) {
+                  setSplitUpi(Math.floor(adjustedTotal / 2))
+                  setSplitCash(adjustedTotal - Math.floor(adjustedTotal / 2))
                 }
-              >
-                {m}
-              </button>
-            ))}
+              }}
+              className={
+                tenderMode === 'split'
+                  ? 'rounded-full bg-white py-1 text-black shadow-xs'
+                  : 'py-1 text-neutral-600'
+              }
+            >
+              Split tender
+            </button>
           </div>
+
+          {tenderMode === 'single' ? (
+            <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Payment mode">
+              {(['upi', 'cash', 'card'] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setPaymentMethod(m)}
+                  className={
+                    paymentMethod === m
+                      ? 'rounded-full border border-black bg-black py-1 text-[11px] font-bold uppercase text-white'
+                      : 'rounded-full border border-black/25 bg-white py-1 text-[11px] font-semibold uppercase text-black'
+                  }
+                >
+                  {m}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="grid gap-2 rounded-xl border border-neutral-200 bg-neutral-50 p-2.5 text-[11px]">
+              <div className="grid grid-cols-3 gap-1.5">
+                <label className="grid gap-0.5">
+                  <span className="font-semibold text-neutral-600">UPI ₹</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={splitUpi || ''}
+                    onChange={(e) => setSplitUpi(Math.max(0, Number(e.target.value) || 0))}
+                    className="h-7 rounded border border-neutral-300 bg-white px-1.5 font-sans text-[12px] text-black tabular-nums"
+                  />
+                </label>
+                <label className="grid gap-0.5">
+                  <span className="font-semibold text-neutral-600">Cash ₹</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={splitCash || ''}
+                    onChange={(e) => setSplitCash(Math.max(0, Number(e.target.value) || 0))}
+                    className="h-7 rounded border border-neutral-300 bg-white px-1.5 font-sans text-[12px] text-black tabular-nums"
+                  />
+                </label>
+                <label className="grid gap-0.5">
+                  <span className="font-semibold text-neutral-600">Card ₹</span>
+                  <input
+                    type="number"
+                    min={0}
+                    value={splitCard || ''}
+                    onChange={(e) => setSplitCard(Math.max(0, Number(e.target.value) || 0))}
+                    className="h-7 rounded border border-neutral-300 bg-white px-1.5 font-sans text-[12px] text-black tabular-nums"
+                  />
+                </label>
+              </div>
+              <p className={Math.abs(splitRemaining) <= 1 ? 'text-center font-semibold text-[#1f6a32]' : 'text-center font-semibold text-[#b42334]'}>
+                {Math.abs(splitRemaining) <= 1
+                  ? `Balanced · ${formatInr(splitSum)}`
+                  : splitRemaining > 0
+                    ? `${formatInr(splitRemaining)} remaining`
+                    : `${formatInr(Math.abs(splitRemaining))} over bill`}
+              </p>
+            </div>
+          )}
+
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || (tenderMode === 'split' && Math.abs(splitRemaining) > 1)}
             onClick={markPaid}
             className="flex w-full items-center justify-center gap-2 rounded-full border border-[#224d28] bg-[#224d28] px-5 py-2.5 text-[12.5px] font-bold text-white hover:bg-[#193b1e] disabled:opacity-50"
           >
             <CheckCircle2 className="size-4" />
-            {busy ? 'Closing table…' : `Mark Paid (${formatInr(adjustedTotal)} · ${paymentMethod.toUpperCase()})`}
+            {busy
+              ? 'Closing table…'
+              : tenderMode === 'split'
+                ? `Mark Paid (${formatInr(adjustedTotal)} · Split)`
+                : `Mark Paid (${formatInr(adjustedTotal)} · ${paymentMethod.toUpperCase()})`}
           </button>
         </div>
       )}

@@ -5,11 +5,19 @@ import {
   orderEvents,
   orderItems,
   orders,
+  restaurantTables,
   restaurants,
   serviceRequests,
   tableSessions,
   type OrderStatus,
 } from '@/lib/db/schema'
+import { readTableQrStateMap } from '@/lib/table-qr-mode'
+import {
+  readPaymentConfig,
+  sanitizeSplitPayments,
+  sumSplitPayments,
+  type SplitPayments,
+} from '@/lib/upi'
 import { getContext } from '@/lib/auth/context'
 import { can } from '@/lib/permissions'
 import { istDateString } from '@/lib/format'
@@ -88,6 +96,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     resolveRequestId?: string
     closeSessionId?: string
     paymentMethod?: 'upi' | 'cash' | 'card' | 'bank_transfer' | 'other'
+    splitPayments?: SplitPayments
     updateSessionBill?: {
       sessionId: string
       discountInr?: number
@@ -191,8 +200,18 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       return Response.json({ error: 'Forbidden' }, { status: 403 })
     }
     const validModes = new Set(['upi', 'cash', 'card', 'bank_transfer', 'other'])
-    const paymentMethod =
-      body.paymentMethod && validModes.has(body.paymentMethod) ? body.paymentMethod : 'upi'
+    const splitPayments = sanitizeSplitPayments(body.splitPayments)
+    const paymentMethod = splitPayments
+      ? splitPayments.upiInr
+        ? 'upi'
+        : splitPayments.cardInr
+          ? 'card'
+          : splitPayments.cashInr
+            ? 'cash'
+            : 'other'
+      : body.paymentMethod && validModes.has(body.paymentMethod)
+        ? body.paymentMethod
+        : 'upi'
 
     const closeResult = await db.transaction(async (tx) => {
       const [sess] = await tx
@@ -234,6 +253,23 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
           ),
         )
 
+      const rawTotalInr = servedOrders.reduce((s, o) => s + o.totalInr, 0)
+      const adjustedTotalInr = Math.max(
+        0,
+        rawTotalInr - Math.min(rawTotalInr, sess.discountInr ?? 0) + (sess.tipInr ?? 0),
+      )
+
+      if (splitPayments) {
+        const splitSum = sumSplitPayments(splitPayments)
+        if (Math.abs(splitSum - adjustedTotalInr) > 1) {
+          return {
+            ok: false as const,
+            status: 400,
+            error: `Split payments (₹${splitSum}) must equal bill total (₹${adjustedTotalInr}).`,
+          }
+        }
+      }
+
       const now = new Date()
       await tx
         .update(tableSessions)
@@ -260,7 +296,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
           ),
         )
 
-      const sessionTotalInr = servedOrders.reduce((s, o) => s + o.totalInr, 0)
+      const sessionTotalInr = adjustedTotalInr
       await tx.insert(orderEvents).values({
         restaurantId: context.restaurant.id,
         sessionId: sess.id,
@@ -278,13 +314,49 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
           tableLabel: sess.tableLabel,
           paymentMethod,
           orderCount: servedOrders.length,
+          ...(splitPayments ? { splitPayments } : {}),
         },
       })
 
-      await tx
-        .update(restaurants)
-        .set({ ordersVersion: sql`${restaurants.ordersVersion} + 1` })
-        .where(eq(restaurants.id, context.restaurant.id))
+      // Clear any active 'payment' QR override so the automatic 5-min Review window begins cleanly!
+      const [[tblRow], [restRow]] = await Promise.all([
+        tx
+          .select({ qrCode: restaurantTables.qrCode })
+          .from(restaurantTables)
+          .where(and(eq(restaurantTables.restaurantId, context.restaurant.id), eq(restaurantTables.label, sess.tableLabel)))
+          .limit(1),
+        tx
+          .select({ branding: restaurants.branding })
+          .from(restaurants)
+          .where(eq(restaurants.id, context.restaurant.id))
+          .limit(1),
+      ])
+
+      if (tblRow && restRow?.branding && typeof restRow.branding === 'object') {
+        const currentBranding = restRow.branding as Record<string, unknown>
+        const qrMap = readTableQrStateMap(currentBranding)
+        if (qrMap[tblRow.qrCode]?.mode === 'payment') {
+          delete qrMap[tblRow.qrCode]
+          await tx
+            .update(restaurants)
+            .set({
+              branding: { ...currentBranding, tableQrState: qrMap } as typeof restaurants.$inferInsert.branding,
+              ordersVersion: sql`${restaurants.ordersVersion} + 1`,
+            })
+            .where(eq(restaurants.id, context.restaurant.id))
+        } else {
+          await tx
+            .update(restaurants)
+            .set({ ordersVersion: sql`${restaurants.ordersVersion} + 1` })
+            .where(eq(restaurants.id, context.restaurant.id))
+        }
+      } else {
+        await tx
+          .update(restaurants)
+          .set({ ordersVersion: sql`${restaurants.ordersVersion} + 1` })
+          .where(eq(restaurants.id, context.restaurant.id))
+      }
+
       return { ok: true as const }
     })
     if (!closeResult.ok) return Response.json({ error: closeResult.error }, { status: closeResult.status })
@@ -292,17 +364,69 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   }
 
   // Handle resolving a service request ("Call waiter" / "Bill requested")
+  // Automatically switches the table QR to Payment Screen when a 'bill' request is attended!
   if (body.resolveRequestId) {
     if (!can(context.role, 'orders:write')) return Response.json({ error: 'Forbidden' }, { status: 403 })
     await db.transaction(async (tx) => {
+      const [reqRow] = await tx
+        .select({ id: serviceRequests.id, tableLabel: serviceRequests.tableLabel, type: serviceRequests.type })
+        .from(serviceRequests)
+        .where(and(eq(serviceRequests.id, body.resolveRequestId!), eq(serviceRequests.restaurantId, context.restaurant.id)))
+        .limit(1)
+
       await tx
         .update(serviceRequests)
         .set({ resolvedAt: new Date(), resolvedByUserId: context.user.id })
         .where(and(eq(serviceRequests.id, body.resolveRequestId!), eq(serviceRequests.restaurantId, context.restaurant.id)))
-      await tx
-        .update(restaurants)
-        .set({ ordersVersion: sql`${restaurants.ordersVersion} + 1` })
-        .where(eq(restaurants.id, context.restaurant.id))
+
+      let switchedToPayment = false
+      if (reqRow?.type === 'bill') {
+        const [[restRow], [tblRow], [activeSess]] = await Promise.all([
+          tx
+            .select({ branding: restaurants.branding })
+            .from(restaurants)
+            .where(eq(restaurants.id, context.restaurant.id))
+            .limit(1),
+          tx
+            .select({ qrCode: restaurantTables.qrCode })
+            .from(restaurantTables)
+            .where(and(eq(restaurantTables.restaurantId, context.restaurant.id), eq(restaurantTables.label, reqRow.tableLabel)))
+            .limit(1),
+          tx
+            .select({ id: tableSessions.id })
+            .from(tableSessions)
+            .where(
+              and(
+                eq(tableSessions.restaurantId, context.restaurant.id),
+                eq(tableSessions.tableLabel, reqRow.tableLabel),
+                inArray(tableSessions.status, ['open', 'bill_requested']),
+              ),
+            )
+            .limit(1),
+        ])
+
+        const payCfg = readPaymentConfig(restRow?.branding)
+        if (payCfg.enabled && payCfg.autoShowOnBillAttend && tblRow && activeSess) {
+          const currentBranding = (restRow?.branding ?? {}) as Record<string, unknown>
+          const qrMap = readTableQrStateMap(currentBranding)
+          qrMap[tblRow.qrCode] = { mode: 'payment', sessionId: activeSess.id, updatedAt: Date.now() }
+          await tx
+            .update(restaurants)
+            .set({
+              branding: { ...currentBranding, tableQrState: qrMap } as typeof restaurants.$inferInsert.branding,
+              ordersVersion: sql`${restaurants.ordersVersion} + 1`,
+            })
+            .where(eq(restaurants.id, context.restaurant.id))
+          switchedToPayment = true
+        }
+      }
+
+      if (!switchedToPayment) {
+        await tx
+          .update(restaurants)
+          .set({ ordersVersion: sql`${restaurants.ordersVersion} + 1` })
+          .where(eq(restaurants.id, context.restaurant.id))
+      }
     })
     return Response.json({ ok: true })
   }

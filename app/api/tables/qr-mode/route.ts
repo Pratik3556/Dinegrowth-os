@@ -5,17 +5,19 @@ import { restaurantTables, restaurants, tableSessions } from '@/lib/db/schema'
 import { getContext } from '@/lib/auth/context'
 import { can } from '@/lib/permissions'
 import { readTableQrStateMap } from '@/lib/table-qr-mode'
+import { readPaymentConfig } from '@/lib/upi'
 
 export const dynamic = 'force-dynamic'
 
 const bodySchema = z.object({
   tableLabel: z.string().trim().min(1).max(24),
-  mode: z.enum(['auto', 'review', 'ordering']),
+  mode: z.enum(['auto', 'payment', 'review', 'ordering']),
 })
 
 /**
- * Lets Owner / Manager / Host / Waiter switch a table's QR mode between Review and Ordering
- * ONLY after the table's bill is marked paid (strictly blocked while an unpaid session is open).
+ * Lets Owner / Manager / Host / Waiter switch a table's QR mode:
+ * - `'payment'`  — ONLY while an unpaid bill is open AND UPI payments are configured
+ * - `'review'` / `'ordering'` — ONLY after the table's bill is marked paid
  */
 export async function PATCH(request: Request) {
   const context = await getContext()
@@ -54,7 +56,6 @@ export async function PATCH(request: Request) {
       return { ok: false as const, status: 404, error: `Table "${tableLabel}" not found.` }
     }
 
-    // Strict lock: cannot change QR type while an unpaid bill is active on this table!
     const [activeSession] = await tx
       .select({ id: tableSessions.id })
       .from(tableSessions)
@@ -67,23 +68,39 @@ export async function PATCH(request: Request) {
       )
       .limit(1)
 
-    if (activeSession) {
-      return {
-        ok: false as const,
-        status: 409,
-        error: `Cannot change QR mode while Table ${table.label} has an unpaid bill. Mark the bill paid first.`,
-      }
-    }
-
     const [restRow] = await tx
       .select({ branding: restaurants.branding })
       .from(restaurants)
       .where(eq(restaurants.id, context.restaurant.id))
       .limit(1)
-
     const currentBranding = (restRow?.branding ?? {}) as Record<string, unknown>
+
+    if (mode === 'payment') {
+      if (!activeSession) {
+        return { ok: false as const, status: 409, error: `Table ${table.label} has no open bill to pay.` }
+      }
+      const payCfg = readPaymentConfig(currentBranding)
+      if (!payCfg.enabled) {
+        return {
+          ok: false as const,
+          status: 409,
+          error: 'Enable your UPI Merchant QR under Payment Integrations first.',
+        }
+      }
+    } else if (activeSession) {
+      return {
+        ok: false as const,
+        status: 409,
+        error: `Cannot switch to ${mode} while Table ${table.label} has an unpaid bill. Mark the bill paid first.`,
+      }
+    }
+
     const qrMap = readTableQrStateMap(currentBranding)
-    qrMap[table.qrCode] = { mode, updatedAt: Date.now() }
+    qrMap[table.qrCode] = {
+      mode,
+      updatedAt: Date.now(),
+      ...(mode === 'payment' && activeSession ? { sessionId: activeSession.id } : {}),
+    }
 
     await tx
       .update(restaurants)

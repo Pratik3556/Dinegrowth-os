@@ -4,6 +4,7 @@ import { TableBillActions } from '@/components/dashboard/table-bill-actions'
 import { requireContext } from '@/lib/auth/context'
 import { can } from '@/lib/permissions'
 import { getTableSessionBill } from '@/lib/services/orders'
+import { readPaymentConfig } from '@/lib/upi'
 import { formatDateTimeIST, formatInr } from '@/lib/format'
 
 export const metadata = { title: 'Table Bill' }
@@ -162,6 +163,7 @@ export default async function TableBillPage({
           initialDiscountLabel={bill.discountLabel ?? ''}
           initialTipInr={bill.tipInr}
           initialSplitCount={bill.splitCount}
+          paymentEnabled={readPaymentConfig(context.restaurant.branding).enabled}
         />
       </div>
     </div>

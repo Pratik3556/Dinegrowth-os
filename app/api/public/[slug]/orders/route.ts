@@ -1,11 +1,12 @@
 import { and, desc, eq, inArray } from 'drizzle-orm'
 import { cookies } from 'next/headers'
 import { db } from '@/lib/db'
-import { orderItems, orders, tableSessions } from '@/lib/db/schema'
+import { orderItems, orders, restaurantTables, tableSessions } from '@/lib/db/schema'
 import { getPublicRestaurant } from '@/lib/services/public'
 import { createOrder } from '@/lib/services/orders'
 import { DEMO_RESTAURANT_ID, buildDemoOrderFromInput, isDemoSlug } from '@/lib/demo-outlet'
 import { tablePinCookieName, verifyTablePinProof } from '@/lib/table-pin'
+import { readTableQrStateMap, resolveTableQrMode } from '@/lib/table-qr-mode'
 import { istDateString } from '@/lib/format'
 import { normalizeIndianPhone } from '@/lib/phone'
 
@@ -140,15 +141,20 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
     .limit(1)
   if (!order) return Response.json({ error: 'Order not found.' }, { status: 404 })
 
-  const [items, sessionRow] = await Promise.all([
+  const [items, sessionRow, tblRow] = await Promise.all([
     db.select().from(orderItems).where(eq(orderItems.orderId, order.id)),
     order.sessionId
       ? db
-          .select({ status: tableSessions.status })
+          .select({ id: tableSessions.id, status: tableSessions.status, discountInr: tableSessions.discountInr, tipInr: tableSessions.tipInr, closedAt: tableSessions.closedAt })
           .from(tableSessions)
           .where(eq(tableSessions.id, order.sessionId))
           .limit(1)
       : Promise.resolve([]),
+    db
+      .select({ qrCode: restaurantTables.qrCode })
+      .from(restaurantTables)
+      .where(and(eq(restaurantTables.restaurantId, restaurant.id), eq(restaurantTables.label, order.tableLabel)))
+      .limit(1),
   ])
 
   const sessionOrders = order.sessionId
@@ -157,10 +163,22 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
         .from(orders)
         .where(eq(orders.sessionId, order.sessionId))
     : []
-  const billTotalInr =
+  const rawBillTotal =
     sessionOrders.length > 0
       ? sessionOrders.filter((o) => o.status !== 'cancelled').reduce((s, o) => s + o.totalInr, 0)
       : order.totalInr
+  const sess = sessionRow[0]
+  const billTotalInr = sess
+    ? Math.max(0, rawBillTotal - Math.min(rawBillTotal, sess.discountInr ?? 0) + (sess.tipInr ?? 0))
+    : rawBillTotal
+
+  const qrMap = readTableQrStateMap(restaurant.branding)
+  const qrRes = resolveTableQrMode({
+    hasActiveSession: Boolean(sess && sess.status !== 'closed'),
+    activeSessionId: sess?.id ?? null,
+    lastClosedAtMs: sess?.closedAt?.getTime() ?? null,
+    override: tblRow[0] ? qrMap[tblRow[0].qrCode] ?? null : null,
+  })
 
   return Response.json(
     {
@@ -170,7 +188,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
         tableLabel: order.tableLabel,
         status: order.status,
         cancelledReason: order.cancelledReason ?? null,
-        sessionStatus: sessionRow[0]?.status ?? 'open',
+        sessionStatus: sess?.status ?? 'open',
+        qrMode: qrRes.mode,
         subtotalInr: order.subtotalInr,
         taxInr: order.taxInr,
         serviceChargeInr: order.serviceChargeInr,

@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest'
+import {
+  buildUpiPayUri,
+  parseUpiUri,
+  paymentConfigSchema,
+  sanitizeSplitPayments,
+  sumSplitPayments,
+} from '@/lib/upi'
+import { TABLE_QR_REVIEW_WINDOW_MS, resolveTableQrMode } from '@/lib/table-qr-mode'
+
+describe('UPI parser & URI builder', () => {
+  it('parses a standard NPCI merchant UPI QR URI', () => {
+    const res = parseUpiUri('upi://pay?pa=spicegarden@okhdfcbank&pn=Spice%20Garden&mc=5812&cu=INR&tn=Table')
+    expect(res.compatible).toBe(true)
+    if (res.compatible) {
+      expect(res.upiId).toBe('spicegarden@okhdfcbank')
+      expect(res.merchantName).toBe('Spice Garden')
+      expect(res.merchantCode).toBe('5812')
+      expect(res.currency).toBe('INR')
+    }
+  })
+
+  it('rejects non-UPI, javascript, invalid VPA, and non-INR payloads', () => {
+    expect(parseUpiUri('https://example.com/pay').compatible).toBe(false)
+    expect(parseUpiUri('javascript:alert(1)').compatible).toBe(false)
+    expect(parseUpiUri('upi://pay?pa=not-a-vpa&cu=INR').compatible).toBe(false)
+    expect(parseUpiUri('upi://pay?pa=shop@upi&cu=USD').compatible).toBe(false)
+  })
+
+  it('builds a clean amount-specific UPI payment URI', () => {
+    const uri = buildUpiPayUri({
+      upiId: 'cafe@okaxis',
+      merchantName: 'Corner Cafe',
+      merchantCode: '5812',
+      amountInr: 450,
+      note: 'Table T4',
+      transactionRef: 'ORD-123',
+    })
+    expect(uri.startsWith('upi://pay?')).toBe(true)
+    expect(uri).toContain('pa=cafe%40okaxis')
+    expect(uri).toContain('am=450.00')
+    expect(uri).toContain('cu=INR')
+    expect(uri).toContain('tr=ORD-123')
+  })
+
+  it('validates dynamic and fallback payment configs strictly', () => {
+    expect(
+      paymentConfigSchema.safeParse({
+        enabled: true,
+        mode: 'dynamic_upi',
+        upiId: 'bad-id',
+        merchantName: 'Test',
+      }).success,
+    ).toBe(false)
+
+    expect(
+      paymentConfigSchema.safeParse({
+        enabled: true,
+        mode: 'fallback_qr',
+        merchantName: 'Test',
+      }).success,
+    ).toBe(false)
+
+    expect(
+      paymentConfigSchema.safeParse({
+        enabled: true,
+        mode: 'dynamic_upi',
+        upiId: 'test@okicici',
+        merchantName: 'Test Bistro',
+      }).success,
+    ).toBe(true)
+  })
+})
+
+describe('Dynamic Table QR Menu → Payment → Review → Reset cycle', () => {
+  it('switches to payment only while active session matches', () => {
+    const active = resolveTableQrMode({
+      hasActiveSession: true,
+      activeSessionId: 'sess-1',
+      lastClosedAtMs: null,
+      override: { mode: 'payment', sessionId: 'sess-1', updatedAt: Date.now() },
+    })
+    expect(active.mode).toBe('payment')
+    expect(active.source).toBe('bill_attended')
+
+    const mismatched = resolveTableQrMode({
+      hasActiveSession: true,
+      activeSessionId: 'sess-2',
+      lastClosedAtMs: null,
+      override: { mode: 'payment', sessionId: 'sess-1', updatedAt: Date.now() },
+    })
+    expect(mismatched.mode).toBe('ordering')
+  })
+
+  it('enters 5-min review after payment and resets afterward', () => {
+    const now = Date.now()
+    expect(
+      resolveTableQrMode({ hasActiveSession: false, lastClosedAtMs: now - 60_000, nowMs: now }).mode,
+    ).toBe('review')
+    expect(
+      resolveTableQrMode({
+        hasActiveSession: false,
+        lastClosedAtMs: now - TABLE_QR_REVIEW_WINDOW_MS - 1000,
+        nowMs: now,
+      }).mode,
+    ).toBe('ordering')
+  })
+
+  it('sanitizes and sums split tender payments', () => {
+    const split = sanitizeSplitPayments({ upiInr: 400, cashInr: 250, cardInr: 0 })
+    expect(split).toEqual({ upiInr: 400, cashInr: 250 })
+    expect(sumSplitPayments(split)).toBe(650)
+  })
+})
