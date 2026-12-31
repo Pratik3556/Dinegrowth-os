@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
@@ -10,6 +10,7 @@ import {
   History,
   Home,
   Lock,
+  QrCode,
   ReceiptText,
   RotateCcw,
   Search,
@@ -195,7 +196,13 @@ export function DineInTableExperience({
   const [tracked, setTracked] = useState<TrackedOrder | null>(initialActiveSession?.orders[0] ?? null)
   const [trackOpen, setTrackOpen] = useState(false)
   const [billRequested, setBillRequested] = useState(initialActiveSession?.sessionStatus === 'bill_requested')
+  const [paymentReady, setPaymentReady] = useState(
+    Boolean(initialQrMode === 'payment' && paymentConfig?.enabled && initialActiveSession),
+  )
   const [showPaymentScreen, setShowPaymentScreen] = useState(
+    Boolean(initialQrMode === 'payment' && paymentConfig?.enabled && initialActiveSession),
+  )
+  const paymentAutoOpenedRef = useRef(
     Boolean(initialQrMode === 'payment' && paymentConfig?.enabled && initialActiveSession),
   )
   const [paidNotified, setPaidNotified] = useState(false)
@@ -389,7 +396,15 @@ export function DineInTableExperience({
         })
         if (latest.sessionStatus === 'bill_requested') setBillRequested(true)
         if (latest.qrMode === 'payment' && paymentConfig?.enabled) {
-          setShowPaymentScreen(true)
+          setPaymentReady(true)
+          if (!paymentAutoOpenedRef.current) {
+            paymentAutoOpenedRef.current = true
+            setShowPaymentScreen(true)
+          }
+        } else if (latest.qrMode === 'ordering') {
+          setPaymentReady(false)
+          paymentAutoOpenedRef.current = false
+          setShowPaymentScreen(false)
         }
         if (
           latest.sessionStatus === 'closed' ||
@@ -1002,6 +1017,43 @@ export function DineInTableExperience({
           {/* ---------------- TAB 1: HOME ---------------- */}
           {activeTab === 'home' ? (
             <div className="grid gap-6 px-4 pt-5 sm:px-8 lg:px-12 xl:px-16">
+              {/* Pay Bill Banner — appears ONLY after staff marks bill request attended / sends payment QR */}
+              {paymentReady && paymentConfig && tracked && !sessionPaid ? (
+                <section
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 shadow-sm"
+                  style={{
+                    borderColor: primaryColor,
+                    background: `color-mix(in srgb, ${primaryColor} 8%, var(--surface))`,
+                  }}
+                >
+                  <div className="flex items-center gap-3">
+                    <span
+                      className="flex size-10 shrink-0 items-center justify-center rounded-xl text-white"
+                      style={{ background: primaryColor }}
+                    >
+                      <QrCode className="size-5" />
+                    </span>
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-[0.06em]" style={{ color: primaryColor }}>
+                        Table {tracked.tableLabel || tableLabel} · Bill ready
+                      </p>
+                      <p className="text-[15px] font-semibold text-ink tabular-nums">
+                        Pay {formatInr(tracked.billTotalInr ?? tracked.totalInr)} via UPI QR
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowPaymentScreen(true)}
+                    className="dg-btn dg-btn-sm shrink-0 text-white"
+                    style={{ background: primaryColor }}
+                  >
+                    <QrCode className="size-3.5" />
+                    Pay now
+                  </button>
+                </section>
+              ) : null}
+
               {/* Quick Table Service Actions */}
               <section className="grid grid-cols-3 gap-2.5">
                 <button
@@ -1020,17 +1072,29 @@ export function DineInTableExperience({
                   <Droplets className="size-4.5" style={{ color: primaryColor }} />
                   <span className="text-[12px] font-semibold text-ink">Water</span>
                 </button>
-                <button
-                  type="button"
-                  disabled={!tracked || billRequested}
-                  onClick={() => void sendServicePing('bill')}
-                  className="dg-card flex flex-col items-center justify-center gap-1.5 px-2 py-3.5 text-center transition-colors hover:border-ink/40 disabled:opacity-55"
-                >
-                  <ReceiptText className="size-4.5" style={{ color: billRequested ? '#1f6a32' : primaryColor }} />
-                  <span className="text-[12px] font-semibold text-ink">
-                    {billRequested ? 'Bill sent' : 'Request bill'}
-                  </span>
-                </button>
+                {paymentReady && paymentConfig && tracked && !sessionPaid ? (
+                  <button
+                    type="button"
+                    onClick={() => setShowPaymentScreen(true)}
+                    className="dg-card flex flex-col items-center justify-center gap-1.5 px-2 py-3.5 text-center transition-colors"
+                    style={{ borderColor: primaryColor }}
+                  >
+                    <QrCode className="size-4.5" style={{ color: primaryColor }} />
+                    <span className="text-[12px] font-semibold text-ink">Pay bill</span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={!tracked || billRequested}
+                    onClick={() => void sendServicePing('bill')}
+                    className="dg-card flex flex-col items-center justify-center gap-1.5 px-2 py-3.5 text-center transition-colors hover:border-ink/40 disabled:opacity-55"
+                  >
+                    <ReceiptText className="size-4.5" style={{ color: billRequested ? '#1f6a32' : primaryColor }} />
+                    <span className="text-[12px] font-semibold text-ink">
+                      {billRequested ? 'Bill sent' : 'Request bill'}
+                    </span>
+                  </button>
+                )}
               </section>
 
               {/* Active Order Live Card */}
@@ -1069,7 +1133,7 @@ export function DineInTableExperience({
                       {formatInr(tracked.billTotalInr ?? tracked.totalInr)}
                     </strong>
                   </div>
-                  <div className="mt-3 flex gap-2">
+                  <div className="mt-3 flex flex-wrap gap-2">
                     <button
                       type="button"
                       onClick={() => {
@@ -1080,14 +1144,26 @@ export function DineInTableExperience({
                     >
                       View orders
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setActiveTab('menu')}
-                      className="dg-btn dg-btn-sm flex-1 text-white"
-                      style={{ background: primaryColor }}
-                    >
-                      Order more
-                    </button>
+                    {paymentReady && paymentConfig && !sessionPaid ? (
+                      <button
+                        type="button"
+                        onClick={() => setShowPaymentScreen(true)}
+                        className="dg-btn dg-btn-sm flex-1 text-white"
+                        style={{ background: primaryColor }}
+                      >
+                        <QrCode className="size-3.5" />
+                        Pay {formatInr(tracked.billTotalInr ?? tracked.totalInr)}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('menu')}
+                        className="dg-btn dg-btn-sm flex-1 text-white"
+                        style={{ background: primaryColor }}
+                      >
+                        Order more
+                      </button>
+                    )}
                   </div>
                 </section>
               ) : (
@@ -1728,16 +1804,28 @@ export function DineInTableExperience({
                       </article>
                     ))}
 
-                    <button
-                      type="button"
-                      disabled={billRequested || sessionPaid}
-                      onClick={() => void sendServicePing('bill')}
-                      className="dg-btn w-full py-3 text-white disabled:opacity-60"
-                      style={{ background: billRequested ? '#6f605b' : primaryColor }}
-                    >
-                      <ReceiptText className="size-4" />
-                      {billRequested ? 'Bill requested — staff notified' : 'Request table bill'}
-                    </button>
+                    {paymentReady && paymentConfig && tracked && !sessionPaid ? (
+                      <button
+                        type="button"
+                        onClick={() => setShowPaymentScreen(true)}
+                        className="dg-btn w-full py-3 text-white"
+                        style={{ background: primaryColor }}
+                      >
+                        <QrCode className="size-4" />
+                        Pay {formatInr(tracked.billTotalInr ?? tracked.totalInr)} via UPI QR
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={billRequested || sessionPaid}
+                        onClick={() => void sendServicePing('bill')}
+                        className="dg-btn w-full py-3 text-white disabled:opacity-60"
+                        style={{ background: billRequested ? '#6f605b' : primaryColor }}
+                      >
+                        <ReceiptText className="size-4" />
+                        {billRequested ? 'Bill requested — staff notified' : 'Request table bill'}
+                      </button>
+                    )}
                   </div>
                 )
               ) : (
