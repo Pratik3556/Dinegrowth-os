@@ -1,5 +1,6 @@
 import { and, eq } from 'drizzle-orm'
 import { notFound } from 'next/navigation'
+import { KotPrintButton } from '@/components/dashboard/kot-print-button'
 import { db } from '@/lib/db'
 import { orderItems, orders } from '@/lib/db/schema'
 import { requireContext } from '@/lib/auth/context'
@@ -106,13 +107,7 @@ export default async function OrderPrintPage({ params }: { params: Promise<{ id:
       <p className="mt-4 text-center text-[10px]">Thank you for dining with us!</p>
 
       <div className="mt-5 text-center print:hidden">
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className="rounded-full bg-black px-5 py-2 text-[12px] font-bold text-white"
-        >
-          Print 80mm KOT / Bill
-        </button>
+        <KotPrintButton label="Print 80mm KOT / Bill" />
       </div>
     </div>
   )

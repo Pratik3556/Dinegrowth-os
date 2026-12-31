@@ -236,13 +236,26 @@ export function OwnerFloorMap({
   const anyModalOpen =
     showAddZone || showAddTable || orderModalTable !== null || cancelOrderTarget !== null
 
-  // Escape exits Fullscreen Command Mode ONLY when no modal is open
+  // Sync native browser fullscreen (pressing Esc exits automatically & keeps document.body portals visible!)
+  useEffect(() => {
+    const onFsChange = () => {
+      if (!document.fullscreenElement && isFullscreen) {
+        setIsFullscreen(false)
+        setKitchenOpen(false)
+        setActivityOpen(false)
+      }
+    }
+    document.addEventListener('fullscreenchange', onFsChange)
+    return () => document.removeEventListener('fullscreenchange', onFsChange)
+  }, [isFullscreen])
+
+  // Escape exits Fullscreen fallback ONLY when no modal is open
   useEffect(() => {
     if (!isFullscreen || anyModalOpen) return
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !document.fullscreenElement) {
         setIsFullscreen(false)
         setKitchenOpen(false)
         setActivityOpen(false)
@@ -258,7 +271,20 @@ export function OwnerFloorMap({
   function toggleFullscreen() {
     if (!isFullscreen) {
       setIsFullscreen(true)
+      setEditMode(false)
+      setPlacingProp(null)
+      setKitchenOpen(false)
+      setActivityOpen(false)
+      setSelectedEntity(null)
+      if (document.documentElement?.requestFullscreen) {
+        document.documentElement.requestFullscreen().catch(() => {
+          /* CSS fixed inset-0 fallback still fills viewport cleanly */
+        })
+      }
     } else {
+      if (document.fullscreenElement) {
+        document.exitFullscreen().catch(() => {})
+      }
       setIsFullscreen(false)
       setKitchenOpen(false)
       setActivityOpen(false)
@@ -839,7 +865,8 @@ export function OwnerFloorMap({
           : 'rounded-2xl border border-line shadow-[0_14px_40px_rgba(36,21,20,0.06)]',
       )}
     >
-      {/* Top Command Toolbar */}
+      {/* Top Command Toolbar (hidden in pure Fullscreen — only floating Exit button shows!) */}
+      {!isFullscreen ? (
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-paper px-3.5 py-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-[#cde0cc] bg-[#f3f8f2] px-2.5 py-0.5 text-[11px] font-semibold text-[#1f6a32]">
@@ -1110,9 +1137,10 @@ export function OwnerFloorMap({
           </button>
         </div>
       </div>
+      ) : null}
 
       {/* Decor & Floor Surface Bar (ONLY visible in Design & Decor mode) */}
-      {editMode ? (
+      {editMode && !isFullscreen ? (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-paper/60 px-4 py-2">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-ink">
@@ -1213,6 +1241,7 @@ export function OwnerFloorMap({
           cameraCommand={cameraCommand}
           heightClass={isFullscreen ? 'h-full' : 'h-[calc(100vh-230px)] min-h-[500px] max-h-[760px]'}
           showKitchenPass
+          hideHint={isFullscreen}
           onSelectTable={(id) => {
             setActivityOpen(false)
             setSelectedEntity({ type: 'table', id })
@@ -1227,6 +1256,18 @@ export function OwnerFloorMap({
           }
           onPlaceProp={handlePlaceProp}
         />
+
+        {/* Pure Fullscreen: single floating Exit button inside the 3D floor! */}
+        {isFullscreen ? (
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            className="absolute right-4 top-4 z-30 inline-flex h-9 items-center gap-1.5 rounded-full border border-white/25 bg-[#1b1615]/85 px-4 text-[12px] font-semibold text-white shadow-xl backdrop-blur-md transition-transform hover:scale-105 hover:bg-[#1b1615]"
+          >
+            <Minimize2 className="size-3.5" />
+            Exit
+          </button>
+        ) : null}
 
         {/* Left Collapsible Kitchen Pass HUD Drawer */}
         {kitchenOpen ? (
@@ -1641,7 +1682,8 @@ export function OwnerFloorMap({
         ) : null}
       </div>
 
-      {/* Bottom Compact Summary Strip */}
+      {/* Bottom Compact Summary Strip (hidden in pure Fullscreen!) */}
+      {!isFullscreen ? (
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-paper px-4 py-2">
         <div className="flex flex-wrap items-center gap-4">
           <div className="flex items-center gap-2">
@@ -1677,6 +1719,7 @@ export function OwnerFloorMap({
           <strong className="text-ink">{activeZone.name}</strong> · {zoneTables.length} tables · Click Kitchen Pass to manage prep
         </p>
       </div>
+      ) : null}
 
       {/* Add Zone Modal */}
       {showAddZone ? (

@@ -1057,6 +1057,7 @@ export function Floor3DCanvas({
   cameraCommand,
   heightClass = 'h-[580px]',
   showKitchenPass = true,
+  hideHint = false,
   onSelectTable,
   onSelectProp,
   onSelectKitchen,
@@ -1079,6 +1080,7 @@ export function Floor3DCanvas({
   cameraCommand: { kind: 'orbit' | 'top' | 'reset'; seq: number }
   heightClass?: string
   showKitchenPass?: boolean
+  hideHint?: boolean
   onSelectTable: (id: string) => void
   onSelectProp: (id: string) => void
   onSelectKitchen?: () => void
@@ -1099,6 +1101,9 @@ export function Floor3DCanvas({
       pingType?: string
       qrReview?: boolean
     }>
+  >([])
+  const [staffPins, setStaffPins] = useState<
+    Array<{ key: string; name: string; kind: 'runner' | 'waiter'; x: number; y: number }>
   >([])
   const [kitchenPin, setKitchenPin] = useState<{ x: number; y: number; queued: number; preparing: number; ready: number } | null>(null)
 
@@ -1149,6 +1154,11 @@ export function Floor3DCanvas({
   const floorEdgeRef = useRef<THREE.Mesh | null>(null)
   const animatorsRef = useRef<Array<(t: number) => void>>([])
   const liveAnimatorsRef = useRef<Array<(t: number) => void>>([])
+  const elapsedTimeRef = useRef(0)
+  const tripStartsRef = useRef<Map<string, number>>(new Map())
+  const staffAvatarsRef = useRef<
+    Array<{ key: string; name: string; kind: 'runner' | 'waiter'; obj: THREE.Group }>
+  >([])
   const kitchenCountsRef = useRef<{ queued: number; preparing: number; ready: number }>({
     queued: 0,
     preparing: 0,
@@ -1574,6 +1584,7 @@ export function Floor3DCanvas({
     const renderLoop = () => {
       rafId = requestAnimationFrame(renderLoop)
       const t = clock.getElapsedTime()
+      elapsedTimeRef.current = t
 
       if (targetCamRef.current) {
         camera.position.lerp(targetCamRef.current.pos, 0.08)
@@ -1613,6 +1624,26 @@ export function Floor3DCanvas({
               ready: kitchenCountsRef.current.ready,
             })
           }
+        }
+
+        if (staffAvatarsRef.current.length === 0) {
+          setStaffPins((prev) => (prev.length === 0 ? prev : []))
+        } else {
+          const nextStaffPins = staffAvatarsRef.current
+            .map((av) => {
+              proj.set(av.obj.position.x, av.obj.position.y + 1.62, av.obj.position.z)
+              proj.project(camera)
+              if (proj.z >= 1) return null
+              return {
+                key: av.key,
+                name: av.name,
+                kind: av.kind,
+                x: (proj.x * 0.5 + 0.5) * w,
+                y: (-proj.y * 0.5 + 0.5) * h,
+              }
+            })
+            .filter((p): p is { key: string; name: string; kind: 'runner' | 'waiter'; x: number; y: number } => Boolean(p))
+          setStaffPins(nextStaffPins)
         }
 
         if (tablePositionsRef.current.length === 0) {
@@ -1951,26 +1982,47 @@ export function Floor3DCanvas({
     const tableByLabel = new Map(tables.map((t) => [t.label.toLowerCase(), t]))
     const passDoor = new THREE.Vector3(0, 0, -WORLD_D / 2 + 1.0)
     const hostStand = new THREE.Vector3(2.8, 0, WORLD_D / 2 - 1.5)
+    const nowT = elapsedTimeRef.current
+    const activeTripKeys = new Set<string>()
+    const nextStaffAvatars: Array<{ key: string; name: string; kind: 'runner' | 'waiter'; obj: THREE.Group }> = []
 
-    // 1. Sent-to-Kitchen glowing ticket orbs arcing smoothly Table → Kitchen Pass
-    const uniqueQueued = Array.from(new Set(queuedOrders.map((o) => o.tableLabel.toLowerCase())))
-      .map((lbl) => tableByLabel.get(lbl))
-      .filter((t): t is CanvasTable => Boolean(t))
-      .slice(0, 6)
+    const getTripStart = (key: string): number => {
+      activeTripKeys.add(key)
+      const existing = tripStartsRef.current.get(key)
+      if (existing !== undefined) return existing
+      tripStartsRef.current.set(key, nowT)
+      return nowT
+    }
 
-    uniqueQueued.forEach((tbl, idx) => {
+    const shortName = (raw?: string | null, fallback = 'Waiter'): string => {
+      const cleaned = raw?.trim()
+      if (!cleaned) return fallback
+      return cleaned.split(/\s+/)[0]!.slice(0, 14)
+    }
+
+    // 1. Sent-to-Kitchen glowing ticket orbs — arcs Table → Kitchen Pass ONCE (no repeat loop!)
+    const seenQueuedTables = new Set<string>()
+    const queuedSamples = queuedOrders.filter((o) => {
+      const lbl = o.tableLabel.toLowerCase()
+      if (seenQueuedTables.has(lbl) || !tableByLabel.has(lbl)) return false
+      seenQueuedTables.add(lbl)
+      return true
+    }).slice(0, 6)
+
+    queuedSamples.forEach((ord, idx) => {
+      const tbl = tableByLabel.get(ord.tableLabel.toLowerCase())!
+      const tripKey = `ticket:${ord.id}`
+      const startAt = getTripStart(tripKey)
+
       const start = new THREE.Vector3(toWorldX(tbl.layoutX ?? 500), 1.35, toWorldZ(tbl.layoutY ?? 500))
       const end = new THREE.Vector3(passDoor.x + (idx - 1) * 0.4, 1.55, KITCHEN_POS.z + 0.5)
 
-      // Faint dotted arc path line
       const mid = start.clone().lerp(end, 0.5)
       mid.y = 3.2
       const curve = new THREE.QuadraticBezierCurve3(start, mid, end)
       const pathGeo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(20))
-      const pathLine = new THREE.Line(
-        pathGeo,
-        new THREE.LineBasicMaterial({ color: '#f97316', transparent: true, opacity: 0.32 }),
-      )
+      const pathMat = new THREE.LineBasicMaterial({ color: '#f97316', transparent: true, opacity: 0.3 })
+      const pathLine = new THREE.Line(pathGeo, pathMat)
       group.add(pathLine)
 
       const ticketOrb = new THREE.Group()
@@ -1986,78 +2038,125 @@ export function Floor3DCanvas({
       ticketOrb.add(halo)
       group.add(ticketOrb)
 
+      const DURATION = 2.6
       anims.push((t) => {
-        const u = (t * 0.38 + idx * 0.27) % 1
+        const u = Math.min(1, Math.max(0, (t - startAt) / DURATION))
+        if (u >= 1) {
+          ticketOrb.visible = false
+          pathMat.opacity = 0.08
+          return
+        }
         const p = curve.getPoint(u)
         ticketOrb.position.copy(p)
         ticketOrb.rotation.y = t * 2.2
       })
     })
 
-    // 2. Ready orders: animated 3D Waiter/Runner carrying glowing green dish tray from Kitchen Pass → Table!
-    const uniqueReady = Array.from(new Set(readyOrders.map((o) => o.tableLabel.toLowerCase())))
-      .map((lbl) => tableByLabel.get(lbl))
-      .filter((t): t is CanvasTable => Boolean(t))
-      .slice(0, 4)
+    // 2. Ready orders: animated 3D Waiter/Runner carrying dish tray from Kitchen Pass → Table ONCE!
+    const seenReadyTables = new Set<string>()
+    const readySamples = readyOrders.filter((o) => {
+      const lbl = o.tableLabel.toLowerCase()
+      if (seenReadyTables.has(lbl) || !tableByLabel.has(lbl)) return false
+      seenReadyTables.add(lbl)
+      return true
+    }).slice(0, 4)
 
-    uniqueReady.forEach((tbl, idx) => {
+    readySamples.forEach((ord, idx) => {
+      const tbl = tableByLabel.get(ord.tableLabel.toLowerCase())!
+      const tripKey = `runner:${ord.id}`
+      const startAt = getTripStart(tripKey)
+
       const target = new THREE.Vector3(toWorldX(tbl.layoutX ?? 500), 0, toWorldZ(tbl.layoutY ?? 500))
       const dir = target.clone().sub(passDoor).normalize()
-      const stopPoint = target.clone().addScaledVector(dir, -1.25)
+      const stopPoint = target.clone().addScaledVector(dir, -1.28)
 
       const pathGeo = new THREE.BufferGeometry().setFromPoints([
         new THREE.Vector3(passDoor.x, 0.08, passDoor.z),
         new THREE.Vector3(stopPoint.x, 0.08, stopPoint.z),
       ])
-      group.add(
-        new THREE.Line(
-          pathGeo,
-          new THREE.LineBasicMaterial({ color: '#22c55e', transparent: true, opacity: 0.45 }),
-        ),
-      )
+      const pathMat = new THREE.LineBasicMaterial({ color: '#22c55e', transparent: true, opacity: 0.4 })
+      group.add(new THREE.Line(pathGeo, pathMat))
 
       const runner = buildWaiterAvatar('#ffffff', '#1f2937', 'food')
       group.add(runner)
+      nextStaffAvatars.push({
+        key: tripKey,
+        name: shortName(ord.assignedToName, 'Runner'),
+        kind: 'runner',
+        obj: runner,
+      })
 
+      const DURATION = 4.2
       anims.push((t) => {
-        const cycle = (t * 0.22 + idx * 0.33) % 1
-        // Walk from pass → table smoothly, briefly pause, repeat
-        const u = cycle < 0.8 ? cycle / 0.8 : 1
+        const u = Math.min(1, Math.max(0, (t - startAt) / DURATION))
         runner.position.lerpVectors(passDoor, stopPoint, u)
         runner.position.y = u < 1 ? Math.abs(Math.sin(t * 7.5 + idx)) * 0.07 : 0
-        runner.lookAt(stopPoint.x, runner.position.y, stopPoint.z)
+        runner.lookAt(target.x, runner.position.y, target.z)
+        pathMat.opacity = u < 1 ? 0.4 : 0.14
       })
     })
 
-    // 3. Pending verification OR live service pings: Waiter avatar heading to attend table!
-    const attendLabels = Array.from(
-      new Set([
-        ...verifyOrders.map((o) => o.tableLabel.toLowerCase()),
-        ...serviceRequests.map((r) => r.tableLabel.toLowerCase()),
-      ]),
-    )
-      .filter((lbl) => !uniqueReady.some((t) => t.label.toLowerCase() === lbl))
-      .map((lbl) => tableByLabel.get(lbl))
-      .filter((t): t is CanvasTable => Boolean(t))
-      .slice(0, 3)
+    // 3. Pending verification OR live service pings: Waiter avatar walks ONCE to attend table!
+    const attendEntries: Array<{ key: string; tableLabel: string; staffName: string }> = []
+    const seenAttend = new Set<string>(Array.from(seenReadyTables))
 
-    attendLabels.forEach((tbl, idx) => {
+    for (const ord of verifyOrders) {
+      const lbl = ord.tableLabel.toLowerCase()
+      if (seenAttend.has(lbl) || !tableByLabel.has(lbl)) continue
+      seenAttend.add(lbl)
+      attendEntries.push({
+        key: `verify:${ord.id}`,
+        tableLabel: lbl,
+        staffName: shortName(ord.assignedToName, 'Waiter'),
+      })
+    }
+    for (const req of serviceRequests) {
+      const lbl = req.tableLabel.toLowerCase()
+      if (seenAttend.has(lbl) || !tableByLabel.has(lbl)) continue
+      seenAttend.add(lbl)
+      const tableOrder = orders.find(
+        (o) => o.tableLabel.toLowerCase() === lbl && o.status !== 'cancelled' && o.assignedToName,
+      )
+      attendEntries.push({
+        key: `ping:${req.id}`,
+        tableLabel: lbl,
+        staffName: shortName(tableOrder?.assignedToName, 'Waiter'),
+      })
+    }
+
+    attendEntries.slice(0, 3).forEach((entry, idx) => {
+      const tbl = tableByLabel.get(entry.tableLabel)!
+      const startAt = getTripStart(entry.key)
+
       const target = new THREE.Vector3(toWorldX(tbl.layoutX ?? 500), 0, toWorldZ(tbl.layoutY ?? 500))
       const dir = target.clone().sub(hostStand).normalize()
-      const stopPoint = target.clone().addScaledVector(dir, -1.3)
+      const stopPoint = target.clone().addScaledVector(dir, -1.32)
 
       const waiter = buildWaiterAvatar(primaryColor || '#800e16', '#18181b', 'none')
       group.add(waiter)
+      nextStaffAvatars.push({
+        key: entry.key,
+        name: entry.staffName,
+        kind: 'waiter',
+        obj: waiter,
+      })
 
+      const DURATION = 3.8
       anims.push((t) => {
-        const cycle = (t * 0.2 + idx * 0.4) % 1
-        const u = cycle < 0.72 ? cycle / 0.72 : 1
+        const u = Math.min(1, Math.max(0, (t - startAt) / DURATION))
         waiter.position.lerpVectors(hostStand, stopPoint, u)
         waiter.position.y = u < 1 ? Math.abs(Math.sin(t * 6.5 + idx)) * 0.06 : 0
-        waiter.lookAt(stopPoint.x, waiter.position.y, stopPoint.z)
+        waiter.lookAt(target.x, waiter.position.y, target.z)
       })
     })
 
+    // Prune completed trips so future new orders/pings get their own fresh 1-time walk!
+    for (const key of Array.from(tripStartsRef.current.keys())) {
+      if (!activeTripKeys.has(key)) tripStartsRef.current.delete(key)
+    }
+
+    staffAvatarsRef.current = nextStaffAvatars
+    if (nextStaffAvatars.length === 0) setStaffPins([])
     liveAnimatorsRef.current = anims
   }, [orders, serviceRequests, tables, skyMode, primaryColor, showKitchenPass])
 
@@ -2105,6 +2204,22 @@ export function Floor3DCanvas({
             ) : null}
           </button>
         ) : null}
+
+        {staffPins.map((sp) => (
+          <div
+            key={sp.key}
+            style={{ left: `${sp.x}px`, top: `${sp.y}px` }}
+            className={cn(
+              'pointer-events-none absolute flex -translate-x-1/2 -translate-y-full items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-bold shadow-md backdrop-blur-sm',
+              sp.kind === 'runner'
+                ? 'border-[#16a34a] bg-[#16a34a]/95 text-white'
+                : 'border-white/50 bg-[#1c1917]/90 text-white',
+            )}
+          >
+            <span className="leading-none">{sp.kind === 'runner' ? '🍽️' : '👤'}</span>
+            <span>{sp.name}</span>
+          </div>
+        ))}
 
         {pins.map((pin) => {
           const badgeBg =
@@ -2164,14 +2279,16 @@ export function Floor3DCanvas({
         })}
       </div>
 
-      {/* Subtle navigation hint */}
-      <div className="pointer-events-none absolute bottom-3 left-3 rounded-full border border-line bg-white/90 px-3 py-1 text-[10.5px] font-medium text-ink shadow-sm backdrop-blur-sm">
-        {editMode && placingPropKind
-          ? `Click on the floor to place ${placingPropKind}`
-          : editMode
-            ? 'Drag tables or decor to rearrange · Scroll to zoom'
-            : 'Drag to orbit 360° · Right-drag to pan · Scroll to zoom'}
-      </div>
+      {/* Subtle navigation hint (hidden in pure fullscreen mode!) */}
+      {!hideHint ? (
+        <div className="pointer-events-none absolute bottom-3 left-3 rounded-full border border-line bg-white/90 px-3 py-1 text-[10.5px] font-medium text-ink shadow-sm backdrop-blur-sm">
+          {editMode && placingPropKind
+            ? `Click on the floor to place ${placingPropKind}`
+            : editMode
+              ? 'Drag tables or decor to rearrange · Scroll to zoom'
+              : 'Drag to orbit 360° · Right-drag to pan · Scroll to zoom'}
+        </div>
+      ) : null}
     </div>
   )
 }
