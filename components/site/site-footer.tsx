@@ -1,6 +1,7 @@
 import Image from 'next/image'
 import Link from 'next/link'
-import { Globe, MessageCircle, Phone } from 'lucide-react'
+import { Globe, Phone } from 'lucide-react'
+import { WhatsAppIcon } from '@/components/ui/whatsapp-icon'
 import type { PublicRestaurantView } from '@/lib/services/public'
 import type { RestaurantSocialLinks } from '@/lib/branding'
 import { formatPhoneDisplay } from '@/lib/phone'
@@ -67,7 +68,7 @@ export function SiteFooter({
             <Phone className="size-4" aria-hidden="true" /> Call
           </a>
           <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="dg-btn bg-white text-ink hover:bg-paper">
-            <MessageCircle className="size-4" aria-hidden="true" /> WhatsApp
+            <WhatsAppIcon className="size-4" /> WhatsApp
           </a>
         </div>
       </div>

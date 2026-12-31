@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import useSWR from 'swr'
 import { DatePicker } from '@/components/ui/date-picker'
+import { WhatsAppIcon } from '@/components/ui/whatsapp-icon'
 import { formatTimeLabel } from '@/lib/format'
 
 export type BookingDateOption = { value: string; weekday: string; day: string; month: string }
@@ -195,7 +196,7 @@ export function BookingDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1e100f]/45 p-4 backdrop-blur-[2px]">
+    <div className="fixed inset-0 z-[120] flex items-end justify-center bg-black/45 backdrop-blur-md sm:items-center sm:p-4">
       <button
         type="button"
         aria-label="Close booking dialog"
@@ -208,9 +209,14 @@ export function BookingDialog({
         role="dialog"
         aria-modal="true"
         aria-labelledby="booking-dialog-title"
-        className="dg-card relative z-10 flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden bg-white shadow-[0_24px_64px_rgba(30,16,15,0.22)]"
+        className="dg-sheet-up relative z-10 flex max-h-[80dvh] w-full flex-col overflow-hidden rounded-t-[28px] border border-line bg-white shadow-[0_-16px_48px_rgba(0,0,0,0.28)] sm:max-h-[88dvh] sm:max-w-lg sm:rounded-2xl sm:shadow-[0_24px_64px_rgba(30,16,15,0.22)]"
       >
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-5 py-4">
+        {/* Mobile bottom-sheet grab handle */}
+        <div className="flex shrink-0 justify-center pt-2.5 sm:hidden" aria-hidden="true">
+          <span className="h-1 w-10 rounded-full bg-neutral-300 dark:bg-neutral-600" />
+        </div>
+
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-5 pb-3.5 pt-3 sm:py-4">
           <div>
             <p className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-muted">Book a table</p>
             <p className="font-display text-[22px] leading-tight text-ink">{restaurantName}</p>
@@ -227,7 +233,7 @@ export function BookingDialog({
           </button>
         </div>
 
-        <div className="no-scrollbar flex-1 overflow-y-auto px-5 py-5">
+        <div className="no-scrollbar flex-1 overflow-y-auto px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-5">
           {confirmed ? (
             <div className="py-4 text-center">
               <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-green">
@@ -334,7 +340,11 @@ export function BookingDialog({
                   </div>
                   <p className="mt-2 text-[12px] text-muted">
                     Up to {maxPartySize} guests online. Larger groups?{' '}
-                    <a href={`https://wa.me/${phone.replace(/\D/g, '')}`} className="font-semibold text-red underline underline-offset-4">
+                    <a
+                      href={`https://wa.me/${phone.replace(/\D/g, '')}`}
+                      className="inline-flex items-center gap-1.5 font-semibold text-red underline underline-offset-4"
+                    >
+                      <WhatsAppIcon className="size-4" />
                       Message us on WhatsApp
                     </a>
                     .

@@ -2,8 +2,9 @@
 
 import { useMemo, useState } from 'react'
 import Image from 'next/image'
-import { Clock, MapPin, MessageCircle, Phone, Search } from 'lucide-react'
+import { Clock, MapPin, Phone, Search } from 'lucide-react'
 import { DietBadge } from '@/components/ui/diet-badge'
+import { WhatsAppIcon } from '@/components/ui/whatsapp-icon'
 import { BookingDialog, type BookingDateOption } from '@/components/site/booking-dialog'
 import { formatInr } from '@/lib/format'
 import { formatPhoneDisplay } from '@/lib/phone'
@@ -186,7 +187,7 @@ export function SiteExperience({
                 Book a table
               </button>
               <a href={whatsappHref} target="_blank" rel="noopener noreferrer" className="dg-btn dg-btn-soft">
-                <MessageCircle className="size-4" aria-hidden="true" />
+                <WhatsAppIcon className="size-4" />
                 WhatsApp us
               </a>
               {restaurant.googleMapsUrl ? (
@@ -401,7 +402,7 @@ export function SiteExperience({
               rel="noopener noreferrer"
               className="dg-btn dg-btn-soft flex-1 sm:flex-none"
             >
-              <MessageCircle className="size-4" aria-hidden="true" />
+              <WhatsAppIcon className="size-4" />
               <span>WhatsApp</span>
             </a>
             <button

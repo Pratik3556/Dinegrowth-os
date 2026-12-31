@@ -48,17 +48,21 @@ function UpiAppIcon({ id }: { id: UpiAppOption['id'] }) {
       )
     case 'cred':
       return (
-        <span className="dg-keep-light flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#111111] text-white shadow-xs">
+        <span
+          className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-neutral-800 bg-[#111111] shadow-xs"
+          style={{ backgroundColor: '#111111', color: '#ffffff' }}
+        >
           <svg
             xmlns="http://www.w3.org/2000/svg"
             viewBox="0 0 48 48"
+            width="48"
+            height="48"
             className="size-7"
             aria-hidden="true"
-            style={{ color: '#ffffff' }}
           >
-            <path d="M8 5h32v28L24 43 8 33V5z" fill="none" stroke="currentColor" strokeWidth="2.5" />
-            <path d="M14 11h20v17l-10 6-10-6V11z" fill="none" stroke="currentColor" strokeWidth="2.5" />
-            <path d="M29 17H19v7l5 3 5-3" fill="none" stroke="currentColor" strokeWidth="2.5" />
+            <path d="M8 5h32v28L24 43 8 33V5z" fill="none" stroke="#FFFFFF" strokeWidth="2.5" />
+            <path d="M14 11h20v17l-10 6-10-6V11z" fill="none" stroke="#FFFFFF" strokeWidth="2.5" />
+            <path d="M29 17H19v7l5 3 5-3" fill="none" stroke="#FFFFFF" strokeWidth="2.5" />
           </svg>
         </span>
       )

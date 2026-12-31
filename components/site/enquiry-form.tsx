@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { DatePicker } from '@/components/ui/date-picker'
 import { SelectMenu } from '@/components/ui/select-menu'
+import { WhatsAppIcon } from '@/components/ui/whatsapp-icon'
 
 const KINDS = ['Private dining', 'Catering', 'Large party', 'Corporate event', 'Other']
 
@@ -83,8 +84,9 @@ export function EnquirySection({
             href={whatsappHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="mt-5 inline-flex text-[14px] font-bold text-red underline underline-offset-4"
+            className="mt-5 inline-flex items-center gap-1.5 text-[14px] font-bold text-red underline underline-offset-4"
           >
+            <WhatsAppIcon className="size-4" />
             Prefer WhatsApp? Message us directly →
           </a>
         </div>

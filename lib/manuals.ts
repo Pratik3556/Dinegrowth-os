@@ -17,15 +17,16 @@ export type RoleManual = {
 }
 
 export const QUICK_SEARCH_TOPICS = [
+  'UPI QR',
+  'Pay bill',
   'Reset QR',
   'Cancel order',
   'Table PIN',
   'Thermal bill',
   'Paid bill refund',
   '86 stock',
-  'Shifts & breaks',
+  'Split tender',
   '3D Floor Map',
-  'Add table',
   'Review portal',
 ] as const
 
@@ -111,6 +112,17 @@ export const ROLE_MANUALS: Record<MemberRole, RoleManual> = {
           'Open Finances to view dine-in revenue, GST collected, payment-mode split (UPI/Cash/Card), manual expenses/income, and net profit after bill adjustments.',
           'Table bills & KOTs print cleanly on 80mm thermal printers in crisp black-on-white regardless of Light, Matte Dark, or Matte Black mode.',
           'Manage your DineGrowth plan, GSTIN, and invoice details under Billing.',
+        ],
+      },
+      {
+        heading: '8. UPI Merchant QR & Payment Integrations',
+        keywords: ['upi', 'payment', 'qr', 'gpay', 'phonepe', 'paytm', 'bhim', 'amazon pay', 'cred', 'split', 'fallback', 'razorpay'],
+        steps: [
+          'Open Payments to upload your existing merchant UPI QR (Google Pay, PhonePe, Paytm, BharatPe, or bank QR). Details are read privately right in your browser.',
+          'Verify the detected UPI ID and merchant display name, tick the confirmation box, and click Save payment configuration (all other gateways are marked Coming soon).',
+          'When staff attends a bill request (or clicks Send Payment QR on the Bill page), the table QR automatically displays the exact amount QR plus a bottom-sheet UPI app picker (Google Pay, PhonePe, Paytm, BHIM, Amazon Pay, CRED).',
+          'Guests who go back to browse the menu or orders can tap Pay now / Pay bill anytime on Home, the active order card, or Profile.',
+          'When staff confirms receipt and marks the bill Paid (single mode or split UPI/Cash/Card tender), the table QR switches to the 5-minute Review portal before resetting for the next guests.',
         ],
       },
     ],
@@ -202,7 +214,7 @@ export const ROLE_MANUALS: Record<MemberRole, RoleManual> = {
           'When a guest scans the table QR, they see your restaurant logo/cover and a 4-digit dining PIN prompt.',
           'Share the live 4-digit PIN shown in the badge at the top of your Waiter Portal.',
           'Once entered, their order arrives in Awaiting verification and the bell rings continuously until handled.',
-          'Until the bill is marked Paid, re-scanning that table QR keeps the same guest details and full order history so they can track or add more rounds.',
+          'Guests use the 4-tab mobile menu (Home, Menu, Cart, Profile). Their saved visit history stays private to the phone used to place the order — nobody can look up another guest’s orders by phone number.',
         ],
       },
       {
@@ -222,7 +234,8 @@ export const ROLE_MANUALS: Record<MemberRole, RoleManual> = {
         steps: [
           'Tap Bill on a reserved table to view the 80mm thermal-ready receipt (always prints crisp black-on-white even in dark mode).',
           'Before closing, apply any Discount, Tip, or Split count and tap Apply Discount / Tip / Split.',
-          'You can only tap Mark Paid after ALL non-cancelled orders for that table are served.',
+          'When you mark a bill request attended (or tap Send Payment QR on the Bill page), the guest’s table QR automatically switches to the UPI QR & app-picker payment screen. If they return to the menu, Pay bill remains available on Home until payment is confirmed.',
+          'You can only tap Mark Paid after ALL non-cancelled orders for that table are served. Use Single mode (UPI / Cash / Card) or Split tender when guests pay across multiple methods.',
           'Once marked Paid, the guest’s browser automatically redirects to your Review portal, and that table’s QR acts as a Review QR for 5 minutes before resetting automatically.',
           'If new guests sit right away, tap Reset QR directly on the table card in the Waiter Portal Live Floor Map (or on the bill page) to reopen ordering immediately.',
         ],
@@ -412,6 +425,25 @@ export const SHARED_TROUBLESHOOTING: Array<{
     steps: [
       'Waiters can cancel orders before cooking starts by picking a reason from the dropdown.',
       'Once Kitchen taps Start preparing, cancelling/voiding requires an Owner or Manager (who can also mark prepared food as waste so it does not restock).',
+    ],
+  },
+  {
+    problem: 'Guest says "Pay bill" is not visible on their QR menu',
+    keywords: ['pay bill', 'upi', 'payment qr', 'qr not showing', 'pay now', 'home'],
+    roles: ['owner', 'manager', 'waiter', 'host'],
+    steps: [
+      'First confirm UPI Merchant QR is enabled and saved inside Payments.',
+      'The Pay bill option only appears after staff marks the table’s bill request as Done / attended — or taps Send Payment QR on the Bill page.',
+      'Once enabled, the guest sees the UPI QR immediately and can reopen it anytime from Home (Pay now / Pay bill), their active order card, or Profile.',
+    ],
+  },
+  {
+    problem: 'Guest cannot look up older orders by typing their phone number',
+    keywords: ['history', 'older orders', 'phone', 'lookup', 'privacy'],
+    roles: ['owner', 'manager', 'waiter', 'host'],
+    steps: [
+      'For guest privacy, nobody can load order history by typing a phone number in the QR app.',
+      'Each guest’s Profile → Older orders automatically shows only orders genuinely placed from that same phone.',
     ],
   },
   {

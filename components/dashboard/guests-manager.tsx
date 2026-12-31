@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { DatePicker } from '@/components/ui/date-picker'
 import { Modal } from '@/components/ui/modal'
 import { SelectMenu } from '@/components/ui/select-menu'
+import { WhatsAppIcon } from '@/components/ui/whatsapp-icon'
 import { ActionButton } from '@/components/dashboard/action-button'
 import { GUEST_TAGS, daysUntilAnnual, matchesSegment, type GuestSegmentKey } from '@/lib/guests'
 import { deleteGuest, importGuestsCsv, saveGuest, type ImportResult } from '@/lib/actions/guests'
@@ -717,6 +718,7 @@ export function GuestsManager({
                   rel="noopener noreferrer"
                   className="dg-btn dg-btn-outline dg-btn-sm"
                 >
+                  <WhatsAppIcon className="size-3.5" />
                   WhatsApp
                 </a>
               </div>

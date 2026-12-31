@@ -1,8 +1,9 @@
 import Link from 'next/link'
 import { headers } from 'next/headers'
 import { and, asc, desc, eq } from 'drizzle-orm'
-import { BookOpen, MessageCircle, Phone } from 'lucide-react'
+import { BookOpen, Phone } from 'lucide-react'
 import { PageHeader } from '@/components/ui/brand'
+import { WhatsAppIcon } from '@/components/ui/whatsapp-icon'
 import { DatePicker } from '@/components/ui/date-picker'
 import { TablePinBadge } from '@/components/dashboard/table-pin-badge'
 import { ShiftBreakBar } from '@/components/dashboard/shift-break-bar'
@@ -340,7 +341,7 @@ export default async function BookingsPage({
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1.5 font-semibold hover:text-red"
                           >
-                            <MessageCircle className="size-3.5" aria-hidden="true" />
+                            <WhatsAppIcon className="size-3.5" />
                             WhatsApp guest
                           </a>
                           <span className="text-muted">Ref {booking.code}</span>
@@ -478,7 +479,7 @@ export default async function BookingsPage({
                       rel="noopener noreferrer"
                       className="dg-btn dg-btn-soft dg-btn-sm"
                     >
-                      <MessageCircle className="size-3.5" aria-hidden="true" /> Reply on WhatsApp
+                      <WhatsAppIcon className="size-3.5" /> Reply on WhatsApp
                     </a>
                   </div>
                 </article>
