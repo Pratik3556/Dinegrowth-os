@@ -26,6 +26,9 @@ importers:
       '@neondatabase/serverless':
         specifier: ^1.2.2
         version: 1.2.2
+      '@thesvg/react':
+        specifier: ^4.1.11
+        version: 4.1.11(react@19.2.4)
       '@vercel/analytics':
         specifier: 1.6.1
         version: 1.6.1(next@16.4.6(@babel/core@7.29.7(supports-color@10.2.2))(@types/node@24.10.4)(react-dom@19.2.4(react@19.2.4))(react@19.2.4))(react@19.2.4)
@@ -1915,6 +1918,12 @@ packages:
 
   '@tailwindcss/postcss@4.3.3':
     resolution: {integrity: sha512-JTSZZGQi1AyKirbLN3azmjVzef92tcX7h+iSqPdaeStyFpGpDlKvvpxeOE8njhbUanbRwr3z8DyzhICWnMtQeg==}
+
+  '@thesvg/react@4.1.11':
+    resolution: {integrity: sha512-wq7Wf2QbXowEkkGR224zah2h93w7fgV+SozBZKnh41JccS43fNCsJrJjje7xExQ/r3FeqgslbJj40CcqaDIdWA==}
+    engines: {node: '>=18'}
+    peerDependencies:
+      react: '>=18'
 
   '@ts-morph/common@0.27.0':
     resolution: {integrity: sha512-Wf29UqxWDpc+i61k3oIOzcUfQt79PIT9y/MWfAGlrkjg6lBC1hwDECLXPVJAhWjiGbfBCxZd65F/LIZF3+jeJQ==}
@@ -5750,6 +5759,10 @@ snapshots:
       '@tailwindcss/oxide': 4.3.3
       postcss: 8.5.32
       tailwindcss: 4.3.3
+
+  '@thesvg/react@4.1.11(react@19.2.4)':
+    dependencies:
+      react: 19.2.4
 
   '@ts-morph/common@0.27.0':
     dependencies:
