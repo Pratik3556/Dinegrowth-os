@@ -177,7 +177,7 @@ export function DineInTableExperience({
   const [pastOrders, setPastOrders] = useState<PastOrder[]>([])
   const [historyLoading, setHistoryLoading] = useState(false)
   const [historyError, setHistoryError] = useState('')
-  const [historyLoadedPhone, setHistoryLoadedPhone] = useState('')
+  const [historyLoaded, setHistoryLoaded] = useState(false)
 
   const [cart, setCart] = useState<Record<string, CartEntry>>({})
   const [modModalItem, setModModalItem] = useState<MenuItemView | null>(null)
@@ -202,54 +202,46 @@ export function DineInTableExperience({
   const [pingMsg, setPingMsg] = useState('')
   const [sessionPaid, setSessionPaid] = useState(false)
 
-  const fetchGuestHistory = useCallback(
-    async (phoneOverride?: string) => {
-      const digits = (phoneOverride ?? guestPhone).replace(/\D/g, '')
-      if (!pinVerified || digits.length < 10) return
-      setHistoryLoading(true)
-      setHistoryError('')
-      try {
-        const res = await fetch(
-          `/api/public/${restaurant.slug}/orders?history=1&phone=${encodeURIComponent(digits)}`,
-          { cache: 'no-store' },
-        )
-        const data = (await res.json().catch(() => ({}))) as {
-          ok?: boolean
-          error?: string
-          todayOrders?: TrackedOrder[]
-          pastOrders?: PastOrder[]
-        }
-        if (!res.ok || !data.ok) {
-          setHistoryError(data.error ?? 'Could not load order history.')
-          return
-        }
-        if (Array.isArray(data.todayOrders) && data.todayOrders.length > 0) {
-          setSessionOrders((prev) => {
-            const seen = new Set(prev.map((o) => o.orderNumber))
-            const merged = [...prev]
-            for (const ord of data.todayOrders!) {
-              if (!seen.has(ord.orderNumber)) merged.push(ord)
-            }
-            return merged
-          })
-        }
-        setPastOrders(Array.isArray(data.pastOrders) ? data.pastOrders : [])
-        setHistoryLoadedPhone(digits)
-      } catch {
-        setHistoryError('Could not load older orders right now.')
-      } finally {
-        setHistoryLoading(false)
+  const fetchGuestHistory = useCallback(async () => {
+    setHistoryLoading(true)
+    setHistoryError('')
+    try {
+      const res = await fetch(`/api/public/${restaurant.slug}/orders?history=1`, {
+        cache: 'no-store',
+      })
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        error?: string
+        todayOrders?: TrackedOrder[]
+        pastOrders?: PastOrder[]
       }
-    },
-    [guestPhone, pinVerified, restaurant.slug],
-  )
+      if (!res.ok || !data.ok) {
+        setHistoryError(data.error ?? 'Could not load order history.')
+        return
+      }
+      if (Array.isArray(data.todayOrders) && data.todayOrders.length > 0) {
+        setSessionOrders((prev) => {
+          const seen = new Set(prev.map((o) => o.orderNumber))
+          const merged = [...prev]
+          for (const ord of data.todayOrders!) {
+            if (!seen.has(ord.orderNumber)) merged.push(ord)
+          }
+          return merged
+        })
+      }
+      setPastOrders(Array.isArray(data.pastOrders) ? data.pastOrders : [])
+      setHistoryLoaded(true)
+    } catch {
+      setHistoryError('Could not load older orders right now.')
+    } finally {
+      setHistoryLoading(false)
+    }
+  }, [restaurant.slug])
 
   useEffect(() => {
-    const digits = guestPhone.replace(/\D/g, '')
-    if (!pinVerified || activeTab !== 'profile' || digits.length < 10) return
-    if (historyLoadedPhone === digits) return
-    void fetchGuestHistory(digits)
-  }, [activeTab, fetchGuestHistory, guestPhone, historyLoadedPhone, pinVerified])
+    if (activeTab !== 'profile' || historyLoaded) return
+    void fetchGuestHistory()
+  }, [activeTab, fetchGuestHistory, historyLoaded])
 
   const allMenuItemsById = useMemo(() => {
     const map = new Map<string, MenuItemView>()
@@ -1610,22 +1602,18 @@ export function DineInTableExperience({
                   </div>
                 </div>
 
-                {/* Quick phone lookup to load previous orders */}
-                <div className="mt-3 flex gap-2">
-                  <input
-                    type="tel"
-                    inputMode="tel"
-                    value={guestPhone}
-                    onChange={(e) => setGuestPhone(e.target.value)}
-                    placeholder="Enter 10-digit mobile for past orders"
-                    className="dg-input py-2 text-[13px]"
-                  />
+                <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-line bg-paper px-3 py-2 text-[11.5px] text-muted">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Lock className="size-3.5 shrink-0" />
+                    Private to orders placed on this phone
+                  </span>
                   <button
                     type="button"
+                    disabled={historyLoading}
                     onClick={() => void fetchGuestHistory()}
-                    className="dg-btn dg-btn-outline dg-btn-sm shrink-0"
+                    className="shrink-0 font-semibold text-ink underline underline-offset-4 hover:opacity-80 disabled:opacity-50"
                   >
-                    {historyLoading ? 'Loading…' : 'Load'}
+                    {historyLoading ? 'Refreshing…' : 'Refresh'}
                   </button>
                 </div>
               </section>
@@ -1757,12 +1745,10 @@ export function DineInTableExperience({
                   <div className="dg-card px-5 py-10 text-center">
                     <History className="mx-auto size-7 text-muted/60" />
                     <p className="mt-2 text-[14.5px] font-semibold text-ink">
-                      {guestPhone.replace(/\D/g, '').length < 10
-                        ? 'Enter your mobile number above'
-                        : 'No earlier orders found'}
+                      {pastOrders.length === 0 ? 'No earlier orders on this device yet' : 'No earlier orders found'}
                     </p>
                     <p className="mt-1 text-[12.5px] text-muted">
-                      Returning guests can view past visits and reorder dishes in one tap.
+                      Orders you place from this phone are saved privately here for quick reordering on your next visit.
                     </p>
                   </div>
                 ) : (

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildUpiAppLinks,
   buildUpiPayUri,
   parseUpiUri,
   paymentConfigSchema,
   sanitizeSplitPayments,
   sumSplitPayments,
 } from '@/lib/upi'
+import { signTableOrderHistory, verifyTableOrderHistory } from '@/lib/table-pin'
 import { TABLE_QR_REVIEW_WINDOW_MS, resolveTableQrMode } from '@/lib/table-qr-mode'
 
 describe('UPI parser & URI builder', () => {
@@ -110,5 +112,39 @@ describe('Dynamic Table QR Menu → Payment → Review → Reset cycle', () => {
     const split = sanitizeSplitPayments({ upiInr: 400, cashInr: 250, cardInr: 0 })
     expect(split).toEqual({ upiInr: 400, cashInr: 250 })
     expect(sumSplitPayments(split)).toBe(650)
+  })
+
+  it('builds app-specific UPI deep links for reputed Indian payment apps', () => {
+    const links = buildUpiAppLinks({
+      upiId: 'bistro@okhdfcbank',
+      merchantName: 'Bistro Nine',
+      amountInr: 966,
+      note: 'Table T8 Bill',
+      transactionRef: 'ORD-T8',
+    })
+    const ids = links.map((l) => l.id)
+    expect(ids).toEqual(['gpay', 'phonepe', 'paytm', 'bhim', 'amazonpay', 'cred', 'other'])
+    expect(links.find((l) => l.id === 'gpay')?.href.startsWith('tez://upi/pay?')).toBe(true)
+    expect(links.find((l) => l.id === 'phonepe')?.href.startsWith('phonepe://pay?')).toBe(true)
+    expect(links.find((l) => l.id === 'paytm')?.href.startsWith('paytmmp://pay?')).toBe(true)
+    expect(links.find((l) => l.id === 'bhim')?.href.startsWith('bhim://upi/pay?')).toBe(true)
+    expect(links.find((l) => l.id === 'amazonpay')?.href.startsWith('amazonpay://upi/pay?')).toBe(true)
+    expect(links.find((l) => l.id === 'cred')?.href.startsWith('credpay://upi/pay?')).toBe(true)
+    expect(links.find((l) => l.id === 'other')?.href.startsWith('upi://pay?')).toBe(true)
+    for (const link of links) {
+      expect(link.href).toContain('am=966.00')
+      expect(link.href).toContain('pa=bistro%40okhdfcbank')
+    }
+  })
+
+  it('signs and verifies device-scoped guest order history cookies safely', () => {
+    const cookie = signTableOrderHistory('rest-1', ['ORD-ABC12', 'ord-def34', 'ORD-ABC12'])
+    expect(verifyTableOrderHistory(cookie, 'rest-1')).toEqual(['ORD-ABC12', 'ORD-DEF34'])
+    // Tenant mismatch must fail closed
+    expect(verifyTableOrderHistory(cookie, 'rest-2')).toEqual([])
+    // Tampered payload must fail closed
+    expect(verifyTableOrderHistory(`${cookie}x`, 'rest-1')).toEqual([])
+    // Expired cookie must fail closed
+    expect(verifyTableOrderHistory(cookie, 'rest-1', Date.now() + 200 * 86_400_000)).toEqual([])
   })
 })

@@ -152,10 +152,10 @@ export function TableBillActions({
     <div className="mt-5 grid gap-3 font-sans print:hidden">
       {/* Discount / Tip / Split Controls */}
       {!done ? (
-        <div className="grid gap-2.5 rounded-xl border border-line bg-paper/60 p-3 text-[11.5px]">
+        <div className="grid gap-2.5 overflow-hidden rounded-xl border border-neutral-300 bg-neutral-50 p-3 text-[11.5px]">
           <div className="grid grid-cols-2 gap-2">
-            <label className="grid gap-1">
-              <span className="font-semibold text-muted">Discount (₹)</span>
+            <label className="grid min-w-0 gap-1">
+              <span className="font-semibold text-neutral-600">Discount (₹)</span>
               <input
                 type="number"
                 min={0}
@@ -163,23 +163,23 @@ export function TableBillActions({
                 value={discountInr || ''}
                 onChange={(e) => setDiscountInr(Math.max(0, Number(e.target.value) || 0))}
                 placeholder="0"
-                className="h-8 rounded-lg border border-line bg-white px-2 font-mono text-[12px] text-ink outline-none"
+                className="h-8 w-full min-w-0 rounded-lg border border-neutral-300 bg-white px-2 font-mono text-[12px] text-black outline-none placeholder:text-neutral-400 focus:border-black"
               />
             </label>
-            <label className="grid gap-1">
-              <span className="font-semibold text-muted">Reason</span>
+            <label className="grid min-w-0 gap-1">
+              <span className="font-semibold text-neutral-600">Reason</span>
               <input
                 value={discountLabel}
                 onChange={(e) => setDiscountLabel(e.target.value)}
                 placeholder="VIP / 10%"
                 maxLength={40}
-                className="h-8 rounded-lg border border-line bg-white px-2 text-[12px] text-ink outline-none"
+                className="h-8 w-full min-w-0 rounded-lg border border-neutral-300 bg-white px-2 text-[12px] text-black outline-none placeholder:text-neutral-400 focus:border-black"
               />
             </label>
           </div>
 
           <div className="grid gap-1">
-            <span className="font-semibold text-muted">Tip / Gratuity</span>
+            <span className="font-semibold text-neutral-600">Tip / Gratuity</span>
             <div className="flex flex-wrap items-center gap-1">
               {[0, 50, 100, 200].map((amt) => (
                 <button
@@ -188,8 +188,8 @@ export function TableBillActions({
                   onClick={() => setTipInr(amt)}
                   className={
                     tipInr === amt
-                      ? 'rounded-md bg-ink px-2 py-1 text-[11px] font-semibold text-white'
-                      : 'rounded-md border border-line bg-white px-2 py-1 text-[11px] font-medium text-ink hover:border-ink/30'
+                      ? 'rounded-md border border-black bg-black px-2 py-1 text-[11px] font-semibold text-white'
+                      : 'rounded-md border border-neutral-300 bg-white px-2 py-1 text-[11px] font-medium text-black hover:border-black/60'
                   }
                 >
                   {amt === 0 ? 'None' : `₹${amt}`}
@@ -201,35 +201,35 @@ export function TableBillActions({
                 value={tipInr || ''}
                 onChange={(e) => setTipInr(Math.max(0, Number(e.target.value) || 0))}
                 placeholder="Custom"
-                className="h-7 w-16 rounded-md border border-line bg-white px-1.5 font-mono text-[11px] text-ink outline-none"
+                className="h-7 w-16 min-w-0 rounded-md border border-neutral-300 bg-white px-1.5 font-mono text-[11px] text-black outline-none placeholder:text-neutral-400 focus:border-black"
               />
             </div>
           </div>
 
-          <div className="flex items-center justify-between gap-2 border-t border-line/70 pt-2">
-            <span className="inline-flex items-center gap-1 font-semibold text-muted">
+          <div className="flex items-center justify-between gap-2 border-t border-neutral-200 pt-2">
+            <span className="inline-flex items-center gap-1 font-semibold text-neutral-600">
               <Users className="size-3.5" /> Split bill
             </span>
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setSplitCount((n) => Math.max(1, n - 1))}
-                className="size-6 rounded border border-line bg-white font-bold text-ink"
+                className="size-6 rounded border border-neutral-300 bg-white font-bold text-black hover:border-black"
               >
                 −
               </button>
-              <span className="w-6 text-center font-mono font-semibold text-ink">{splitCount}</span>
+              <span className="w-6 text-center font-mono font-semibold text-black">{splitCount}</span>
               <button
                 type="button"
                 onClick={() => setSplitCount((n) => Math.min(30, n + 1))}
-                className="size-6 rounded border border-line bg-white font-bold text-ink"
+                className="size-6 rounded border border-neutral-300 bg-white font-bold text-black hover:border-black"
               >
                 +
               </button>
             </div>
           </div>
           {splitCount > 1 ? (
-            <p className="text-center text-[11.5px] font-semibold text-ink">
+            <p className="text-center text-[11.5px] font-semibold text-black">
               {formatInr(perPerson)} per person ({splitCount} guests)
             </p>
           ) : null}
@@ -238,7 +238,7 @@ export function TableBillActions({
             type="button"
             disabled={savingAdj}
             onClick={saveAdjustments}
-            className="h-7.5 w-full rounded-lg border border-line bg-white text-[11.5px] font-semibold text-ink hover:border-ink/40 disabled:opacity-50"
+            className="h-8 w-full rounded-lg border border-neutral-300 bg-white text-[11.5px] font-semibold text-black hover:border-black disabled:opacity-50"
           >
             {savingAdj ? 'Saving…' : 'Apply Discount / Tip / Split'}
           </button>
@@ -310,7 +310,7 @@ export function TableBillActions({
         </div>
       ) : (
         <div className="grid gap-2">
-          <div className="grid grid-cols-2 gap-1 rounded-full border border-black/15 bg-neutral-100 p-0.5 text-[11px] font-semibold">
+          <div className="grid grid-cols-2 gap-1 rounded-full border border-neutral-300 bg-neutral-100 p-0.5 text-[11px] font-semibold">
             <button
               type="button"
               onClick={() => setTenderMode('single')}

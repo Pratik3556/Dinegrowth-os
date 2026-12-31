@@ -23,7 +23,12 @@ import {
   DEMO_TABLE_PIN,
   isDemoSlug,
 } from '@/lib/demo-outlet'
-import { tablePinCookieName, verifyTablePinProof } from '@/lib/table-pin'
+import {
+  tableOrderHistoryCookieName,
+  tablePinCookieName,
+  verifyTableOrderHistory,
+  verifyTablePinProof,
+} from '@/lib/table-pin'
 import { readTableQrStateMap, resolveTableQrMode } from '@/lib/table-qr-mode'
 import { readPaymentConfig, toPublicPaymentConfig } from '@/lib/upi'
 
@@ -189,11 +194,19 @@ export default async function DineInTablePage({
         .filter((o) => o.status !== 'cancelled')
         .reduce((sum, o) => sum + o.totalInr, 0)
 
+      const ownedOrderNumbers = new Set(
+        verifyTableOrderHistory(
+          jar.get(tableOrderHistoryCookieName(restaurant.id))?.value,
+          restaurant.id,
+        ),
+      )
+      const isSameDevice = sessOrders.some((o) => ownedOrderNumbers.has(o.orderNumber))
+
       initialActiveSession = {
         sessionId: openSession.id,
         tableLabel: openSession.tableLabel,
-        guestName: openSession.guestName ?? '',
-        guestPhone: openSession.guestPhone ?? '',
+        guestName: isSameDevice ? (openSession.guestName ?? '') : '',
+        guestPhone: isSameDevice ? (openSession.guestPhone ?? '') : '',
         sessionStatus: openSession.status,
         billTotalInr,
         orders: sessOrders.map((o) => ({

@@ -240,6 +240,97 @@ export function buildUpiPayUri(input: {
   return `upi://pay?${params.toString()}`
 }
 
+export type UpiAppOption = {
+  id: 'gpay' | 'phonepe' | 'paytm' | 'bhim' | 'amazonpay' | 'cred' | 'other'
+  name: string
+  short: string
+  bg: string
+  fg: string
+  subtitle: string
+  href: string
+}
+
+/**
+ * Generates app-specific deep links for reputed Indian UPI apps so mobile browsers
+ * open the guest's chosen payment app instead of defaulting to WhatsApp / random handlers.
+ */
+export function buildUpiAppLinks(input: {
+  upiId: string
+  merchantName?: string | null
+  merchantCode?: string | null
+  amountInr?: number | null
+  note?: string | null
+  transactionRef?: string | null
+}): UpiAppOption[] {
+  const generic = buildUpiPayUri(input)
+  const query = generic.slice('upi://pay?'.length)
+  return [
+    {
+      id: 'gpay',
+      name: 'Google Pay',
+      short: 'G',
+      bg: '#1a73e8',
+      fg: '#ffffff',
+      subtitle: 'GPay UPI',
+      href: `tez://upi/pay?${query}`,
+    },
+    {
+      id: 'phonepe',
+      name: 'PhonePe',
+      short: 'Pe',
+      bg: '#5f259f',
+      fg: '#ffffff',
+      subtitle: 'PhonePe UPI',
+      href: `phonepe://pay?${query}`,
+    },
+    {
+      id: 'paytm',
+      name: 'Paytm',
+      short: 'P',
+      bg: '#00baf2',
+      fg: '#042a43',
+      subtitle: 'Paytm UPI',
+      href: `paytmmp://pay?${query}`,
+    },
+    {
+      id: 'bhim',
+      name: 'BHIM',
+      short: 'B',
+      bg: '#e56f1a',
+      fg: '#ffffff',
+      subtitle: 'NPCI BHIM',
+      href: `bhim://upi/pay?${query}`,
+    },
+    {
+      id: 'amazonpay',
+      name: 'Amazon Pay',
+      short: 'A',
+      bg: '#232f3e',
+      fg: '#ff9900',
+      subtitle: 'Amazon UPI',
+      href: `amazonpay://upi/pay?${query}`,
+    },
+    {
+      id: 'cred',
+      name: 'CRED',
+      short: 'C',
+      bg: '#111111',
+      fg: '#ffffff',
+      subtitle: 'CRED UPI',
+      href: `credpay://upi/pay?${query}`,
+    },
+    {
+      id: 'other',
+      name: 'Other UPI app',
+      short: 'UPI',
+      bg: '#f2f1ed',
+      fg: '#1a1816',
+      subtitle: 'System chooser',
+      href: generic,
+    },
+  ]
+}
+
 export const paymentConfigSchema = z
   .object({
     enabled: z.boolean(),

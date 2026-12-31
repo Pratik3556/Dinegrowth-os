@@ -76,3 +76,57 @@ export function verifyTablePinProof(
   if (restId !== restaurantId || !expStr || now > Number(expStr)) return { valid: false }
   return { valid: true, tableCode }
 }
+
+const ORDER_HISTORY_TTL_MS = 180 * 24 * 60 * 60 * 1000 // 180 days on the guest's own device
+const ORDER_HISTORY_MAX_ITEMS = 30
+
+export function tableOrderHistoryCookieName(restaurantId: string): string {
+  return `dg_tord_${restaurantId.replace(/[^a-zA-Z0-9]/g, '').slice(0, 12)}`
+}
+
+export function signTableOrderHistory(
+  restaurantId: string,
+  orderNumbers: string[],
+  now = Date.now(),
+): string {
+  const clean = Array.from(
+    new Set(
+      orderNumbers
+        .map((n) => n.trim().toUpperCase())
+        .filter((n) => /^[A-Z0-9-]{4,24}$/.test(n)),
+    ),
+  ).slice(0, ORDER_HISTORY_MAX_ITEMS)
+  const exp = now + ORDER_HISTORY_TTL_MS
+  const body = JSON.stringify({ r: restaurantId, e: exp, o: clean })
+  const sig = createHmac('sha256', pinSecret()).update(`ord-hist:${body}`).digest('base64url')
+  return `${Buffer.from(body, 'utf8').toString('base64url')}.${sig}`
+}
+
+export function verifyTableOrderHistory(
+  cookieValue: string | undefined,
+  restaurantId: string,
+  now = Date.now(),
+): string[] {
+  if (!cookieValue) return []
+  const parts = cookieValue.split('.')
+  if (parts.length !== 2) return []
+  const [encoded, sig] = parts as [string, string]
+  let body: string
+  try {
+    body = Buffer.from(encoded, 'base64url').toString('utf8')
+  } catch {
+    return []
+  }
+  const expected = createHmac('sha256', pinSecret()).update(`ord-hist:${body}`).digest('base64url')
+  if (!safeEqual(sig, expected)) return []
+  try {
+    const parsed = JSON.parse(body) as { r?: unknown; e?: unknown; o?: unknown }
+    if (parsed.r !== restaurantId || typeof parsed.e !== 'number' || now > parsed.e) return []
+    if (!Array.isArray(parsed.o)) return []
+    return parsed.o
+      .filter((x): x is string => typeof x === 'string' && /^[A-Z0-9-]{4,24}$/.test(x))
+      .slice(0, ORDER_HISTORY_MAX_ITEMS)
+  } catch {
+    return []
+  }
+}

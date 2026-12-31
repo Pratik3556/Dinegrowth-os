@@ -1,8 +1,9 @@
 'use client'
 
-import { useState } from 'react'
-import { CheckCircle2, Smartphone, Users } from 'lucide-react'
-import { buildUpiPayUri, type PublicPaymentConfig } from '@/lib/upi'
+import { useMemo, useState } from 'react'
+import { ArrowUpRight, Check, CheckCircle2, Copy, Smartphone, Users } from 'lucide-react'
+import { Modal } from '@/components/ui/modal'
+import { buildUpiAppLinks, type PublicPaymentConfig, type UpiAppOption } from '@/lib/upi'
 import { formatInr } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -31,6 +32,9 @@ export function TablePaymentScreen({
 }) {
   const [splitCount, setSplitCount] = useState(1)
   const [notifying, setNotifying] = useState(false)
+  const [appsOpen, setAppsOpen] = useState(false)
+  const [copiedId, setCopiedId] = useState(false)
+  const [lastApp, setLastApp] = useState<string | null>(null)
 
   const amountDue = splitCount > 1 ? Math.ceil(billTotalInr / splitCount) : billTotalInr
   const note = paymentConfig.defaultNote
@@ -38,16 +42,19 @@ export function TablePaymentScreen({
     : `Table ${tableLabel} Bill`
   const ref = orderNumber ? `${orderNumber}-${splitCount}` : `T${tableLabel}-${Date.now().toString(36)}`
 
-  const upiHref =
-    paymentConfig.mode === 'dynamic_upi' && paymentConfig.upiId
-      ? buildUpiPayUri({
-          upiId: paymentConfig.upiId,
-          merchantName: paymentConfig.merchantName,
-          amountInr: amountDue,
-          note,
-          transactionRef: ref,
-        })
-      : ''
+  const appLinks = useMemo<UpiAppOption[]>(() => {
+    if (paymentConfig.mode !== 'dynamic_upi' || !paymentConfig.upiId) return []
+    return buildUpiAppLinks({
+      upiId: paymentConfig.upiId,
+      merchantName: paymentConfig.merchantName,
+      amountInr: amountDue,
+      note,
+      transactionRef: ref,
+    })
+  }, [amountDue, note, paymentConfig.merchantName, paymentConfig.mode, paymentConfig.upiId, ref])
+
+  const primaryApps = appLinks.filter((a) => a.id !== 'other')
+  const otherApp = appLinks.find((a) => a.id === 'other') ?? null
 
   const qrSrc =
     paymentConfig.mode === 'dynamic_upi' && paymentConfig.upiId
@@ -61,6 +68,19 @@ export function TablePaymentScreen({
     } finally {
       setNotifying(false)
     }
+  }
+
+  function handleCopyUpiId() {
+    if (!paymentConfig.upiId) return
+    void navigator.clipboard.writeText(paymentConfig.upiId).then(() => {
+      setCopiedId(true)
+      window.setTimeout(() => setCopiedId(false), 1800)
+    })
+  }
+
+  function launchApp(app: UpiAppOption) {
+    setLastApp(app.name)
+    window.location.href = app.href
   }
 
   return (
@@ -132,16 +152,20 @@ export function TablePaymentScreen({
           </div>
         </div>
 
-        {/* One-tap UPI App Deep Link */}
-        {paymentConfig.showUpiAppLinks && upiHref ? (
-          <a
-            href={upiHref}
+        {/* Choose preferred UPI App Popup */}
+        {paymentConfig.showUpiAppLinks && appLinks.length > 0 ? (
+          <button
+            type="button"
+            onClick={() => {
+              setLastApp(null)
+              setAppsOpen(true)
+            }}
             className="dg-btn mt-4 w-full py-3 text-[14px] font-semibold text-white"
             style={{ background: primaryColor }}
           >
             <Smartphone className="size-4" />
             Pay {formatInr(amountDue)} with UPI app
-          </a>
+          </button>
         ) : null}
 
         <button
@@ -175,6 +199,76 @@ export function TablePaymentScreen({
           View order &amp; menu
         </button>
       </div>
+
+      {appsOpen ? (
+        <Modal
+          eyebrow={`Table ${tableLabel} · ${formatInr(amountDue)}`}
+          title="Choose your UPI app"
+          subtitle={`Select a payment app to pay ${paymentConfig.merchantName} directly.`}
+          onClose={() => setAppsOpen(false)}
+          widthClass="max-w-sm"
+        >
+          <div className="grid gap-3">
+            <div className="grid grid-cols-2 gap-2.5">
+              {primaryApps.map((app) => (
+                <button
+                  key={app.id}
+                  type="button"
+                  onClick={() => launchApp(app)}
+                  className="flex items-center gap-2.5 rounded-xl border border-line bg-white p-3 text-left transition-all hover:border-ink/40 hover:bg-paper"
+                >
+                  <span
+                    className="flex size-9 shrink-0 items-center justify-center rounded-xl text-[13px] font-bold shadow-xs"
+                    style={{ backgroundColor: app.bg, color: app.fg }}
+                  >
+                    {app.short}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[13px] font-semibold text-ink">{app.name}</p>
+                    <p className="truncate text-[10.5px] text-muted">{app.subtitle}</p>
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            {otherApp ? (
+              <button
+                type="button"
+                onClick={() => launchApp(otherApp)}
+                className="flex h-10 w-full items-center justify-between rounded-xl border border-line bg-paper px-3.5 text-[12.5px] font-semibold text-ink transition-colors hover:border-ink/35"
+              >
+                <span>Open another installed UPI app</span>
+                <ArrowUpRight className="size-4 text-muted" />
+              </button>
+            ) : null}
+
+            {paymentConfig.upiId ? (
+              <div className="flex items-center justify-between gap-2 rounded-xl border border-line bg-paper/70 px-3 py-2">
+                <div className="min-w-0">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-muted">
+                    UPI ID
+                  </p>
+                  <p className="truncate font-mono text-[12px] text-ink">{paymentConfig.upiId}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCopyUpiId}
+                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-line bg-white px-2.5 text-[11.5px] font-semibold text-ink hover:border-ink/35"
+                >
+                  {copiedId ? <Check className="size-3.5 text-[#1f6a32]" /> : <Copy className="size-3.5" />}
+                  {copiedId ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+            ) : null}
+
+            <p className="text-center text-[11px] leading-snug text-muted">
+              {lastApp
+                ? `Opening ${lastApp}… If it didn't open, check that ${lastApp} is installed or scan the QR code.`
+                : 'Tip: After completing payment in your app, return here and tap “I’ve paid — notify staff”.'}
+            </p>
+          </div>
+        </Modal>
+      ) : null}
     </div>
   )
 }

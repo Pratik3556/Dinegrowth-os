@@ -560,27 +560,93 @@
   box-shadow: 0 14px 32px rgba(0, 0, 0, 0.42);
 }
 
-/* Keep thermal receipts & print cards crisp black-on-white even in Matte Dark / Matte Black! */
-.dg-keep-light {
+/* Keep thermal receipts, print cards & QR blocks crisp black-on-white even in Matte Dark / Matte Black! */
+.dg-keep-light,
+.dark .dg-keep-light,
+.black .dg-keep-light {
   color-scheme: light !important;
+  --paper: #f6f6f6;
+  --stone: #ececec;
+  --surface: #ffffff;
+  --surface-hover: #f2f2f2;
+  --ink: #111111;
+  --muted: #525252;
+  --line: #d4d4d4;
   background-color: #ffffff !important;
   color: #000000 !important;
 }
 .dg-keep-light .bg-paper,
-.dg-keep-light .bg-paper\/60 {
+.dark .dg-keep-light .bg-paper,
+.black .dg-keep-light .bg-paper,
+.dg-keep-light .bg-paper\/60,
+.dark .dg-keep-light .bg-paper\/60,
+.black .dg-keep-light .bg-paper\/60 {
   background-color: #f6f6f6 !important;
 }
-.dg-keep-light .bg-white {
+.dg-keep-light .bg-white,
+.dark .dg-keep-light .bg-white,
+.black .dg-keep-light .bg-white {
   background-color: #ffffff !important;
 }
-.dg-keep-light .text-ink {
-  color: #000000 !important;
+.dg-keep-light .bg-ink.text-white,
+.dark .dg-keep-light .bg-ink.text-white,
+.black .dg-keep-light .bg-ink.text-white {
+  background-color: #111111 !important;
+  color: #ffffff !important;
 }
-.dg-keep-light .text-muted {
-  color: #444444 !important;
+.dg-keep-light .text-ink,
+.dark .dg-keep-light .text-ink,
+.black .dg-keep-light .text-ink {
+  color: #111111 !important;
 }
-.dg-keep-light .border-line {
+.dg-keep-light .text-muted,
+.dark .dg-keep-light .text-muted,
+.black .dg-keep-light .text-muted {
+  color: #525252 !important;
+}
+.dg-keep-light .border-line,
+.dark .dg-keep-light .border-line,
+.black .dg-keep-light .border-line {
   border-color: #d4d4d4 !important;
+}
+.dg-keep-light .bg-neutral-50,
+.dark .dg-keep-light .bg-neutral-50,
+.black .dg-keep-light .bg-neutral-50 {
+  background-color: #fafafa !important;
+}
+.dg-keep-light .bg-neutral-100,
+.dark .dg-keep-light .bg-neutral-100,
+.black .dg-keep-light .bg-neutral-100 {
+  background-color: #f5f5f5 !important;
+}
+.dg-keep-light .text-\[\#1f6a32\],
+.dark .dg-keep-light .text-\[\#1f6a32\],
+.black .dg-keep-light .text-\[\#1f6a32\],
+.dg-keep-light .text-\[\#224d28\],
+.dark .dg-keep-light .text-\[\#224d28\],
+.black .dg-keep-light .text-\[\#224d28\] {
+  color: #1f6a32 !important;
+}
+.dg-keep-light .bg-\[\#f3f8f2\],
+.dark .dg-keep-light .bg-\[\#f3f8f2\],
+.black .dg-keep-light .bg-\[\#f3f8f2\] {
+  background-color: #f3f8f2 !important;
+}
+.dg-keep-light .bg-\[\#fbf7f2\],
+.dark .dg-keep-light .bg-\[\#fbf7f2\],
+.black .dg-keep-light .bg-\[\#fbf7f2\] {
+  background-color: #fbf7f2 !important;
+}
+.dg-keep-light input,
+.dark .dg-keep-light input,
+.black .dg-keep-light input {
+  background-color: #ffffff !important;
+  color: #111111 !important;
+}
+.dg-keep-light input::placeholder,
+.dark .dg-keep-light input::placeholder,
+.black .dg-keep-light input::placeholder {
+  color: #9ca3af !important;
 }
 
 /* Always force clean crisp light mode & strict receipt isolation when printing (80mm thermal ready!) */

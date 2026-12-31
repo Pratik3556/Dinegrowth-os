@@ -1,11 +1,17 @@
 import { and, desc, eq, inArray } from 'drizzle-orm'
-import { cookies } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { db } from '@/lib/db'
 import { orderItems, orders, restaurantTables, tableSessions } from '@/lib/db/schema'
 import { getPublicRestaurant } from '@/lib/services/public'
 import { createOrder } from '@/lib/services/orders'
 import { DEMO_RESTAURANT_ID, buildDemoOrderFromInput, isDemoSlug } from '@/lib/demo-outlet'
-import { tablePinCookieName, verifyTablePinProof } from '@/lib/table-pin'
+import {
+  signTableOrderHistory,
+  tableOrderHistoryCookieName,
+  tablePinCookieName,
+  verifyTableOrderHistory,
+  verifyTablePinProof,
+} from '@/lib/table-pin'
 import { readTableQrStateMap, resolveTableQrMode } from '@/lib/table-qr-mode'
 import { istDateString } from '@/lib/format'
 import { normalizeIndianPhone } from '@/lib/phone'
@@ -16,12 +22,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
   const { slug } = await params
   const reqUrl = new URL(request.url)
 
-  // Verified guest order history (Today's orders + Older orders for this phone at this outlet)
+  // Verified device-only guest order history (NEVER allows arbitrary phone number lookup!)
   if (reqUrl.searchParams.get('history') === '1') {
-    const rawPhone = reqUrl.searchParams.get('phone') ?? ''
-    const cleanPhone = normalizeIndianPhone(rawPhone)
-    if (!cleanPhone) {
-      return Response.json({ error: 'Enter a valid 10-digit phone number.' }, { status: 400 })
+    if (reqUrl.searchParams.has('phone')) {
+      return Response.json(
+        { error: 'Order history is private to the device used to place the order.' },
+        { status: 403 },
+      )
     }
 
     if (isDemoSlug(slug)) {
@@ -52,17 +59,28 @@ export async function GET(request: Request, { params }: { params: Promise<{ slug
     if (!restaurant) return Response.json({ error: 'Not found' }, { status: 404 })
 
     const jar = await cookies()
-    const pinProof = verifyTablePinProof(jar.get(tablePinCookieName(restaurant.id))?.value, restaurant.id)
-    if (!pinProof.valid) {
-      return Response.json({ error: 'Verify your table PIN first.' }, { status: 403 })
+    const ownedOrderNumbers = verifyTableOrderHistory(
+      jar.get(tableOrderHistoryCookieName(restaurant.id))?.value,
+      restaurant.id,
+    )
+    if (ownedOrderNumbers.length === 0) {
+      return Response.json(
+        { ok: true, todayOrders: [], pastOrders: [] },
+        { headers: { 'Cache-Control': 'no-store' } },
+      )
     }
 
     const guestOrders = await db
       .select()
       .from(orders)
-      .where(and(eq(orders.restaurantId, restaurant.id), eq(orders.guestPhone, cleanPhone)))
+      .where(
+        and(
+          eq(orders.restaurantId, restaurant.id),
+          inArray(orders.orderNumber, ownedOrderNumbers),
+        ),
+      )
       .orderBy(desc(orders.createdAt))
-      .limit(40)
+      .limit(30)
 
     const orderIds = guestOrders.map((o) => o.id)
     const itemRows =
@@ -307,6 +325,29 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   })
 
   if (!result.ok) return Response.json({ error: result.error }, { status: result.status })
+
+  // Bind the placed order number to this guest's own device via an HMAC-signed httpOnly cookie
+  // so Profile → Older orders only shows orders genuinely placed from this device (never phone lookup!).
+  const existingHistory = verifyTableOrderHistory(
+    jar.get(tableOrderHistoryCookieName(restaurant.id))?.value,
+    restaurant.id,
+  )
+  const headerList = await headers()
+  const proto =
+    headerList.get('x-forwarded-proto') ??
+    (headerList.get('host')?.startsWith('localhost') ? 'http' : 'https')
+  jar.set(
+    tableOrderHistoryCookieName(restaurant.id),
+    signTableOrderHistory(restaurant.id, [result.order.orderNumber, ...existingHistory]),
+    {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: proto.includes('https'),
+      path: '/',
+      maxAge: 180 * 24 * 60 * 60,
+    },
+  )
+
   return Response.json(
     { ok: true, duplicate: Boolean(result.duplicate), order: result.order },
     { status: result.duplicate ? 200 : 201 },
