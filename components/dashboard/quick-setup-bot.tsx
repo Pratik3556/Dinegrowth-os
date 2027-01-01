@@ -8,13 +8,13 @@ import {
   CheckCircle2,
   Clock,
   LayoutGrid,
+  ListChecks,
   Loader2,
   Mail,
   Pencil,
   Plus,
   QrCode,
   Send,
-  Sparkles,
   Trash2,
   UtensilsCrossed,
   X,
@@ -446,8 +446,8 @@ export function QuickSetupBot({
         <div className="shrink-0 border-b border-line bg-white px-4 py-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2.5">
-              <div className="flex size-8 shrink-0 items-center justify-center rounded-full bg-red text-white">
-                <Sparkles className="size-4" aria-hidden="true" />
+              <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-line bg-paper text-ink">
+                <ListChecks className="size-4" aria-hidden="true" />
               </div>
               <div className="min-w-0">
                 <p className="truncate text-[13.5px] font-semibold text-ink">Quick Setup</p>

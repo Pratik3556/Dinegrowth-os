@@ -24,7 +24,6 @@ import {
   QrCode,
   Settings,
   Smartphone,
-  Sparkles,
   Star,
   Ticket,
   UserCog,
@@ -438,9 +437,12 @@ export function DashboardShell({
               <button
                 type="button"
                 onClick={() => setSetupOpen(true)}
-                className="dg-setup-pulse inline-flex h-7 items-center gap-1 rounded-full bg-red px-2.5 text-[11px] font-semibold text-white"
+                className="dg-setup-pulse inline-flex h-7 items-center gap-1.5 rounded-full bg-red px-2.5 text-[11px] font-semibold text-white"
               >
-                <Sparkles className="size-3" aria-hidden="true" />
+                <span className="relative flex size-1.5">
+                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-white opacity-75" />
+                  <span className="relative inline-flex size-1.5 rounded-full bg-white" />
+                </span>
                 Setup
               </button>
             ) : null}
@@ -469,7 +471,6 @@ export function DashboardShell({
                   <span className="absolute inline-flex size-full animate-ping rounded-full bg-white opacity-75" />
                   <span className="relative inline-flex size-2 rounded-full bg-white" />
                 </span>
-                <Sparkles className="size-3" aria-hidden="true" />
                 Quick Setup
               </button>
             ) : null}
