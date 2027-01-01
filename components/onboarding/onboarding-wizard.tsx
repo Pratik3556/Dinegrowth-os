@@ -136,7 +136,7 @@ export function OnboardingWizard({ ownerEmail }: { ownerEmail: string }) {
       } catch {
         /* ignore */
       }
-      router.replace('/dashboard')
+      router.replace('/dashboard/quick-setup?welcome=1')
       router.refresh()
     })
   }

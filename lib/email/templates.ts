@@ -305,6 +305,29 @@ export function clientWelcomeResendEmail(input: {
   return { subject: `Sign in to ${input.restaurantName} — verify your email`, html }
 }
 
+export function quickSetupCompleteEmail(input: {
+  restaurantName: string
+  ownerName: string
+  dashboardUrl: string
+  qrStudioUrl: string
+  floorMapUrl: string
+  summaryRows: Array<[string, string]>
+}): Email {
+  const html = shell(
+    `${heading('Your restaurant setup is done')}
+     ${p(`${escapeHtml(input.ownerName)}, we finished setting up <strong>${escapeHtml(input.restaurantName)}</strong>. Everything below is saved and ready for service.`)}
+     ${detailRows(input.summaryRows)}
+     <div style="margin:20px 0;">
+       ${button('Open Dashboard', input.dashboardUrl)}
+       <span style="display:inline-block;width:8px;"></span>
+       ${button('Open QR Studio', input.qrStudioUrl, 'outline')}
+     </div>
+     ${p(`Want to arrange tables? Open your <a href="${escapeHtml(input.floorMapUrl)}" style="color:${RED};font-weight:700;">Floor Map</a> anytime.`)}`,
+    `${input.restaurantName} quick setup is complete — your tables, menu and tools are ready.`,
+  )
+  return { subject: `${input.restaurantName} setup is done — ready for service`, html }
+}
+
 export function bulkQrExportEmail(input: {
   restaurantName: string
   slug: string

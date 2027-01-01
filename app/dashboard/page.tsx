@@ -1,12 +1,16 @@
 import Link from 'next/link'
+import { count, eq } from 'drizzle-orm'
 import {
   ArrowUpRight,
   CalendarCheck2,
   Inbox,
+  Sparkles,
   Star,
   Ticket,
   Users,
 } from 'lucide-react'
+import { db } from '@/lib/db'
+import { menuItems, restaurantTables } from '@/lib/db/schema'
 import { PageHeader } from '@/components/ui/brand'
 import { TablePinBadge } from '@/components/dashboard/table-pin-badge'
 import { BookingStatusPill } from '@/components/dashboard/booking-status'
@@ -41,11 +45,24 @@ export default async function DashboardHome({
 }) {
   const [{ denied }, context] = await Promise.all([searchParams, requireContext('dashboard:read')])
   const { restaurant, user, role } = context
-  const [metrics, activeTables] = await Promise.all([
+  const [metrics, activeTables, tableCountRows, dishCountRows] = await Promise.all([
     getDashboardMetrics(restaurant.id),
     listActiveTableSessions(restaurant.id),
+    db
+      .select({ value: count() })
+      .from(restaurantTables)
+      .where(eq(restaurantTables.restaurantId, restaurant.id)),
+    db
+      .select({ value: count() })
+      .from(menuItems)
+      .where(eq(menuItems.restaurantId, restaurant.id)),
   ])
   const tablePin = getCurrentTablePin(restaurant.id)
+  const brandingObj = (restaurant.branding as Record<string, unknown>) ?? {}
+  const showQuickSetup =
+    (role === 'owner' || role === 'manager') &&
+    !brandingObj.quickSetupCompletedAt &&
+    (Number(tableCountRows[0]?.value ?? 0) === 0 || Number(dishCountRows[0]?.value ?? 0) === 0)
 
   const firstName = user.name?.split(' ')[0] ?? 'there'
   const maxGuestDay = Math.max(1, ...metrics.newGuestsByDay.map((d) => d.value))
@@ -110,10 +127,31 @@ export default async function DashboardHome({
       {denied ? (
         <p
           role="alert"
-          className="rounded-lg border border-[#e8cdd0] bg-[#fbf3f4] px-3.5 py-2 text-[12.5px] font-medium text-ink"
+          className="text-[12.5px] font-medium text-red"
         >
           Your role does not have access to that page. Ask the owner if you need it.
         </p>
+      ) : null}
+
+      {showQuickSetup ? (
+        <section className="flex flex-col gap-3 rounded-xl border border-line bg-white px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-2.5 sm:items-center">
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-paper text-red">
+              <Sparkles className="size-4" aria-hidden="true" />
+            </div>
+            <div>
+              <p className="text-[13.5px] font-semibold text-ink">
+                Finish setting up {restaurant.name} in one go
+              </p>
+              <p className="text-[12px] text-muted">
+                Add your tables, menu, team invites, UPI ID, and booking hours from a single Quick Setup screen.
+              </p>
+            </div>
+          </div>
+          <Link href="/dashboard/quick-setup" className="dg-btn dg-btn-primary dg-btn-sm shrink-0">
+            Start Quick Setup
+          </Link>
+        </section>
       ) : null}
 
       {/* Compact single-bar KPI strip */}
