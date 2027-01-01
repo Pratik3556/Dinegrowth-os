@@ -225,6 +225,110 @@ export async function deleteRestaurantMediaPrefix(restaurantId: string): Promise
   return deleted
 }
 
+export type ExportedMediaObject = {
+  key: string
+  contentType: string
+  size: number
+  base64: string
+}
+
+function uint8ToBase64(bytes: Uint8Array): string {
+  // Chunked conversion works safely across Cloudflare Workers & Node without stack overflow
+  const chunkSize = 0x8000
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, i + chunkSize)
+    binary += String.fromCharCode(...slice)
+  }
+  return btoa(binary)
+}
+
+export function base64ToUint8(base64: string): Uint8Array {
+  const binary = atob(base64)
+  const out = new Uint8Array(binary.length)
+  for (let i = 0; i < binary.length; i += 1) {
+    out[i] = binary.charCodeAt(i)
+  }
+  return out
+}
+
+/**
+ * Lists and exports all uploaded media objects under `restaurants/<restaurantId>/`
+ * as base64 entries for self-contained JSON backups. Caps inline size to protect
+ * Cloudflare Workers memory limits.
+ */
+export async function exportRestaurantMedia(
+  restaurantId: string,
+  maxTotalBytes = 25 * 1024 * 1024,
+): Promise<{ items: ExportedMediaObject[]; omitted: number; totalBytes: number }> {
+  const safeRest = restaurantId.replace(/[^a-zA-Z0-9-]/g, '')
+  if (!safeRest || safeRest.length < 6) {
+    return { items: [], omitted: 0, totalBytes: 0 }
+  }
+  const prefix = `restaurants/${safeRest}/`
+  const keys: string[] = []
+
+  try {
+    const bucket = await getR2Bucket()
+    if (bucket && typeof bucket.list === 'function') {
+      let cursor: string | undefined
+      do {
+        const page = await bucket.list({ prefix, cursor, limit: 1000 })
+        for (const obj of page.objects) {
+          if (isSafeMediaKey(obj.key)) keys.push(obj.key)
+        }
+        cursor = page.truncated ? page.cursor : undefined
+      } while (cursor)
+    } else if (process.env.NODE_ENV !== 'production') {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const nodeModule = require('node:module') as typeof import('node:module')
+      const req = nodeModule.createRequire(import.meta.url)
+      const fs = req('node:fs') as typeof import('node:fs')
+      const path = req('node:path') as typeof import('node:path')
+      const baseDir = path.join(process.cwd(), '.data', 'r2')
+      const dir = path.join(baseDir, 'restaurants', safeRest)
+      if (fs.existsSync(dir)) {
+        const walk = (d: string) => {
+          for (const entry of fs.readdirSync(d, { withFileTypes: true })) {
+            const full = path.join(d, entry.name)
+            if (entry.isDirectory()) {
+              walk(full)
+            } else {
+              const rel = path.relative(baseDir, full).replace(/\\/g, '/')
+              if (isSafeMediaKey(rel)) keys.push(rel)
+            }
+          }
+        }
+        walk(dir)
+      }
+    }
+  } catch {
+    return { items: [], omitted: 0, totalBytes: 0 }
+  }
+
+  const items: ExportedMediaObject[] = []
+  let totalBytes = 0
+  let omitted = 0
+
+  for (const key of keys) {
+    const obj = await getMediaObject(key)
+    if (!obj) continue
+    if (totalBytes + obj.data.byteLength > maxTotalBytes) {
+      omitted += 1
+      continue
+    }
+    totalBytes += obj.data.byteLength
+    items.push({
+      key,
+      contentType: obj.contentType,
+      size: obj.data.byteLength,
+      base64: uint8ToBase64(obj.data),
+    })
+  }
+
+  return { items, omitted, totalBytes }
+}
+
 function inferContentType(key: string): string {
   const lower = key.toLowerCase()
   if (lower.endsWith('.webp')) return 'image/webp'

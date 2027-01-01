@@ -3,7 +3,8 @@
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { ArrowRight, Download, Plus, Search, Settings2 } from 'lucide-react'
+import { ArrowRight, Download, Plus, Search, Settings2, Upload } from 'lucide-react'
+import { RestoreBackupModal } from '@/components/agency/restore-backup-modal'
 import { Modal } from '@/components/ui/modal'
 import { SelectMenu } from '@/components/ui/select-menu'
 import { toast as appToast } from '@/components/ui/toast'
@@ -44,11 +45,13 @@ export function AgencyAccountsDashboard({
   defaultPlan,
   primaryColor,
   appDomain,
+  canRestore = false,
 }: {
   initialData: AgencyOverviewData
   defaultPlan: PlanKey
   primaryColor: string
   appDomain: string
+  canRestore?: boolean
 }) {
   const router = useRouter()
   const [data, setData] = useState(initialData)
@@ -57,6 +60,7 @@ export function AgencyAccountsDashboard({
   const [planFilter, setPlanFilter] = useState('all')
   const [switchingId, setSwitchingId] = useState<string | null>(null)
   const [showCreate, setShowCreate] = useState(false)
+  const [showRestore, setShowRestore] = useState(false)
 
   const [form, setForm] = useState({
     name: '',
@@ -193,7 +197,17 @@ export function AgencyAccountsDashboard({
             Switch directly into any outlet dashboard or manage billing and access.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {canRestore ? (
+            <button
+              type="button"
+              onClick={() => setShowRestore(true)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-[12.5px] font-medium text-ink transition-colors hover:border-ink/30"
+            >
+              <Upload className="size-3.5 text-muted" aria-hidden="true" />
+              Restore Backup
+            </button>
+          ) : null}
           <a
             href="/api/agency/export"
             className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line bg-white px-3 text-[12.5px] font-medium text-ink transition-colors hover:border-ink/30"
@@ -564,6 +578,17 @@ export function AgencyAccountsDashboard({
             </div>
           </form>
         </Modal>
+      ) : null}
+
+      {showRestore ? (
+        <RestoreBackupModal
+          onClose={() => setShowRestore(false)}
+          onRestored={() => {
+            setShowRestore(false)
+            void refreshList()
+            router.refresh()
+          }}
+        />
       ) : null}
     </div>
   )

@@ -9,11 +9,14 @@ import {
   CheckCircle2,
   Circle,
   Copy,
+  Download,
   ExternalLink,
   Mail,
   Save,
   Trash2,
+  Upload,
 } from 'lucide-react'
+import { RestoreBackupModal } from '@/components/agency/restore-backup-modal'
 import { toast } from '@/components/ui/toast'
 import { DatePicker } from '@/components/ui/date-picker'
 import { Modal } from '@/components/ui/modal'
@@ -157,11 +160,56 @@ export function AgencyAccountDetail({
   const [confirmSlug, setConfirmSlug] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+  const [showRestore, setShowRestore] = useState(false)
+  const [downloadingBackup, setDownloadingBackup] = useState(false)
+  const [backupInfo, setBackupInfo] = useState<{ filename: string; bytes: number } | null>(null)
+  const [skipBackupConfirmed, setSkipBackupConfirmed] = useState(false)
 
   function toggleScope(scope: WipeScope) {
     setSelectedScopes((prev) =>
       prev.includes(scope) ? prev.filter((item) => item !== scope) : [...prev, scope],
     )
+  }
+
+  async function downloadBackup() {
+    setDownloadingBackup(true)
+    try {
+      const res = await fetch(`/api/agency/accounts/${account.id}/backup`)
+      if (!res.ok) {
+        const json = (await res.json().catch(() => ({}))) as { error?: string }
+        toast.error(json.error ?? 'Could not generate backup.')
+        return
+      }
+      const blob = await res.blob()
+      const disposition = res.headers.get('content-disposition') ?? ''
+      const match = /filename="([^"]+)"/.exec(disposition)
+      const filename =
+        match?.[1] ?? `dinegrowth-backup-${account.slug}-${new Date().toISOString().slice(0, 10)}.json`
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = filename
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      URL.revokeObjectURL(url)
+      setBackupInfo({ filename, bytes: blob.size })
+      toast.success(`Backup downloaded: ${filename}`, 4500)
+    } catch {
+      toast.error('Network error while downloading backup.')
+    } finally {
+      setDownloadingBackup(false)
+    }
+  }
+
+  async function reloadAccountDetail() {
+    const refreshRes = await fetch(`/api/agency/accounts/${account.id}`)
+    const refreshJson = (await refreshRes.json().catch(() => ({}))) as {
+      ok?: boolean
+      account?: AgencySubAccountDetail
+    }
+    if (refreshRes.ok && refreshJson.account) setAccount(refreshJson.account)
+    router.refresh()
   }
 
   async function saveChanges() {
@@ -643,16 +691,35 @@ export function AgencyAccountDetail({
 
           {canDelete ? (
             <section className="rounded-xl border border-red/20 bg-white p-5">
-              <h2 className="text-[14px] font-semibold text-red">Reset or delete data</h2>
+              <h2 className="text-[14px] font-semibold text-red">Backup, reset or delete data</h2>
               <p className="mt-1 text-[12px] text-muted">
-                Clear all menus, orders, guests, bookings, finances &amp; uploaded R2 media — or delete the entire outlet permanently.
+                Download a complete restorable backup (.json with database records, staff logins &amp; R2 images), restore from a saved file, wipe selected data, or delete the outlet.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={downloadingBackup}
+                  onClick={() => void downloadBackup()}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-paper px-3 text-[12px] font-medium text-ink transition-colors hover:border-ink/40 disabled:opacity-50"
+                >
+                  <Download className="size-3.5" aria-hidden="true" />
+                  {downloadingBackup ? 'Preparing backup…' : 'Download Backup'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowRestore(true)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-line bg-paper px-3 text-[12px] font-medium text-ink transition-colors hover:border-ink/40"
+                >
+                  <Upload className="size-3.5" aria-hidden="true" />
+                  Restore Backup
+                </button>
                 <button
                   type="button"
                   onClick={() => {
                     setConfirmSlug('')
                     setDeleteError(null)
+                    setBackupInfo(null)
+                    setSkipBackupConfirmed(false)
                     setSelectedScopes(ALL_WIPE_SCOPES)
                     setShowDelete('wipe_data')
                   }}
@@ -666,6 +733,8 @@ export function AgencyAccountDetail({
                   onClick={() => {
                     setConfirmSlug('')
                     setDeleteError(null)
+                    setBackupInfo(null)
+                    setSkipBackupConfirmed(false)
                     setShowDelete('delete_account')
                   }}
                   className="inline-flex h-8 items-center gap-1.5 rounded-md border border-red/30 px-3 text-[12px] font-medium text-red transition-colors hover:bg-red hover:text-white"
@@ -679,6 +748,17 @@ export function AgencyAccountDetail({
         </div>
       </div>
 
+      {showRestore ? (
+        <RestoreBackupModal
+          targetAccount={{ id: account.id, slug: account.slug, name: account.name }}
+          onClose={() => setShowRestore(false)}
+          onRestored={() => {
+            setShowRestore(false)
+            void reloadAccountDetail()
+          }}
+        />
+      ) : null}
+
       {showDelete ? (
         <Modal
           eyebrow={showDelete === 'wipe_data' ? 'Selective data reset · R2 + Database' : 'Irreversible action'}
@@ -688,13 +768,57 @@ export function AgencyAccountDetail({
               : `Delete ${account.name}?`
           }
           onClose={() => setShowDelete(null)}
-          widthClass={showDelete === 'wipe_data' ? 'max-w-lg' : 'max-w-md'}
+          widthClass="max-w-lg"
         >
+          {/* Step 1: Backup prompt before any deletion */}
+          <div className="mb-4 rounded-xl border border-line bg-paper/70 p-3">
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <p className="text-[12.5px] font-semibold text-ink">
+                  {backupInfo ? 'Backup downloaded' : 'Step 1 · Download a backup first'}
+                </p>
+                <p className="mt-0.5 text-[11.5px] leading-snug text-muted">
+                  {backupInfo
+                    ? `${backupInfo.filename} (${Math.max(1, Math.round(backupInfo.bytes / 1024))} KB) — upload anytime in Agency to restore everything.`
+                    : 'Saves menus, tables, floor map, QR & UPI config, orders, guests, reviews, finance, staff logins & images so you can restore later.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={downloadingBackup}
+                onClick={() => void downloadBackup()}
+                className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-line bg-white px-3 text-[12px] font-medium text-ink transition-colors hover:border-ink/40 disabled:opacity-50"
+              >
+                {backupInfo ? (
+                  <CheckCircle2 className="size-3.5 text-[#1f6a32]" aria-hidden="true" />
+                ) : (
+                  <Download className="size-3.5" aria-hidden="true" />
+                )}
+                {downloadingBackup
+                  ? 'Downloading…'
+                  : backupInfo
+                    ? 'Download again'
+                    : 'Download backup'}
+              </button>
+            </div>
+            {!backupInfo ? (
+              <label className="mt-2.5 flex cursor-pointer items-center gap-2 border-t border-line pt-2 text-[11.5px] text-muted">
+                <input
+                  type="checkbox"
+                  checked={skipBackupConfirmed}
+                  onChange={(e) => setSkipBackupConfirmed(e.target.checked)}
+                  className="size-3.5 rounded border-line accent-ink"
+                />
+                <span>Continue without downloading a backup</span>
+              </label>
+            ) : null}
+          </div>
+
           {showDelete === 'wipe_data' ? (
             <>
               <div className="flex items-center justify-between gap-2">
                 <p className="text-[12.5px] font-medium text-ink">
-                  Choose what to delete ({selectedScopes.length}/{WIPE_OPTIONS.length})
+                  Step 2 · Choose what to delete ({selectedScopes.length}/{WIPE_OPTIONS.length})
                 </p>
                 <div className="flex items-center gap-2 text-[12px]">
                   <button
@@ -715,7 +839,7 @@ export function AgencyAccountDetail({
                 </div>
               </div>
 
-              <div className="no-scrollbar mt-2.5 max-h-[260px] space-y-1.5 overflow-y-auto rounded-lg border border-line bg-paper/60 p-2">
+              <div className="no-scrollbar mt-2.5 max-h-[240px] space-y-1.5 overflow-y-auto rounded-lg border border-line bg-paper/60 p-2">
                 {WIPE_OPTIONS.map((opt) => {
                   const checked = selectedScopes.includes(opt.key)
                   return (
@@ -751,7 +875,7 @@ export function AgencyAccountDetail({
               </p>
             </>
           ) : (
-            <p className="text-[13.5px] leading-relaxed text-muted">
+            <p className="text-[13px] leading-relaxed text-muted">
               This permanently deletes the{' '}
               <strong className="text-ink">
                 outlet account, all database records, all uploaded R2 images, and orphaned owner
@@ -789,6 +913,7 @@ export function AgencyAccountDetail({
               disabled={
                 deleting ||
                 confirmSlug.trim() !== account.slug ||
+                (!backupInfo && !skipBackupConfirmed) ||
                 (showDelete === 'wipe_data' && selectedScopes.length === 0)
               }
               onClick={handleDelete}
