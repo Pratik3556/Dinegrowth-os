@@ -54,7 +54,7 @@ export const DEMO_RESTAURANT_VIEW: PublicRestaurantView = {
   cuisine: 'Pure Veg · Artisan Café · Modern Indian',
   format: 'All-day vegetarian café & dining room',
   description:
-    'Interactive demo restaurant built on DineGrowth OS. Browse the menu, test table bookings, or try QR dine-in ordering with demo PIN 1234 — nothing real is stored or charged.',
+    'Interactive demo restaurant built on DineGrowth OS. Browse the menu, test table bookings, or send an enquiry — nothing real is stored or charged.',
   phone: '+918040000000',
   whatsappNumber: '918040000000',
   googleReviewUrl: null,

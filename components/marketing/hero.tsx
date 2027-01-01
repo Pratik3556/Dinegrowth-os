@@ -21,7 +21,7 @@ export function MarketingHero({ signedIn }: { signedIn: boolean }) {
               {signedIn ? 'Open dashboard' : 'Sign in with PIN'}
             </Link>
             <Link href="/r/dinegrowth-example" className="dg-btn dg-btn-outline">
-              Try live demo (PIN 1234)
+              Explore example menu
             </Link>
           </div>
 

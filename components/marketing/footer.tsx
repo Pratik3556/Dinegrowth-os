@@ -14,14 +14,14 @@ export function MarketingCta() {
           </h2>
           <p className="mt-4 max-w-lg text-pretty text-[15px] leading-relaxed text-white/75">
             DineGrowth OS is currently invite-only. Have an access PIN? Unlock sign-in right away,
-            or explore the interactive pure-veg demo (PIN 1234).
+            or explore our live example restaurant menu.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link href="/login" className="dg-btn bg-white text-ink hover:bg-paper">
               Enter with access PIN
             </Link>
             <Link href="/r/dinegrowth-example" className="dg-btn border border-white/30 text-white hover:border-white/70 hover:bg-white/10">
-              Try demo menu (PIN 1234)
+              Explore example menu
             </Link>
           </div>
         </div>
