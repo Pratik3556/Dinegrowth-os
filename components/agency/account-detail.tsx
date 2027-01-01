@@ -19,7 +19,7 @@ import { DatePicker } from '@/components/ui/date-picker'
 import { Modal } from '@/components/ui/modal'
 import { SelectMenu } from '@/components/ui/select-menu'
 import { PLANS, type PlanKey } from '@/lib/billing'
-import type { AgencySubAccountDetail } from '@/lib/agency/service'
+import type { AgencySubAccountDetail, WipeScope } from '@/lib/agency/service'
 import { formatDateTimeIST, formatInr } from '@/lib/format'
 import type { AccountStatus } from '@/lib/db/schema'
 
@@ -43,6 +43,56 @@ const FEATURE_TOGGLES: Array<{
   { key: 'enableVouchers', label: 'Vouchers & Offers', description: 'Digital gift cards & redemption desk' },
   { key: 'enablePrivateDining', label: 'Private Dining', description: 'Event & catering enquiry funnel' },
 ]
+
+const WIPE_OPTIONS: Array<{ key: WipeScope; label: string; description: string }> = [
+  {
+    key: 'orders',
+    label: 'Orders, table sessions & floor alerts',
+    description: 'Orders, line items, order history, active table sessions & waiter pings',
+  },
+  {
+    key: 'menu',
+    label: 'Menu categories & dishes',
+    description: 'All menu items, pricing, descriptions & categories',
+  },
+  {
+    key: 'tables',
+    label: 'Tables, floor layout & QR states',
+    description: 'Table list, saved 3D floor decor & active table QR states',
+  },
+  {
+    key: 'guests',
+    label: 'Guests, bookings & enquiries',
+    description: 'Guest directory, table reservations & private dining enquiries',
+  },
+  {
+    key: 'reviews',
+    label: 'Reviews & vouchers',
+    description: 'Guest feedback responses & digital vouchers',
+  },
+  {
+    key: 'finance',
+    label: 'Finance ledger',
+    description: 'Income, expense & settlement entries',
+  },
+  {
+    key: 'marketing',
+    label: 'Links, rules & message logs',
+    description: 'Tracked links, click events, WhatsApp rules & outlet email logs',
+  },
+  {
+    key: 'staff',
+    label: 'Staff, invites & shifts',
+    description: 'Non-owner team members, pending invites, shifts & orphaned staff logins',
+  },
+  {
+    key: 'branding',
+    label: 'Uploaded images, QR design & UPI config',
+    description: 'Logo, cover photo, saved QR design, UPI setup & all R2 files',
+  },
+]
+
+const ALL_WIPE_SCOPES: WipeScope[] = WIPE_OPTIONS.map((opt) => opt.key)
 
 type SubAccountExtras = {
   checklist: Array<{ label: string; done: boolean }>
@@ -103,9 +153,16 @@ export function AgencyAccountDetail({
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null)
 
   const [showDelete, setShowDelete] = useState<'wipe_data' | 'delete_account' | null>(null)
+  const [selectedScopes, setSelectedScopes] = useState<WipeScope[]>(ALL_WIPE_SCOPES)
   const [confirmSlug, setConfirmSlug] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
+
+  function toggleScope(scope: WipeScope) {
+    setSelectedScopes((prev) =>
+      prev.includes(scope) ? prev.filter((item) => item !== scope) : [...prev, scope],
+    )
+  }
 
   async function saveChanges() {
     setSaving(true)
@@ -149,12 +206,19 @@ export function AgencyAccountDetail({
       const res = await fetch(`/api/agency/accounts/${account.id}`, {
         method: 'DELETE',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ confirmSlug, mode: showDelete }),
+        body: JSON.stringify({
+          confirmSlug,
+          mode: showDelete,
+          ...(showDelete === 'wipe_data' ? { scopes: selectedScopes } : {}),
+        }),
       })
       const json = (await res.json()) as {
         ok?: boolean
         error?: string
         deletedFiles?: number
+        deletedStaffCount?: number
+        deletedUsersCount?: number
+        clearedScopes?: WipeScope[]
       }
       if (!res.ok || !json.ok) {
         setDeleteError(json.error ?? 'Could not complete action.')
@@ -163,10 +227,11 @@ export function AgencyAccountDetail({
       if (showDelete === 'wipe_data') {
         setShowDelete(null)
         setConfirmSlug('')
-        toast.success(
-          `All data & ${json.deletedFiles ?? 0} uploaded files cleared for ${account.slug}. Account shell kept intact.`,
-          5000,
-        )
+        const parts = [`${json.clearedScopes?.length ?? selectedScopes.length} categories cleared`]
+        if ((json.deletedStaffCount ?? 0) > 0) parts.push(`${json.deletedStaffCount} staff removed`)
+        if ((json.deletedUsersCount ?? 0) > 0) parts.push(`${json.deletedUsersCount} orphan logins deleted`)
+        if ((json.deletedFiles ?? 0) > 0) parts.push(`${json.deletedFiles} R2 files removed`)
+        toast.success(`Reset complete for ${account.slug}: ${parts.join(', ')}.`, 5500)
         const refreshRes = await fetch(`/api/agency/accounts/${account.id}`)
         const refreshJson = (await refreshRes.json().catch(() => ({}))) as {
           ok?: boolean
@@ -176,8 +241,10 @@ export function AgencyAccountDetail({
         router.refresh()
         return
       }
+      const userNote =
+        (json.deletedUsersCount ?? 0) > 0 ? `, ${json.deletedUsersCount} orphan logins` : ''
       toast.success(
-        `Deleted ${account.slug} and ${json.deletedFiles ?? 0} stored files permanently.`,
+        `Deleted ${account.slug}${userNote} and ${json.deletedFiles ?? 0} stored files permanently.`,
         4500,
       )
       router.replace('/agency')
@@ -586,6 +653,7 @@ export function AgencyAccountDetail({
                   onClick={() => {
                     setConfirmSlug('')
                     setDeleteError(null)
+                    setSelectedScopes(ALL_WIPE_SCOPES)
                     setShowDelete('wipe_data')
                   }}
                   className="inline-flex h-8 items-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-3 text-[12px] font-medium text-amber-900 transition-colors hover:border-amber-500"
@@ -613,32 +681,94 @@ export function AgencyAccountDetail({
 
       {showDelete ? (
         <Modal
-          eyebrow={showDelete === 'wipe_data' ? 'Data reset · R2 + Database' : 'Irreversible action'}
+          eyebrow={showDelete === 'wipe_data' ? 'Selective data reset · R2 + Database' : 'Irreversible action'}
           title={
             showDelete === 'wipe_data'
-              ? `Delete all data for ${account.name}?`
+              ? `Reset data for ${account.name}?`
               : `Delete ${account.name}?`
           }
           onClose={() => setShowDelete(null)}
-          widthClass="max-w-md"
+          widthClass={showDelete === 'wipe_data' ? 'max-w-lg' : 'max-w-md'}
         >
-          <p className="text-[13.5px] leading-relaxed text-muted">
-            {showDelete === 'wipe_data' ? (
-              <>
-                This clears <strong className="text-ink">all menus, tables, orders, guests, bookings, enquiries, reviews, vouchers, finances, links, and uploaded R2 images</strong>, while keeping the login and outlet shell intact.
-              </>
-            ) : (
-              <>
-                This permanently deletes the <strong className="text-ink">outlet account, all database records, and all uploaded R2 images</strong>.
-              </>
-            )}{' '}
+          {showDelete === 'wipe_data' ? (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[12.5px] font-medium text-ink">
+                  Choose what to delete ({selectedScopes.length}/{WIPE_OPTIONS.length})
+                </p>
+                <div className="flex items-center gap-2 text-[12px]">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedScopes(ALL_WIPE_SCOPES)}
+                    className="font-medium text-ink underline-offset-2 hover:underline"
+                  >
+                    Select all
+                  </button>
+                  <span className="text-line">·</span>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedScopes([])}
+                    className="font-medium text-muted underline-offset-2 hover:text-ink hover:underline"
+                  >
+                    Clear all
+                  </button>
+                </div>
+              </div>
+
+              <div className="no-scrollbar mt-2.5 max-h-[260px] space-y-1.5 overflow-y-auto rounded-lg border border-line bg-paper/60 p-2">
+                {WIPE_OPTIONS.map((opt) => {
+                  const checked = selectedScopes.includes(opt.key)
+                  return (
+                    <label
+                      key={opt.key}
+                      className={`flex cursor-pointer items-start gap-2.5 rounded-md border px-2.5 py-2 transition-colors ${
+                        checked
+                          ? 'border-ink/25 bg-white text-ink'
+                          : 'border-transparent bg-transparent text-muted hover:bg-white/60'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleScope(opt.key)}
+                        className="mt-0.5 size-4 shrink-0 rounded border-line accent-ink"
+                      />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[12.5px] font-medium text-ink">{opt.label}</span>
+                        <span className="block text-[11.5px] leading-snug text-muted">
+                          {opt.description}
+                        </span>
+                      </span>
+                    </label>
+                  )
+                })}
+              </div>
+
+              <p className="mt-2.5 text-[11.5px] leading-relaxed text-muted">
+                Owner login &amp; agency invoices stay untouched during a reset. Checking{' '}
+                <strong className="text-ink">Staff, invites &amp; shifts</strong> removes non-owner
+                staff, invites, shifts, and any staff logins not linked to another outlet.
+              </p>
+            </>
+          ) : (
+            <p className="text-[13.5px] leading-relaxed text-muted">
+              This permanently deletes the{' '}
+              <strong className="text-ink">
+                outlet account, all database records, all uploaded R2 images, and orphaned owner
+                &amp; staff logins
+              </strong>{' '}
+              not linked to any other outlet.
+            </p>
+          )}
+
+          <p className="mt-3 text-[12.5px] text-muted">
             Type <strong className="font-mono text-ink">{account.slug}</strong> below to confirm.
           </p>
           <input
             value={confirmSlug}
             onChange={(e) => setConfirmSlug(e.target.value)}
             placeholder={account.slug}
-            className="dg-input mt-3 font-mono"
+            className="dg-input mt-2 font-mono"
           />
           {deleteError ? (
             <p className="mt-2 rounded-lg border border-red/25 bg-red/[0.06] px-3 py-2 text-[12.5px] font-medium text-red">
@@ -656,7 +786,11 @@ export function AgencyAccountDetail({
             </button>
             <button
               type="button"
-              disabled={deleting || confirmSlug.trim() !== account.slug}
+              disabled={
+                deleting ||
+                confirmSlug.trim() !== account.slug ||
+                (showDelete === 'wipe_data' && selectedScopes.length === 0)
+              }
               onClick={handleDelete}
               className="dg-btn dg-btn-primary dg-btn-sm"
             >
@@ -665,7 +799,9 @@ export function AgencyAccountDetail({
                   ? 'Clearing data…'
                   : 'Deleting…'
                 : showDelete === 'wipe_data'
-                  ? 'Delete all data'
+                  ? selectedScopes.length === WIPE_OPTIONS.length
+                    ? 'Delete all selected data'
+                    : `Delete ${selectedScopes.length} selected`
                   : 'Permanently delete'}
             </button>
           </div>

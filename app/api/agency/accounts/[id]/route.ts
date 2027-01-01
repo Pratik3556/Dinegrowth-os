@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getAgencyAdmin } from '@/lib/agency/auth'
 import {
+  WIPE_SCOPE_KEYS,
   deleteAgencySubAccount,
   getAgencySubAccountDetail,
   updateAgencySubAccount,
@@ -32,6 +33,7 @@ const patchSchema = z.object({
 const deleteSchema = z.object({
   confirmSlug: z.string().trim().min(1),
   mode: z.enum(['wipe_data', 'delete_account']).optional().default('delete_account'),
+  scopes: z.array(z.enum(WIPE_SCOPE_KEYS)).min(1).optional(),
 })
 
 const uuidSchema = z.string().uuid()
@@ -101,15 +103,35 @@ export async function DELETE(
 
   const parsed = deleteSchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) {
-    return NextResponse.json({ ok: false, error: 'Type the outlet slug to confirm.' }, { status: 400 })
+    return NextResponse.json(
+      { ok: false, error: parsed.error.issues[0]?.message ?? 'Type the outlet slug to confirm.' },
+      { status: 400 },
+    )
   }
 
-  const result =
-    parsed.data.mode === 'wipe_data'
-      ? await wipeAgencySubAccountData(id, parsed.data.confirmSlug)
-      : await deleteAgencySubAccount(id, parsed.data.confirmSlug)
+  if (parsed.data.mode === 'wipe_data') {
+    const result = await wipeAgencySubAccountData(id, parsed.data.confirmSlug, parsed.data.scopes)
+    if (!result.ok) {
+      return NextResponse.json({ ok: false, error: result.error }, { status: 400 })
+    }
+    return NextResponse.json({
+      ok: true,
+      mode: parsed.data.mode,
+      deletedFiles: result.deletedFiles,
+      deletedStaffCount: result.deletedStaffCount,
+      deletedUsersCount: result.deletedUsersCount,
+      clearedScopes: result.clearedScopes,
+    })
+  }
+
+  const result = await deleteAgencySubAccount(id, parsed.data.confirmSlug)
   if (!result.ok) {
     return NextResponse.json({ ok: false, error: result.error }, { status: 400 })
   }
-  return NextResponse.json({ ok: true, mode: parsed.data.mode, deletedFiles: result.deletedFiles })
+  return NextResponse.json({
+    ok: true,
+    mode: parsed.data.mode,
+    deletedFiles: result.deletedFiles,
+    deletedUsersCount: result.deletedUsersCount,
+  })
 }

@@ -1,4 +1,4 @@
-import { desc, eq, gte, sql } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, ne, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import {
   bookings,
@@ -20,6 +20,7 @@ import {
   staffShifts,
   subscriptions,
   tableSessions,
+  teamInvites,
   trackingEvents,
   trackingLinks,
   users,
@@ -649,10 +650,55 @@ export async function updateAgencySubAccount(
   return { ok: true }
 }
 
+export const WIPE_SCOPE_KEYS = [
+  'orders',
+  'menu',
+  'tables',
+  'guests',
+  'reviews',
+  'finance',
+  'marketing',
+  'staff',
+  'branding',
+] as const
+
+export type WipeScope = (typeof WIPE_SCOPE_KEYS)[number]
+
+async function deleteOrphanUsers(candidateUserIds: string[]): Promise<number> {
+  const uniqueIds = [...new Set(candidateUserIds.filter(Boolean))]
+  if (uniqueIds.length === 0) return 0
+
+  const stillLinked = await db
+    .select({ userId: restaurantMembers.userId })
+    .from(restaurantMembers)
+    .where(inArray(restaurantMembers.userId, uniqueIds))
+
+  const linkedSet = new Set(stillLinked.map((row) => row.userId))
+  const orphanIds = uniqueIds.filter((id) => !linkedSet.has(id))
+  if (orphanIds.length === 0) return 0
+
+  const deleted = await db
+    .delete(users)
+    .where(inArray(users.id, orphanIds))
+    .returning({ id: users.id })
+
+  return deleted.length
+}
+
 export async function wipeAgencySubAccountData(
   restaurantId: string,
   confirmSlug: string,
-): Promise<{ ok: true; deletedFiles: number } | { ok: false; error: string }> {
+  scopes?: WipeScope[],
+): Promise<
+  | {
+      ok: true
+      deletedFiles: number
+      deletedStaffCount: number
+      deletedUsersCount: number
+      clearedScopes: WipeScope[]
+    }
+  | { ok: false; error: string }
+> {
   const [existing] = await db
     .select({ id: restaurants.id, slug: restaurants.slug, branding: restaurants.branding })
     .from(restaurants)
@@ -660,59 +706,144 @@ export async function wipeAgencySubAccountData(
     .limit(1)
   if (!existing) return { ok: false, error: 'Sub-account not found.' }
   if (existing.slug !== confirmSlug.trim()) {
-    return { ok: false, error: `Please type "${existing.slug}" to confirm wiping all data.` }
+    return { ok: false, error: `Please type "${existing.slug}" to confirm wiping selected data.` }
   }
 
-  // Delete all uploaded media files in R2 storage first
-  const deletedFiles = await deleteRestaurantMediaPrefix(existing.id)
+  const allowed = new Set<string>(WIPE_SCOPE_KEYS)
+  const clearedScopes =
+    scopes === undefined
+      ? [...WIPE_SCOPE_KEYS]
+      : [...new Set(scopes.filter((scope): scope is WipeScope => allowed.has(scope)))]
 
-  // Delete all operational DB data in safe dependency order, keeping the account & login shell
-  await db.delete(orderItems).where(eq(orderItems.restaurantId, existing.id))
-  await db.delete(orderEvents).where(eq(orderEvents.restaurantId, existing.id))
-  await db.delete(orders).where(eq(orders.restaurantId, existing.id))
-  await db.delete(tableSessions).where(eq(tableSessions.restaurantId, existing.id))
-  await db.delete(serviceRequests).where(eq(serviceRequests.restaurantId, existing.id))
-  await db.delete(staffShifts).where(eq(staffShifts.restaurantId, existing.id))
-  await db.delete(financeEntries).where(eq(financeEntries.restaurantId, existing.id))
-  await db.delete(feedbackResponses).where(eq(feedbackResponses.restaurantId, existing.id))
-  await db.delete(vouchers).where(eq(vouchers.restaurantId, existing.id))
-  await db.delete(bookings).where(eq(bookings.restaurantId, existing.id))
-  await db.delete(enquiries).where(eq(enquiries.restaurantId, existing.id))
-  await db.delete(guests).where(eq(guests.restaurantId, existing.id))
-  await db.delete(trackingEvents).where(eq(trackingEvents.restaurantId, existing.id))
-  await db.delete(trackingLinks).where(eq(trackingLinks.restaurantId, existing.id))
-  await db.delete(whatsappRules).where(eq(whatsappRules.restaurantId, existing.id))
-  await db.delete(messageLogs).where(eq(messageLogs.restaurantId, existing.id))
-  await db.delete(menuItems).where(eq(menuItems.restaurantId, existing.id))
-  await db.delete(menuCategories).where(eq(menuCategories.restaurantId, existing.id))
-  await db.delete(restaurantTables).where(eq(restaurantTables.restaurantId, existing.id))
+  if (clearedScopes.length === 0) {
+    return { ok: false, error: 'Select at least one data category to delete.' }
+  }
 
-  // Reset uploaded branding images, payment QR config, QR states & floor scene
+  const has = (scope: WipeScope) => clearedScopes.includes(scope)
+
+  let deletedFiles = 0
+  let deletedStaffCount = 0
+  let deletedUsersCount = 0
+
+  // Delete all uploaded media files in R2 storage when branding/media is selected
+  if (has('branding')) {
+    deletedFiles = await deleteRestaurantMediaPrefix(existing.id)
+  }
+
+  // Delete operational DB data in safe dependency order
+  if (has('orders')) {
+    await db.delete(orderItems).where(eq(orderItems.restaurantId, existing.id))
+    await db.delete(orderEvents).where(eq(orderEvents.restaurantId, existing.id))
+    await db.delete(orders).where(eq(orders.restaurantId, existing.id))
+    await db.delete(tableSessions).where(eq(tableSessions.restaurantId, existing.id))
+    await db.delete(serviceRequests).where(eq(serviceRequests.restaurantId, existing.id))
+  }
+
+  if (has('staff')) {
+    await db.delete(teamInvites).where(eq(teamInvites.restaurantId, existing.id))
+    await db.delete(staffShifts).where(eq(staffShifts.restaurantId, existing.id))
+
+    const staffMembers = await db
+      .select({ userId: restaurantMembers.userId })
+      .from(restaurantMembers)
+      .where(and(eq(restaurantMembers.restaurantId, existing.id), ne(restaurantMembers.role, 'owner')))
+
+    const removedMembers = await db
+      .delete(restaurantMembers)
+      .where(and(eq(restaurantMembers.restaurantId, existing.id), ne(restaurantMembers.role, 'owner')))
+      .returning({ id: restaurantMembers.id })
+
+    deletedStaffCount = removedMembers.length
+    deletedUsersCount = await deleteOrphanUsers(staffMembers.map((m) => m.userId))
+  }
+
+  if (has('finance')) {
+    await db.delete(financeEntries).where(eq(financeEntries.restaurantId, existing.id))
+  }
+
+  if (has('reviews')) {
+    await db.delete(feedbackResponses).where(eq(feedbackResponses.restaurantId, existing.id))
+    await db.delete(vouchers).where(eq(vouchers.restaurantId, existing.id))
+  }
+
+  if (has('guests')) {
+    await db.delete(bookings).where(eq(bookings.restaurantId, existing.id))
+    await db.delete(enquiries).where(eq(enquiries.restaurantId, existing.id))
+    await db.delete(guests).where(eq(guests.restaurantId, existing.id))
+  }
+
+  if (has('marketing')) {
+    await db.delete(trackingEvents).where(eq(trackingEvents.restaurantId, existing.id))
+    await db.delete(trackingLinks).where(eq(trackingLinks.restaurantId, existing.id))
+    await db.delete(whatsappRules).where(eq(whatsappRules.restaurantId, existing.id))
+    await db.delete(messageLogs).where(eq(messageLogs.restaurantId, existing.id))
+  }
+
+  if (has('menu')) {
+    await db.delete(menuItems).where(eq(menuItems.restaurantId, existing.id))
+    await db.delete(menuCategories).where(eq(menuCategories.restaurantId, existing.id))
+  }
+
+  if (has('tables')) {
+    await db.delete(restaurantTables).where(eq(restaurantTables.restaurantId, existing.id))
+  }
+
+  // Update restaurant shell fields only for the selected scopes
+  const restaurantPatch: Partial<typeof restaurants.$inferInsert> = {}
   const currentBranding = { ...((existing.branding as Record<string, unknown>) ?? {}) }
-  delete currentBranding.paymentConfig
-  delete currentBranding.tableQrState
-  delete currentBranding.floorScene
-  delete currentBranding.qrDesign
+  let brandingChanged = false
 
-  await db
-    .update(restaurants)
-    .set({
-      logoUrl: null,
-      coverImageUrl: null,
-      profileCompletedAt: null,
-      ordersVersion: 1,
-      branding: currentBranding,
-      updatedAt: new Date(),
-    })
-    .where(eq(restaurants.id, existing.id))
+  if (has('orders')) {
+    restaurantPatch.ordersVersion = 1
+  }
 
-  return { ok: true, deletedFiles }
+  if (has('tables')) {
+    if ('tableQrState' in currentBranding || 'floorScene' in currentBranding) {
+      delete currentBranding.tableQrState
+      delete currentBranding.floorScene
+      brandingChanged = true
+    }
+  }
+
+  if (has('branding')) {
+    restaurantPatch.logoUrl = null
+    restaurantPatch.coverImageUrl = null
+    restaurantPatch.profileCompletedAt = null
+    if ('paymentConfig' in currentBranding || 'qrDesign' in currentBranding) {
+      delete currentBranding.paymentConfig
+      delete currentBranding.qrDesign
+      brandingChanged = true
+    }
+  }
+
+  if (brandingChanged) {
+    restaurantPatch.branding = currentBranding
+  }
+
+  if (Object.keys(restaurantPatch).length > 0) {
+    restaurantPatch.updatedAt = new Date()
+    await db
+      .update(restaurants)
+      .set(restaurantPatch)
+      .where(eq(restaurants.id, existing.id))
+  }
+
+  return {
+    ok: true,
+    deletedFiles,
+    deletedStaffCount,
+    deletedUsersCount,
+    clearedScopes,
+  }
 }
 
 export async function deleteAgencySubAccount(
   restaurantId: string,
   confirmSlug: string,
-): Promise<{ ok: true; deletedFiles: number } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; deletedFiles: number; deletedUsersCount: number }
+  | { ok: false; error: string }
+> {
   const [existing] = await db
     .select({ id: restaurants.id, slug: restaurants.slug })
     .from(restaurants)
@@ -722,9 +853,17 @@ export async function deleteAgencySubAccount(
   if (existing.slug !== confirmSlug.trim()) {
     return { ok: false, error: `Please type "${existing.slug}" to confirm permanent deletion.` }
   }
+
+  const memberRows = await db
+    .select({ userId: restaurantMembers.userId })
+    .from(restaurantMembers)
+    .where(eq(restaurantMembers.restaurantId, restaurantId))
+
   const deletedFiles = await deleteRestaurantMediaPrefix(existing.id)
   await db.delete(restaurants).where(eq(restaurants.id, restaurantId))
-  return { ok: true, deletedFiles }
+
+  const deletedUsersCount = await deleteOrphanUsers(memberRows.map((m) => m.userId))
+  return { ok: true, deletedFiles, deletedUsersCount }
 }
 
 export async function getAgencyBillingOverview() {
