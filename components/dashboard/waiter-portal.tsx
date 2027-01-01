@@ -14,7 +14,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react'
-import { ShiftBreakBar } from '@/components/dashboard/shift-break-bar'
+import { SHIFT_CHANGED_EVENT } from '@/components/dashboard/shift-header-control'
 import { TableFloorMap } from '@/components/dashboard/table-floor-map'
 import { useOrdersRealtime } from '@/lib/hooks/use-orders-realtime'
 import { Modal } from '@/components/ui/modal'
@@ -171,6 +171,18 @@ export function WaiterPortal({
   const [creating, setCreating] = useState(false)
 
   const versionRef = useRef(initialVersion)
+
+  // Stay synced when user punches in, takes a break, or ends shift from the top header bar
+  useEffect(() => {
+    const onShiftChange = (e: Event) => {
+      const detail = (e as CustomEvent<{ shift: ActiveShiftView | null }>).detail
+      if (detail && 'shift' in detail) {
+        setShiftStatus(detail.shift?.status ?? 'ended')
+      }
+    }
+    window.addEventListener(SHIFT_CHANGED_EVENT, onShiftChange)
+    return () => window.removeEventListener(SHIFT_CHANGED_EVENT, onShiftChange)
+  }, [])
 
   const refreshAll = useCallback(async (chime = false) => {
     const res = await fetch('/api/orders', { cache: 'no-store' })
@@ -443,26 +455,24 @@ export function WaiterPortal({
 
   return (
     <div className="grid gap-2.5 pb-20 lg:gap-3 lg:pb-0">
-      {/* Single-line compact toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-white px-2.5 py-2 sm:px-3">
-        <ShiftBreakBar
-          initialShift={initialShift}
-          roleLabel="Waiter"
-          compact
-          onStatusChange={(next) => setShiftStatus(next?.status ?? 'ended')}
-        />
+      {/* Razor-thin utility toolbar: shift controls now live cleanly in the top header bar */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 text-[11.5px] text-muted">
+          {realtimeStatus === 'live' ? (
+            <span className="inline-flex items-center gap-1 font-medium text-[#1f6a32]">
+              <span className="size-1.5 rounded-full bg-[#1f6a32]" /> Live · FIFO · P1→P4
+            </span>
+          ) : (
+            <span>FIFO · P1→P4</span>
+          )}
+          {shiftStatus === 'on_break' ? (
+            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10.5px] font-semibold text-amber-800">
+              Alerts paused (break)
+            </span>
+          ) : null}
+        </div>
 
         <div className="flex items-center gap-1.5">
-          <span className="hidden items-center gap-1 text-[11px] font-medium text-muted lg:inline-flex">
-            {realtimeStatus === 'live' ? (
-              <>
-                <span className="size-1.5 rounded-full bg-[#1f6a32]" />
-                <span className="text-[#1f6a32]">Live</span>
-              </>
-            ) : (
-              'Syncing'
-            )}
-          </span>
           <button
             type="button"
             onClick={() => {

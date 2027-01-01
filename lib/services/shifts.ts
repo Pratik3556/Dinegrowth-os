@@ -318,6 +318,101 @@ function startOfTodayIST(): Date {
   return new Date(ist.getTime() - istOffsetMs)
 }
 
+export async function hasShiftTodayIST(restaurantId: string, userId: string): Promise<boolean> {
+  const todayStart = startOfTodayIST()
+  const [row] = await db
+    .select({ id: staffShifts.id })
+    .from(staffShifts)
+    .where(
+      and(
+        eq(staffShifts.restaurantId, restaurantId),
+        eq(staffShifts.userId, userId),
+        gte(staffShifts.startedAt, todayStart),
+      ),
+    )
+    .limit(1)
+  return Boolean(row)
+}
+
+function parseTimeToMins(hhmm: string): number | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm.trim())
+  if (!m) return null
+  const h = Number(m[1])
+  const min = Number(m[2])
+  if (h < 0 || h > 23 || min < 0 || min > 59) return null
+  return h * 60 + min
+}
+
+function formatMinsToClock(totalMins: number): string {
+  const norm = ((totalMins % 1440) + 1440) % 1440
+  const h = Math.floor(norm / 60)
+  const m = norm % 60
+  const period = h >= 12 ? 'PM' : 'AM'
+  const h12 = h % 12 === 0 ? 12 : h % 12
+  return m === 0 ? `${h12} ${period}` : `${h12}:${String(m).padStart(2, '0')} ${period}`
+}
+
+/**
+ * Checks whether current IST time falls either within the restaurant's operating hours
+ * OR within the 5-hour pre-opening prep window before the first service window.
+ */
+export function evaluatePunchInWindow(input: {
+  serviceWindows?: Array<{ name: string; start: string; end: string }> | null
+  operatingHours?: string | null
+  now?: Date
+}): { shouldPrompt: boolean; hoursSummary: string; istDateKey: string } {
+  const now = input.now ?? new Date()
+  const istOffsetMs = 5.5 * 60 * 60 * 1000
+  const ist = new Date(now.getTime() + istOffsetMs)
+  const nowMin = ist.getUTCHours() * 60 + ist.getUTCMinutes()
+  const istDateKey = ist.toISOString().slice(0, 10)
+
+  const windows: Array<{ start: number; end: number }> = []
+
+  if (Array.isArray(input.serviceWindows) && input.serviceWindows.length > 0) {
+    for (const w of input.serviceWindows) {
+      const s = parseTimeToMins(w.start)
+      const e = parseTimeToMins(w.end)
+      if (s !== null && e !== null) windows.push({ start: s, end: e })
+    }
+  }
+
+  if (windows.length === 0 && input.operatingHours) {
+    const matches = input.operatingHours.matchAll(/(\d{1,2}:\d{2})\s*[–-]\s*(\d{1,2}:\d{2})/g)
+    for (const match of matches) {
+      const s = parseTimeToMins(match[1] ?? '')
+      const e = parseTimeToMins(match[2] ?? '')
+      if (s !== null && e !== null) windows.push({ start: s, end: e })
+    }
+  }
+
+  if (windows.length === 0) {
+    return {
+      shouldPrompt: true,
+      hoursSummary: 'Open today',
+      istDateKey,
+    }
+  }
+
+  const earliestOpen = Math.min(...windows.map((w) => w.start))
+  const latestClose = Math.max(...windows.map((w) => (w.end <= w.start ? w.end + 1440 : w.end)))
+  const effectiveNow = nowMin < earliestOpen && latestClose > 1440 ? nowMin + 1440 : nowMin
+
+  // Prompt from 5 hours before opening through closing time
+  const windowStart = Math.max(0, earliestOpen - 300)
+  const shouldPrompt =
+    (effectiveNow >= windowStart && effectiveNow <= latestClose) ||
+    windows.some((w) =>
+      w.end > w.start ? nowMin >= w.start && nowMin <= w.end : nowMin >= w.start || nowMin <= w.end,
+    )
+
+  return {
+    shouldPrompt,
+    hoursSummary: `${formatMinsToClock(earliestOpen)} – ${formatMinsToClock(latestClose)}`,
+    istDateKey,
+  }
+}
+
 export async function listStaffShiftsSummary(restaurantId: string) {
   const todayStart = startOfTodayIST()
   const weekStart = new Date(todayStart.getTime() - 6 * 86_400_000)

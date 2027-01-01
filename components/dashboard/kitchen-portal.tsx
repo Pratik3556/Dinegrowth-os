@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Bell, ChefHat, Maximize2, PackageX, Search, Volume2, VolumeX, X } from 'lucide-react'
-import { ShiftBreakBar } from '@/components/dashboard/shift-break-bar'
+import { SHIFT_CHANGED_EVENT } from '@/components/dashboard/shift-header-control'
 import { useOrdersRealtime } from '@/lib/hooks/use-orders-realtime'
 import { toast } from '@/components/ui/toast'
 import type { ActiveShiftView } from '@/lib/services/shifts'
@@ -87,6 +87,17 @@ export function KitchenPortal({
   const [shiftStatus, setShiftStatus] = useState<'active' | 'on_break' | 'ended'>(
     initialShift?.status ?? 'ended',
   )
+
+  useEffect(() => {
+    const onShiftChange = (e: Event) => {
+      const detail = (e as CustomEvent<{ shift: ActiveShiftView | null }>).detail
+      if (detail && 'shift' in detail) {
+        setShiftStatus(detail.shift?.status ?? 'ended')
+      }
+    }
+    window.addEventListener(SHIFT_CHANGED_EVENT, onShiftChange)
+    return () => window.removeEventListener(SHIFT_CHANGED_EVENT, onShiftChange)
+  }, [])
   const [station, setStation] = useState<'all' | KitchenStation>('all')
   const [sound, setSound] = useState(soundDefault)
   const [stockOpen, setStockOpen] = useState(false)
@@ -389,15 +400,9 @@ export function KitchenPortal({
         </div>
       ) : null}
 
-      {/* Unified structured toolbar: shift status + stations + controls */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-white px-3.5 py-2.5">
+      {/* Unified structured toolbar: shift controls now live cleanly in the top header bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-white px-3 py-2">
         <div className="flex flex-wrap items-center gap-2">
-          <ShiftBreakBar
-            initialShift={initialShift}
-            roleLabel="Kitchen"
-            compact
-            onStatusChange={(next) => setShiftStatus(next?.status ?? 'ended')}
-          />
           <div className="flex flex-wrap gap-1">
             {STATIONS.map((s) => (
               <button

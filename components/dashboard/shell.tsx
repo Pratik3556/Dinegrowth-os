@@ -40,6 +40,10 @@ import { SidebarResizeHandle, useResizableSidebar } from '@/components/ui/resiza
 import { ThemeModeToggle } from '@/components/ui/theme-mode-toggle'
 import { UiThemeProvider } from '@/components/ui/ui-theme-provider'
 import {
+  ShiftHeaderControl,
+  type HeaderShiftConfig,
+} from '@/components/dashboard/shift-header-control'
+import {
   QuickSetupBot,
   QuickSetupOverlay,
   type QuickSetupRequestPayload,
@@ -95,6 +99,7 @@ export function DashboardShell({
   initialUiTheme,
   canEditUiTheme = true,
   quickSetup,
+  shiftConfig,
   children,
 }: {
   navItems: NavItem[]
@@ -115,6 +120,7 @@ export function DashboardShell({
   initialUiTheme: UiThemeConfig
   canEditUiTheme?: boolean
   quickSetup?: { available: boolean; autoOpen: boolean }
+  shiftConfig?: HeaderShiftConfig
   children: React.ReactNode
 }) {
   const pathname = usePathname()
@@ -535,6 +541,7 @@ export function DashboardShell({
             <BrandMark size="sm" />
           </Link>
           <div className="flex items-center gap-1.5">
+            {shiftConfig ? <ShiftHeaderControl config={shiftConfig} compact /> : null}
             {showQuickSetupButton ? (
               <button
                 type="button"
@@ -590,6 +597,7 @@ export function DashboardShell({
               <span aria-hidden="true" className="size-1.5 rounded-full bg-[#2a7a3b]" />
               Live
             </span>
+            {shiftConfig ? <ShiftHeaderControl config={shiftConfig} /> : null}
             <ThemeModeToggle />
             <Link
               href="/dashboard/manual"

@@ -4,11 +4,12 @@ import { BroadcastBanner } from '@/components/dashboard/broadcast-banner'
 import { DashboardShell } from '@/components/dashboard/shell'
 import { MandatoryProfileGate } from '@/components/dashboard/mandatory-profile-gate'
 import { db } from '@/lib/db'
-import { agencyBroadcasts, subscriptions } from '@/lib/db/schema'
+import { agencyBroadcasts, bookingSettings, subscriptions } from '@/lib/db/schema'
 import { requireContext } from '@/lib/auth/context'
 import { NAV_ITEMS, ROLE_LABELS, can } from '@/lib/permissions'
 import { getPlan } from '@/lib/billing'
 import { resolveOrderConfig } from '@/lib/branding'
+import { evaluatePunchInWindow, getMyActiveShift, hasShiftTodayIST } from '@/lib/services/shifts'
 import { getAgencySettings } from '@/lib/agency/auth'
 import { listSwitcherAccounts } from '@/lib/agency/switcher'
 import { resolveUiTheme } from '@/lib/ui-theme'
@@ -61,34 +62,59 @@ export default async function DashboardLayout({ children }: { children: React.Re
   }
 
   const orderConfig = resolveOrderConfig(restaurant.orderConfig)
-  const [subscriptionRows, broadcastRows] = await Promise.all([
-    db
-      .select({ plan: subscriptions.plan })
-      .from(subscriptions)
-      .where(eq(subscriptions.restaurantId, restaurant.id))
-      .limit(1),
-    db
-      .select({
-        id: agencyBroadcasts.id,
-        title: agencyBroadcasts.title,
-        message: agencyBroadcasts.message,
-        tone: agencyBroadcasts.tone,
-        target: agencyBroadcasts.target,
-      })
-      .from(agencyBroadcasts)
-      .where(
-        and(
-          eq(agencyBroadcasts.isActive, true),
-          or(isNull(agencyBroadcasts.expiresAt), gt(agencyBroadcasts.expiresAt, new Date())),
-        ),
-      )
-      .orderBy(desc(agencyBroadcasts.createdAt))
-      .limit(5),
-  ])
+  const [subscriptionRows, broadcastRows, myActiveShift, clockedInToday, bookingCfgRows] =
+    await Promise.all([
+      db
+        .select({ plan: subscriptions.plan })
+        .from(subscriptions)
+        .where(eq(subscriptions.restaurantId, restaurant.id))
+        .limit(1),
+      db
+        .select({
+          id: agencyBroadcasts.id,
+          title: agencyBroadcasts.title,
+          message: agencyBroadcasts.message,
+          tone: agencyBroadcasts.tone,
+          target: agencyBroadcasts.target,
+        })
+        .from(agencyBroadcasts)
+        .where(
+          and(
+            eq(agencyBroadcasts.isActive, true),
+            or(isNull(agencyBroadcasts.expiresAt), gt(agencyBroadcasts.expiresAt, new Date())),
+          ),
+        )
+        .orderBy(desc(agencyBroadcasts.createdAt))
+        .limit(5),
+      getMyActiveShift(restaurant.id, context.user.id),
+      hasShiftTodayIST(restaurant.id, context.user.id),
+      db
+        .select({ serviceWindows: bookingSettings.serviceWindows })
+        .from(bookingSettings)
+        .where(eq(bookingSettings.restaurantId, restaurant.id))
+        .limit(1),
+    ])
   const subscription = subscriptionRows[0]
   const activeBroadcast = broadcastRows.find(
     (b) => b.target === 'all' || b.target === restaurant.accountStatus,
   )
+  const punchEval = evaluatePunchInWindow({
+    serviceWindows: bookingCfgRows[0]?.serviceWindows ?? null,
+    operatingHours: restaurant.operatingHours,
+  })
+  const isStaffRole = role === 'manager' || role === 'host' || role === 'waiter' || role === 'kitchen'
+  const headerShift = !context.isAgencyView
+    ? {
+        restaurantId: restaurant.id,
+        userId: context.user.id,
+        roleLabel: ROLE_LABELS[role],
+        initialShift: myActiveShift,
+        shouldAutoPromptPunchIn:
+          isStaffRole && !myActiveShift && !clockedInToday && punchEval.shouldPrompt,
+        hoursSummary: punchEval.hoursSummary,
+        istDateKey: punchEval.istDateKey,
+      }
+    : undefined
 
   const navItems = NAV_ITEMS.filter((item) => {
     if (!can(role, item.capability)) return false
@@ -131,6 +157,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         available: canQuickSetup && !quickSetupCompleted,
         autoOpen: autoOpenQuickSetup,
       }}
+      shiftConfig={headerShift}
       restaurant={{
         id: restaurant.id,
         name: restaurant.name,
