@@ -65,6 +65,7 @@ const quickSetupSchema = z.object({
   zones: z.array(zoneSchema).max(12).default([]),
   menu: z.array(menuGroupSchema).max(20).default([]),
   staff: z.array(staffInviteSchema).max(30).default([]),
+  orderFlow: z.enum(['waiter_verified', 'direct_to_kitchen', 'waiter_only']).optional(),
   upi: z
     .object({
       enabled: z.boolean().default(false),
@@ -120,6 +121,7 @@ async function executeQuickSetup(params: {
   restaurantSlug: string
   existingBranding: Record<string, unknown>
   existingSocialLinks: Record<string, unknown>
+  existingOrderConfig: Record<string, unknown>
   ownerUserId: string
   ownerName: string
   ownerEmail: string
@@ -132,6 +134,7 @@ async function executeQuickSetup(params: {
     restaurantSlug,
     existingBranding,
     existingSocialLinks,
+    existingOrderConfig,
     ownerUserId,
     ownerName,
     ownerEmail,
@@ -338,6 +341,14 @@ async function executeQuickSetup(params: {
   const nextSocials = { ...existingSocialLinks }
   const restaurantPatch: Partial<typeof restaurants.$inferInsert> = {
     branding: nextBranding as typeof restaurants.$inferInsert.branding,
+    ...(data.orderFlow
+      ? {
+          orderConfig: {
+            ...existingOrderConfig,
+            orderFlow: data.orderFlow,
+          } as typeof restaurants.$inferInsert.orderConfig,
+        }
+      : {}),
     updatedAt: new Date(),
   }
 
@@ -474,6 +485,7 @@ export async function POST(request: Request) {
     restaurantSlug: context.restaurant.slug,
     existingBranding: (context.restaurant.branding as Record<string, unknown>) ?? {},
     existingSocialLinks: (context.restaurant.socialLinks as Record<string, unknown>) ?? {},
+    existingOrderConfig: (context.restaurant.orderConfig as Record<string, unknown>) ?? {},
     ownerUserId: context.user.id,
     ownerName: context.user.name?.trim() || context.user.email,
     ownerEmail: context.user.email,

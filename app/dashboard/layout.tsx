@@ -108,6 +108,16 @@ export default async function DashboardLayout({ children }: { children: React.Re
       )
     : undefined
 
+  const quickSetupCompleted = Boolean(
+    (restaurant.branding as Record<string, unknown> | null)?.quickSetupCompletedAt,
+  )
+  const canQuickSetup = can(role, 'settings:write') && restaurant.slug !== 'dinegrowth-example'
+  const autoOpenQuickSetup =
+    !context.isAgencyView &&
+    role === 'owner' &&
+    !quickSetupCompleted &&
+    restaurant.slug !== 'dinegrowth-example'
+
   return (
     <DashboardShell
       navItems={navItems}
@@ -117,6 +127,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
         (restaurant.branding as { primaryColor?: string } | null)?.primaryColor ?? '#800e16',
       )}
       canEditUiTheme={can(role, 'settings:write')}
+      quickSetup={{
+        available: canQuickSetup && !quickSetupCompleted,
+        autoOpen: autoOpenQuickSetup,
+      }}
       restaurant={{
         id: restaurant.id,
         name: restaurant.name,

@@ -24,6 +24,7 @@ import {
   QrCode,
   Settings,
   Smartphone,
+  Sparkles,
   Star,
   Ticket,
   UserCog,
@@ -39,6 +40,7 @@ import { SelectMenu } from '@/components/ui/select-menu'
 import { SidebarResizeHandle, useResizableSidebar } from '@/components/ui/resizable-sidebar'
 import { ThemeModeToggle } from '@/components/ui/theme-mode-toggle'
 import { UiThemeProvider } from '@/components/ui/ui-theme-provider'
+import { QuickSetupBot } from '@/components/dashboard/quick-setup-bot'
 import { SubAccountSwitcher } from '@/components/agency/sub-account-switcher'
 import type { SwitcherAccount } from '@/lib/agency/switcher'
 import type { UiThemeConfig } from '@/lib/ui-theme'
@@ -88,6 +90,7 @@ export function DashboardShell({
   agencyView,
   initialUiTheme,
   canEditUiTheme = true,
+  quickSetup,
   children,
 }: {
   navItems: NavItem[]
@@ -107,13 +110,40 @@ export function DashboardShell({
   agencyView?: { agencyName: string; accounts: SwitcherAccount[] }
   initialUiTheme: UiThemeConfig
   canEditUiTheme?: boolean
+  quickSetup?: { available: boolean; autoOpen: boolean }
   children: React.ReactNode
 }) {
   const pathname = usePathname()
   const isFullBleedPage = pathname === '/dashboard/floor'
   const [open, setOpen] = useState(false)
   const [confirmSignOut, setConfirmSignOut] = useState(false)
+  const [quickSetupDone, setQuickSetupDone] = useState(false)
+  const [setupOpen, setSetupOpen] = useState(false)
   const [switching, startSwitching] = useTransition()
+
+  const showQuickSetupButton = Boolean(quickSetup?.available) && !quickSetupDone
+
+  useEffect(() => {
+    if (!quickSetup?.autoOpen || quickSetupDone) return
+    try {
+      const dismissed = sessionStorage.getItem(`dg_qs_dismissed_${restaurant.id}`)
+      if (dismissed === '1') return
+    } catch {
+      /* ignore */
+    }
+    setSetupOpen(true)
+  }, [quickSetup?.autoOpen, quickSetupDone, restaurant.id])
+
+  function closeSetupDrawer() {
+    setSetupOpen(false)
+    try {
+      if (!quickSetupDone) {
+        sessionStorage.setItem(`dg_qs_dismissed_${restaurant.id}`, '1')
+      }
+    } catch {
+      /* ignore */
+    }
+  }
   const { width, collapsed, toggleCollapsed, dragging, startResize, resetWidth } =
     useResizableSidebar(232)
 
@@ -404,6 +434,16 @@ export function DashboardShell({
             <BrandMark size="sm" />
           </Link>
           <div className="flex items-center gap-1.5">
+            {showQuickSetupButton ? (
+              <button
+                type="button"
+                onClick={() => setSetupOpen(true)}
+                className="dg-setup-pulse inline-flex h-7 items-center gap-1 rounded-full bg-red px-2.5 text-[11px] font-semibold text-white"
+              >
+                <Sparkles className="size-3" aria-hidden="true" />
+                Setup
+              </button>
+            ) : null}
             <ThemeModeToggle />
             <span className="rounded-full border border-line bg-white px-2.5 py-0.5 text-[10.5px] font-semibold text-muted">
               {roleLabel}
@@ -419,6 +459,20 @@ export function DashboardShell({
             <span className="font-semibold text-ink">{activeNav?.label ?? 'Home'}</span>
           </div>
           <div className="flex items-center gap-2">
+            {showQuickSetupButton ? (
+              <button
+                type="button"
+                onClick={() => setSetupOpen(true)}
+                className="dg-setup-pulse inline-flex h-7 items-center gap-1.5 rounded-full bg-red px-3 text-[11.5px] font-semibold text-white transition-opacity hover:opacity-95"
+              >
+                <span className="relative flex size-2">
+                  <span className="absolute inline-flex size-full animate-ping rounded-full bg-white opacity-75" />
+                  <span className="relative inline-flex size-2 rounded-full bg-white" />
+                </span>
+                <Sparkles className="size-3" aria-hidden="true" />
+                Quick Setup
+              </button>
+            ) : null}
             {agencyView ? (
               <button
                 type="button"
@@ -462,6 +516,17 @@ export function DashboardShell({
           {children}
         </main>
       </div>
+
+      {quickSetup?.available || setupOpen ? (
+        <QuickSetupBot
+          restaurantId={restaurant.id}
+          restaurantName={restaurant.name}
+          ownerEmail={userEmail}
+          open={setupOpen}
+          onClose={closeSetupDrawer}
+          onCompleted={() => setQuickSetupDone(true)}
+        />
+      ) : null}
 
       {confirmSignOut ? (
         <div
