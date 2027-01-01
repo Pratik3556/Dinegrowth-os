@@ -34,7 +34,12 @@ type R2BucketBinding = {
     options?: { httpMetadata?: { contentType?: string; cacheControl?: string } },
   ) => Promise<unknown>
   get: (key: string) => Promise<R2ObjectBody | null>
-  delete: (key: string) => Promise<void>
+  delete: (key: string | string[]) => Promise<void>
+  list?: (options?: {
+    prefix?: string
+    cursor?: string
+    limit?: number
+  }) => Promise<{ objects: Array<{ key: string }>; truncated: boolean; cursor?: string }>
 }
 
 async function getR2Bucket(): Promise<R2BucketBinding | null> {
@@ -166,6 +171,58 @@ export async function deleteMediaObject(key: string | null | undefined): Promise
   } catch {
     /* non-fatal cleanup */
   }
+}
+
+/**
+ * Deletes every uploaded media object stored under `restaurants/<restaurantId>/`
+ * in Cloudflare R2 (or local `.data/r2/` in dev). Safe & idempotent.
+ */
+export async function deleteRestaurantMediaPrefix(restaurantId: string): Promise<number> {
+  const safeRest = restaurantId.replace(/[^a-zA-Z0-9-]/g, '')
+  if (!safeRest || safeRest.length < 6) return 0
+  const prefix = `restaurants/${safeRest}/`
+  let deleted = 0
+
+  try {
+    const bucket = await getR2Bucket()
+    if (bucket && typeof bucket.list === 'function') {
+      let cursor: string | undefined
+      do {
+        const page = await bucket.list({ prefix, cursor, limit: 1000 })
+        const keys = page.objects.map((o) => o.key).filter(isSafeMediaKey)
+        if (keys.length > 0) {
+          await bucket.delete(keys)
+          deleted += keys.length
+        }
+        cursor = page.truncated ? page.cursor : undefined
+      } while (cursor)
+      return deleted
+    }
+
+    if (process.env.NODE_ENV !== 'production') {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const nodeModule = require('node:module') as typeof import('node:module')
+      const req = nodeModule.createRequire(import.meta.url)
+      const fs = req('node:fs') as typeof import('node:fs')
+      const path = req('node:path') as typeof import('node:path')
+      const dir = path.join(process.cwd(), '.data', 'r2', 'restaurants', safeRest)
+      if (fs.existsSync(dir)) {
+        const countFiles = (d: string): number => {
+          let total = 0
+          for (const entry of fs.readdirSync(d, { withFileTypes: true })) {
+            const full = path.join(d, entry.name)
+            total += entry.isDirectory() ? countFiles(full) : 1
+          }
+          return total
+        }
+        deleted = countFiles(dir)
+        fs.rmSync(dir, { recursive: true, force: true })
+      }
+    }
+  } catch {
+    /* non-fatal cleanup */
+  }
+  return deleted
 }
 
 function inferContentType(key: string): string {

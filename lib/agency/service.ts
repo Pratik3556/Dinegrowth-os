@@ -3,16 +3,31 @@ import { db } from '@/lib/db'
 import {
   bookings,
   bookingSettings,
+  enquiries,
+  feedbackResponses,
+  financeEntries,
   guests,
+  menuCategories,
+  menuItems,
+  messageLogs,
+  orderEvents,
+  orderItems,
   orders,
   restaurantMembers,
   restaurants,
   restaurantTables,
+  serviceRequests,
+  staffShifts,
   subscriptions,
   tableSessions,
+  trackingEvents,
+  trackingLinks,
   users,
+  vouchers,
+  whatsappRules,
   type AccountStatus,
 } from '@/lib/db/schema'
+import { deleteRestaurantMediaPrefix } from '@/lib/storage/r2'
 import { getPlan, type PlanKey } from '@/lib/billing'
 import { resolveOrderConfig, type RestaurantOrderConfig } from '@/lib/branding'
 import { sendEmail } from '@/lib/email/brevo'
@@ -634,10 +649,70 @@ export async function updateAgencySubAccount(
   return { ok: true }
 }
 
+export async function wipeAgencySubAccountData(
+  restaurantId: string,
+  confirmSlug: string,
+): Promise<{ ok: true; deletedFiles: number } | { ok: false; error: string }> {
+  const [existing] = await db
+    .select({ id: restaurants.id, slug: restaurants.slug, branding: restaurants.branding })
+    .from(restaurants)
+    .where(eq(restaurants.id, restaurantId))
+    .limit(1)
+  if (!existing) return { ok: false, error: 'Sub-account not found.' }
+  if (existing.slug !== confirmSlug.trim()) {
+    return { ok: false, error: `Please type "${existing.slug}" to confirm wiping all data.` }
+  }
+
+  // Delete all uploaded media files in R2 storage first
+  const deletedFiles = await deleteRestaurantMediaPrefix(existing.id)
+
+  // Delete all operational DB data in safe dependency order, keeping the account & login shell
+  await db.delete(orderItems).where(eq(orderItems.restaurantId, existing.id))
+  await db.delete(orderEvents).where(eq(orderEvents.restaurantId, existing.id))
+  await db.delete(orders).where(eq(orders.restaurantId, existing.id))
+  await db.delete(tableSessions).where(eq(tableSessions.restaurantId, existing.id))
+  await db.delete(serviceRequests).where(eq(serviceRequests.restaurantId, existing.id))
+  await db.delete(staffShifts).where(eq(staffShifts.restaurantId, existing.id))
+  await db.delete(financeEntries).where(eq(financeEntries.restaurantId, existing.id))
+  await db.delete(feedbackResponses).where(eq(feedbackResponses.restaurantId, existing.id))
+  await db.delete(vouchers).where(eq(vouchers.restaurantId, existing.id))
+  await db.delete(bookings).where(eq(bookings.restaurantId, existing.id))
+  await db.delete(enquiries).where(eq(enquiries.restaurantId, existing.id))
+  await db.delete(guests).where(eq(guests.restaurantId, existing.id))
+  await db.delete(trackingEvents).where(eq(trackingEvents.restaurantId, existing.id))
+  await db.delete(trackingLinks).where(eq(trackingLinks.restaurantId, existing.id))
+  await db.delete(whatsappRules).where(eq(whatsappRules.restaurantId, existing.id))
+  await db.delete(messageLogs).where(eq(messageLogs.restaurantId, existing.id))
+  await db.delete(menuItems).where(eq(menuItems.restaurantId, existing.id))
+  await db.delete(menuCategories).where(eq(menuCategories.restaurantId, existing.id))
+  await db.delete(restaurantTables).where(eq(restaurantTables.restaurantId, existing.id))
+
+  // Reset uploaded branding images, payment QR config, QR states & floor scene
+  const currentBranding = { ...((existing.branding as Record<string, unknown>) ?? {}) }
+  delete currentBranding.paymentConfig
+  delete currentBranding.tableQrState
+  delete currentBranding.floorScene
+  delete currentBranding.qrDesign
+
+  await db
+    .update(restaurants)
+    .set({
+      logoUrl: null,
+      coverImageUrl: null,
+      profileCompletedAt: null,
+      ordersVersion: 1,
+      branding: currentBranding,
+      updatedAt: new Date(),
+    })
+    .where(eq(restaurants.id, existing.id))
+
+  return { ok: true, deletedFiles }
+}
+
 export async function deleteAgencySubAccount(
   restaurantId: string,
   confirmSlug: string,
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true; deletedFiles: number } | { ok: false; error: string }> {
   const [existing] = await db
     .select({ id: restaurants.id, slug: restaurants.slug })
     .from(restaurants)
@@ -647,8 +722,9 @@ export async function deleteAgencySubAccount(
   if (existing.slug !== confirmSlug.trim()) {
     return { ok: false, error: `Please type "${existing.slug}" to confirm permanent deletion.` }
   }
+  const deletedFiles = await deleteRestaurantMediaPrefix(existing.id)
   await db.delete(restaurants).where(eq(restaurants.id, restaurantId))
-  return { ok: true }
+  return { ok: true, deletedFiles }
 }
 
 export async function getAgencyBillingOverview() {

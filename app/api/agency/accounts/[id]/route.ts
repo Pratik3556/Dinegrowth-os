@@ -5,6 +5,7 @@ import {
   deleteAgencySubAccount,
   getAgencySubAccountDetail,
   updateAgencySubAccount,
+  wipeAgencySubAccountData,
 } from '@/lib/agency/service'
 import { planValues } from '@/lib/validation'
 
@@ -30,6 +31,7 @@ const patchSchema = z.object({
 
 const deleteSchema = z.object({
   confirmSlug: z.string().trim().min(1),
+  mode: z.enum(['wipe_data', 'delete_account']).optional().default('delete_account'),
 })
 
 const uuidSchema = z.string().uuid()
@@ -102,9 +104,12 @@ export async function DELETE(
     return NextResponse.json({ ok: false, error: 'Type the outlet slug to confirm.' }, { status: 400 })
   }
 
-  const result = await deleteAgencySubAccount(id, parsed.data.confirmSlug)
+  const result =
+    parsed.data.mode === 'wipe_data'
+      ? await wipeAgencySubAccountData(id, parsed.data.confirmSlug)
+      : await deleteAgencySubAccount(id, parsed.data.confirmSlug)
   if (!result.ok) {
     return NextResponse.json({ ok: false, error: result.error }, { status: 400 })
   }
-  return NextResponse.json({ ok: true })
+  return NextResponse.json({ ok: true, mode: parsed.data.mode, deletedFiles: result.deletedFiles })
 }

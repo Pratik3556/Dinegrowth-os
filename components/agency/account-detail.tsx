@@ -102,7 +102,7 @@ export function AgencyAccountDetail({
   const [sendingWelcome, setSendingWelcome] = useState(false)
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null)
 
-  const [showDelete, setShowDelete] = useState(false)
+  const [showDelete, setShowDelete] = useState<'wipe_data' | 'delete_account' | null>(null)
   const [confirmSlug, setConfirmSlug] = useState('')
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
@@ -142,19 +142,44 @@ export function AgencyAccountDetail({
   }
 
   async function handleDelete() {
+    if (!showDelete) return
     setDeleting(true)
     setDeleteError(null)
     try {
       const res = await fetch(`/api/agency/accounts/${account.id}`, {
         method: 'DELETE',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ confirmSlug }),
+        body: JSON.stringify({ confirmSlug, mode: showDelete }),
       })
-      const json = (await res.json()) as { ok?: boolean; error?: string }
+      const json = (await res.json()) as {
+        ok?: boolean
+        error?: string
+        deletedFiles?: number
+      }
       if (!res.ok || !json.ok) {
-        setDeleteError(json.error ?? 'Could not delete account.')
+        setDeleteError(json.error ?? 'Could not complete action.')
         return
       }
+      if (showDelete === 'wipe_data') {
+        setShowDelete(null)
+        setConfirmSlug('')
+        toast.success(
+          `All data & ${json.deletedFiles ?? 0} uploaded files cleared for ${account.slug}. Account shell kept intact.`,
+          5000,
+        )
+        const refreshRes = await fetch(`/api/agency/accounts/${account.id}`)
+        const refreshJson = (await refreshRes.json().catch(() => ({}))) as {
+          ok?: boolean
+          account?: AgencySubAccountDetail
+        }
+        if (refreshRes.ok && refreshJson.account) setAccount(refreshJson.account)
+        router.refresh()
+        return
+      }
+      toast.success(
+        `Deleted ${account.slug} and ${json.deletedFiles ?? 0} stored files permanently.`,
+        4500,
+      )
       router.replace('/agency')
       router.refresh()
     } catch {
@@ -551,22 +576,36 @@ export function AgencyAccountDetail({
 
           {canDelete ? (
             <section className="rounded-xl border border-red/20 bg-white p-5">
-              <h2 className="text-[14px] font-semibold text-red">Delete account</h2>
+              <h2 className="text-[14px] font-semibold text-red">Reset or delete data</h2>
               <p className="mt-1 text-[12px] text-muted">
-                Permanently deletes this outlet and all menus, orders, guests, and bookings.
+                Clear all menus, orders, guests, bookings, finances &amp; uploaded R2 media — or delete the entire outlet permanently.
               </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirmSlug('')
-                  setDeleteError(null)
-                  setShowDelete(true)
-                }}
-                className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-md border border-red/30 px-3 text-[12px] font-medium text-red transition-colors hover:bg-red hover:text-white"
-              >
-                <Trash2 className="size-3.5" aria-hidden="true" />
-                Delete Sub-Account
-              </button>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmSlug('')
+                    setDeleteError(null)
+                    setShowDelete('wipe_data')
+                  }}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-amber-300 bg-amber-50 px-3 text-[12px] font-medium text-amber-900 transition-colors hover:border-amber-500"
+                >
+                  <Trash2 className="size-3.5" aria-hidden="true" />
+                  Delete All Data (Reset)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmSlug('')
+                    setDeleteError(null)
+                    setShowDelete('delete_account')
+                  }}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-red/30 px-3 text-[12px] font-medium text-red transition-colors hover:bg-red hover:text-white"
+                >
+                  <Trash2 className="size-3.5" aria-hidden="true" />
+                  Delete Sub-Account
+                </button>
+              </div>
             </section>
           ) : null}
         </div>
@@ -574,14 +613,26 @@ export function AgencyAccountDetail({
 
       {showDelete ? (
         <Modal
-          eyebrow="Irreversible action"
-          title={`Delete ${account.name}?`}
-          onClose={() => setShowDelete(false)}
+          eyebrow={showDelete === 'wipe_data' ? 'Data reset · R2 + Database' : 'Irreversible action'}
+          title={
+            showDelete === 'wipe_data'
+              ? `Delete all data for ${account.name}?`
+              : `Delete ${account.name}?`
+          }
+          onClose={() => setShowDelete(null)}
           widthClass="max-w-md"
         >
           <p className="text-[13.5px] leading-relaxed text-muted">
-            Type <strong className="font-mono text-ink">{account.slug}</strong> below to confirm
-            permanent deletion of this client account and all linked data.
+            {showDelete === 'wipe_data' ? (
+              <>
+                This clears <strong className="text-ink">all menus, tables, orders, guests, bookings, enquiries, reviews, vouchers, finances, links, and uploaded R2 images</strong>, while keeping the login and outlet shell intact.
+              </>
+            ) : (
+              <>
+                This permanently deletes the <strong className="text-ink">outlet account, all database records, and all uploaded R2 images</strong>.
+              </>
+            )}{' '}
+            Type <strong className="font-mono text-ink">{account.slug}</strong> below to confirm.
           </p>
           <input
             value={confirmSlug}
@@ -597,7 +648,7 @@ export function AgencyAccountDetail({
           <div className="mt-5 flex items-center justify-end gap-2">
             <button
               type="button"
-              onClick={() => setShowDelete(false)}
+              onClick={() => setShowDelete(null)}
               className="dg-btn dg-btn-outline dg-btn-sm"
               disabled={deleting}
             >
@@ -609,7 +660,13 @@ export function AgencyAccountDetail({
               onClick={handleDelete}
               className="dg-btn dg-btn-primary dg-btn-sm"
             >
-              {deleting ? 'Deleting…' : 'Permanently delete'}
+              {deleting
+                ? showDelete === 'wipe_data'
+                  ? 'Clearing data…'
+                  : 'Deleting…'
+                : showDelete === 'wipe_data'
+                  ? 'Delete all data'
+                  : 'Permanently delete'}
             </button>
           </div>
         </Modal>
