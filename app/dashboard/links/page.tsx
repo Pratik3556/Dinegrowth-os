@@ -58,12 +58,12 @@ export default async function LinksPage() {
     },
     ...(orderConfig.enableTableBookings
       ? [
-          {
-            label: 'Direct table booking page',
-            description: 'Opens the booking flow straight away.',
-            url: `${appUrl}/r/${restaurant.slug}?book=1`,
-          },
-        ]
+        {
+          label: 'Direct table booking page',
+          description: 'Opens the booking flow straight away.',
+          url: `${appUrl}/r/${restaurant.slug}?book=1`,
+        },
+      ]
       : []),
     {
       label: 'Guest feedback & review page',
