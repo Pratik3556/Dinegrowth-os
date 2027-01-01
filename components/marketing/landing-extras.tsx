@@ -462,28 +462,32 @@ export function MarketingComparison() {
 
 const FAQS = [
   {
-    q: 'Do we have to replace our existing billing setup to go live?',
-    a: 'No. You can start immediately with your digital menu, table QRs, direct bookings, guest book, and review funnel in minutes — and turn on Waiter Portal, Kitchen boards, and Finances whenever your team is ready.',
+    q: 'Will switching disrupt our dinner service?',
+    a: 'No. Go live in minutes with your branded menu, table QRs, and direct bookings — zero downtime. Turn on Waiter Portal, Kitchen boards, and Finances gradually whenever your team is ready.',
   },
   {
-    q: 'How does PIN-protected table ordering stop fake orders?',
-    a: 'When a guest scans a table QR, ordering unlocks only after entering a 4-digit dining PIN visible inside your Waiter, Host, and Manager screens. The PIN rotates automatically every 4 hours, so nobody outside your dining room can place orders.',
+    q: 'Do we need to buy new POS machines or dedicated hardware?',
+    a: 'No special hardware needed. Owners, waiters, hosts, and kitchen teams run DineGrowth on any phone, tablet, or counter laptop they already own — each person signs in with a quick one-time email code, with no shared passwords.',
   },
   {
-    q: 'How do direct UPI table payments work?',
-    a: 'Upload your existing merchant QR from GPay, PhonePe, Paytm, BharatPe, or your bank. Once staff attends a bill request, that table’s QR shows the exact bill amount with direct app options — zero commission, money lands straight in your bank account.',
+    q: 'Do you take any commission on direct orders, bookings, or UPI payments?',
+    a: 'Zero percent. Every direct reservation and table order belongs 100% to your restaurant, and UPI bill payments go straight into your existing merchant bank account — no middleman holding your payouts.',
   },
   {
-    q: 'How does the review gate protect our Google rating?',
-    a: 'Right after a bill is paid, guests rate their visit privately. Happy 4–5★ diners are guided straight to Google Reviews, while 1–3★ ratings go privately to your manager so you can fix the issue personally first.',
+    q: 'How do you prevent unapproved voids, fake orders, and silent bill edits?',
+    a: 'Ordering unlocks only with a rotating 4-digit table PIN shared by your team. Once cooking starts, voids require Owner or Manager approval with a reason, and paid bills stay locked — every adjustment is logged and reflected in your daily profit report.',
   },
   {
-    q: 'What if a guest tries to look up another customer’s order history?',
-    a: 'Each guest’s saved order history is private to the exact phone used to place those orders. Nobody can type another person’s phone number to view past visits.',
+    q: 'What happens to table QR orders during closed hours or shift changes?',
+    a: 'Ordering automatically pauses whenever no floor staff member is clocked in, and new tables skip staff currently on break — so unattended tickets never pile up in an empty kitchen.',
   },
   {
-    q: 'Can I manage multiple outlets under one account?',
-    a: 'Yes. Each outlet gets its own menu, tables, floor plan, guest book, staff roles, and finances — while owners and managers keep everything cleanly separated and controlled.',
+    q: 'How does DineGrowth turn one-time guests into regulars and Google reviews?',
+    a: 'Every direct booking and dine-in order builds your own +91 guest book automatically. Once a bill is settled, that table QR moves straight to feedback — guiding 4–5★ diners to Google Reviews while alerting your manager privately on 1–3★ visits.',
+  },
+  {
+    q: 'Can we manage multiple outlets — and do we own our data?',
+    a: 'Yes to both. Each outlet stays cleanly isolated with its own menu, tables, floor plan, staff shifts, and profit ledger. You own your guest list completely and can export your data anytime with no lock-in.',
   },
 ]
 
