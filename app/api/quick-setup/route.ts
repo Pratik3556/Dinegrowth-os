@@ -62,6 +62,10 @@ const staffInviteSchema = z.object({
 })
 
 const quickSetupSchema = z.object({
+  format: z.string().trim().min(2).max(60).optional(),
+  dietaryFocus: z.enum(['veg_non_veg', 'pure_veg', 'veg_jain', 'multi_diet']).optional(),
+  gstPercent: z.number().finite().min(0).max(28).optional(),
+  serviceChargePercent: z.number().finite().min(0).max(20).optional(),
   zones: z.array(zoneSchema).max(12).default([]),
   menu: z.array(menuGroupSchema).max(20).default([]),
   staff: z.array(staffInviteSchema).max(30).default([]),
@@ -319,6 +323,7 @@ async function executeQuickSetup(params: {
   const nextBranding: Record<string, unknown> = {
     ...existingBranding,
     quickSetupCompletedAt: new Date().toISOString(),
+    ...(data.dietaryFocus ? { dietaryFocus: data.dietaryFocus } : {}),
   }
 
   if (data.upi?.upiId && isValidUpiId(data.upi.upiId)) {
@@ -339,14 +344,23 @@ async function executeQuickSetup(params: {
   }
 
   const nextSocials = { ...existingSocialLinks }
+  const nextOrderConfig: Record<string, unknown> = {
+    ...existingOrderConfig,
+    ...(data.orderFlow ? { orderFlow: data.orderFlow } : {}),
+    ...(data.gstPercent !== undefined ? { gstPercent: data.gstPercent } : {}),
+    ...(data.serviceChargePercent !== undefined ? { serviceChargePercent: data.serviceChargePercent } : {}),
+  }
+  const hasOrderConfigChange =
+    Boolean(data.orderFlow) ||
+    data.gstPercent !== undefined ||
+    data.serviceChargePercent !== undefined
+
   const restaurantPatch: Partial<typeof restaurants.$inferInsert> = {
     branding: nextBranding as typeof restaurants.$inferInsert.branding,
-    ...(data.orderFlow
+    ...(data.format ? { format: data.format } : {}),
+    ...(hasOrderConfigChange
       ? {
-          orderConfig: {
-            ...existingOrderConfig,
-            orderFlow: data.orderFlow,
-          } as typeof restaurants.$inferInsert.orderConfig,
+          orderConfig: nextOrderConfig as typeof restaurants.$inferInsert.orderConfig,
         }
       : {}),
     updatedAt: new Date(),
@@ -411,8 +425,12 @@ async function executeQuickSetup(params: {
 
   // 6. Always send "Setup done" confirmation email to the owner
   const summaryRows: Array<[string, string]> = [
+    ...(data.format ? ([['Restaurant type', data.format]] as Array<[string, string]>) : []),
     ['Tables created', tablesCreated > 0 ? `${tablesCreated} across ${zonesCreated} zone${zonesCreated === 1 ? '' : 's'}` : 'Skipped / unchanged'],
     ['Menu items added', dishesCreated > 0 ? `${dishesCreated} dishes in ${categoriesCreated || data.menu.length} categories` : 'Skipped / unchanged'],
+    ...(data.gstPercent !== undefined || data.serviceChargePercent !== undefined
+      ? ([['Bill tax & charge', `GST ${data.gstPercent ?? 5}% · Service ${data.serviceChargePercent ?? 0}%`]] as Array<[string, string]>)
+      : []),
     ['Staff invites', invitesCreated > 0 ? `${invitesCreated} invited` : 'None added'],
     ['UPI payments', upiConfigured ? `Ready (${data.upi?.upiId})` : 'Add anytime in Payments'],
     ['Links & booking hours', linksUpdated || bookingsUpdated ? 'Saved' : 'Defaults kept'],

@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import {
   ArrowLeft,
   BarChart3,
@@ -39,7 +39,12 @@ import { SelectMenu } from '@/components/ui/select-menu'
 import { SidebarResizeHandle, useResizableSidebar } from '@/components/ui/resizable-sidebar'
 import { ThemeModeToggle } from '@/components/ui/theme-mode-toggle'
 import { UiThemeProvider } from '@/components/ui/ui-theme-provider'
-import { QuickSetupBot } from '@/components/dashboard/quick-setup-bot'
+import {
+  QuickSetupBot,
+  QuickSetupOverlay,
+  type QuickSetupRequestPayload,
+  type QuickSetupSummary,
+} from '@/components/dashboard/quick-setup-bot'
 import { SubAccountSwitcher } from '@/components/agency/sub-account-switcher'
 import type { SwitcherAccount } from '@/lib/agency/switcher'
 import type { UiThemeConfig } from '@/lib/ui-theme'
@@ -113,14 +118,111 @@ export function DashboardShell({
   children: React.ReactNode
 }) {
   const pathname = usePathname()
+  const router = useRouter()
   const isFullBleedPage = pathname === '/dashboard/floor'
   const [open, setOpen] = useState(false)
   const [confirmSignOut, setConfirmSignOut] = useState(false)
   const [quickSetupDone, setQuickSetupDone] = useState(false)
   const [setupOpen, setSetupOpen] = useState(false)
+  const [setupOverlay, setSetupOverlay] = useState<{
+    phase: 'running' | 'done' | 'error'
+    elapsedSec: number
+    stageIndex: number
+    summary: QuickSetupSummary | null
+    emailed: boolean
+    error: string
+  } | null>(null)
   const [switching, startSwitching] = useTransition()
 
-  const showQuickSetupButton = Boolean(quickSetup?.available) && !quickSetupDone
+  const showQuickSetupButton = Boolean(quickSetup?.available) && !quickSetupDone && !setupOverlay
+
+  async function startQuickSetup(payload: QuickSetupRequestPayload) {
+    // Close the chat drawer immediately and show the full-screen blurred 32s+ progress overlay
+    setSetupOpen(false)
+    setSetupOverlay({
+      phase: 'running',
+      elapsedSec: 0,
+      stageIndex: 0,
+      summary: null,
+      emailed: false,
+      error: '',
+    })
+
+    const startedAt = Date.now()
+    const timer = window.setInterval(() => {
+      const secs = Math.floor((Date.now() - startedAt) / 1000)
+      setSetupOverlay((prev) =>
+        prev && prev.phase === 'running'
+          ? {
+              ...prev,
+              elapsedSec: secs,
+              stageIndex: Math.min(5, Math.floor(secs / 5.5)),
+            }
+          : prev,
+      )
+    }, 500)
+
+    try {
+      const res = await fetch('/api/quick-setup', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+      const json = (await res.json().catch(() => ({}))) as {
+        ok?: boolean
+        error?: string
+        summary?: QuickSetupSummary
+        emailed?: boolean
+      }
+
+      if (!res.ok || !json.ok || !json.summary) {
+        window.clearInterval(timer)
+        setSetupOverlay({
+          phase: 'error',
+          elapsedSec: Math.floor((Date.now() - startedAt) / 1000),
+          stageIndex: 0,
+          summary: null,
+          emailed: false,
+          error: json.error ?? 'Could not complete quick setup. Please try again.',
+        })
+        return
+      }
+
+      // Pace the overlay smoothly for ~32 seconds (and extend naturally if backend took longer)
+      const targetMinMs = 32_000
+      const elapsedMs = Date.now() - startedAt
+      if (elapsedMs < targetMinMs) {
+        await new Promise((resolve) => window.setTimeout(resolve, targetMinMs - elapsedMs))
+      }
+
+      window.clearInterval(timer)
+      setQuickSetupDone(true)
+      try {
+        sessionStorage.removeItem(`dg_qs_dismissed_${restaurant.id}`)
+      } catch {
+        /* ignore */
+      }
+      setSetupOverlay({
+        phase: 'done',
+        elapsedSec: Math.floor((Date.now() - startedAt) / 1000),
+        stageIndex: 5,
+        summary: json.summary,
+        emailed: Boolean(json.emailed),
+        error: '',
+      })
+      router.refresh()
+    } catch {
+      window.clearInterval(timer)
+      setSetupOverlay({
+        phase: 'error',
+        elapsedSec: Math.floor((Date.now() - startedAt) / 1000),
+        stageIndex: 0,
+        summary: null,
+        emailed: false,
+        error: 'Connection interrupted. Check your email or reopen Quick Setup to confirm.',
+      })
+    }
+  }
 
   useEffect(() => {
     if (!quickSetup?.autoOpen || quickSetupDone) return
@@ -520,12 +622,25 @@ export function DashboardShell({
 
       {quickSetup?.available || setupOpen ? (
         <QuickSetupBot
-          restaurantId={restaurant.id}
           restaurantName={restaurant.name}
           ownerEmail={userEmail}
           open={setupOpen}
           onClose={closeSetupDrawer}
-          onCompleted={() => setQuickSetupDone(true)}
+          onStartSetup={(payload) => void startQuickSetup(payload)}
+        />
+      ) : null}
+
+      {setupOverlay ? (
+        <QuickSetupOverlay
+          restaurantName={restaurant.name}
+          ownerEmail={userEmail}
+          phase={setupOverlay.phase}
+          elapsedSec={setupOverlay.elapsedSec}
+          stageIndex={setupOverlay.stageIndex}
+          summary={setupOverlay.summary}
+          emailed={setupOverlay.emailed}
+          error={setupOverlay.error}
+          onClose={() => setSetupOverlay(null)}
         />
       ) : null}
 

@@ -27,6 +27,17 @@ export type EmailAttachment = {
   contentBase64: string
 }
 
+function resolveBrevoSender(): { email: string; name: string } {
+  const rawEmail = process.env.BREVO_SENDER_EMAIL?.trim()
+  // Never let a misconfigured brevosend.com address trigger Gmail DMARC rejections.
+  const email =
+    rawEmail && !rawEmail.toLowerCase().includes('brevosend.com')
+      ? rawEmail
+      : 'noreply@dinegrowth.in'
+  const name = process.env.BREVO_SENDER_NAME?.trim() || 'DineGrowth'
+  return { email, name }
+}
+
 /**
  * Sends a transactional email with binary attachments via Brevo v3.
  * Deliberately skips `message_logs` insertion when `skipLog: true` (e.g. daily PDF reports
@@ -40,8 +51,7 @@ export async function sendEmailWithAttachment(input: {
   skipLog?: boolean
 }): Promise<SendEmailResult> {
   const apiKey = process.env.BREVO_API_KEY
-  const senderEmail = process.env.BREVO_SENDER_EMAIL ?? 'noreply@dinegrowth.in'
-  const senderName = process.env.BREVO_SENDER_NAME ?? 'DineGrowth'
+  const { email: senderEmail, name: senderName } = resolveBrevoSender()
 
   if (!apiKey) {
     return { status: 'dry_run', error: 'BREVO_API_KEY is not configured.' }
@@ -113,8 +123,7 @@ async function logEmail(input: SendEmailInput, result: SendEmailResult) {
  */
 export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult> {
   const apiKey = process.env.BREVO_API_KEY
-  const senderEmail = process.env.BREVO_SENDER_EMAIL ?? 'noreply@dinegrowth.in'
-  const senderName = process.env.BREVO_SENDER_NAME ?? 'DineGrowth'
+  const { email: senderEmail, name: senderName } = resolveBrevoSender()
 
   if (!apiKey) {
     const result: SendEmailResult = { status: 'dry_run' }
