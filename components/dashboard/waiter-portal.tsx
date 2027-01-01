@@ -442,73 +442,27 @@ export function WaiterPortal({
   }
 
   return (
-    <div className="grid gap-3 pb-20 lg:gap-4 lg:pb-0">
-      {/* Compact phone-first toolbar: shift + live counts + bell + new order */}
-      <div className="sticky top-12 z-20 flex flex-col gap-2 rounded-xl border border-line bg-white/95 p-2.5 backdrop-blur-md sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-3.5 lg:static lg:bg-white">
-        <div className="flex items-center justify-between gap-2 sm:justify-start">
-          <ShiftBreakBar
-            initialShift={initialShift}
-            roleLabel="Waiter"
-            compact
-            onStatusChange={(next) => setShiftStatus(next?.status ?? 'ended')}
-          />
-          <div className="flex items-center gap-1.5 sm:hidden">
-            <button
-              type="button"
-              onClick={() => {
-                const next = !sound
-                setSound(next)
-                if (next) playChime()
-              }}
-              aria-label={sound ? 'Mute bell' : 'Turn bell on'}
-              className="inline-flex size-8 items-center justify-center rounded-lg border border-line bg-paper text-ink"
-            >
-              {sound ? <Volume2 className="size-4" /> : <VolumeX className="size-4 text-muted" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => setNewOrderOpen(true)}
-              className="dg-btn dg-btn-primary h-8 px-2.5 text-[12px]"
-            >
-              <Plus className="size-3.5" />
-              Order
-            </button>
-          </div>
-        </div>
+    <div className="grid gap-2.5 pb-20 lg:gap-3 lg:pb-0">
+      {/* Single-line compact toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-white px-2.5 py-2 sm:px-3">
+        <ShiftBreakBar
+          initialShift={initialShift}
+          roleLabel="Waiter"
+          compact
+          onStatusChange={(next) => setShiftStatus(next?.status ?? 'ended')}
+        />
 
-        {/* Tappable priority counters (filter the FIFO queue instantly) */}
-        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
-          {(
-            [
-              { key: 'all' as const, label: 'All', count: priorityQueue.length, activeCls: 'border-ink bg-ink text-white', idleCls: 'border-line bg-paper text-ink' },
-              { key: 'ready' as const, label: 'Ready', count: readyCount, activeCls: 'border-[#224d28] bg-[#224d28] text-white', idleCls: readyCount > 0 ? 'border-[#b9dfc1] bg-[#edf7ef] text-[#1f6a32]' : 'border-line bg-paper text-muted' },
-              { key: 'bill' as const, label: 'Bills', count: billReqCount, activeCls: 'border-red bg-red text-white', idleCls: billReqCount > 0 ? 'border-[#e8cdd0] bg-[#fbf3f4] text-red' : 'border-line bg-paper text-muted' },
-              { key: 'ping' as const, label: 'Pings', count: pingCount, activeCls: 'border-red bg-red text-white', idleCls: pingCount > 0 ? 'border-[#e8cdd0] bg-[#fbf3f4] text-red' : 'border-line bg-paper text-muted' },
-              { key: 'verify' as const, label: 'Verify', count: verifyCount, activeCls: 'border-[#9a5c1f] bg-[#9a5c1f] text-white', idleCls: verifyCount > 0 ? 'border-[#e6d6c3] bg-[#fbf7f2] text-[#9a5c1f]' : 'border-line bg-paper text-muted' },
-            ]
-          ).map((chip) => {
-            const active = queueFilter === chip.key
-            return (
-              <button
-                key={chip.key}
-                type="button"
-                onClick={() => {
-                  setQueueFilter(chip.key)
-                  scrollToSection('waiter-queue')
-                }}
-                className={cn(
-                  'inline-flex h-8 shrink-0 items-center rounded-lg border px-2.5 text-[11.5px] font-medium tabular-nums transition-colors',
-                  active ? chip.activeCls : chip.idleCls,
-                )}
-              >
-                <strong className="mr-1 font-semibold">{chip.count}</strong>
-                {chip.label}
-              </button>
-            )
-          })}
-        </div>
-
-        <div className="hidden items-center gap-2 sm:flex">
+        <div className="flex items-center gap-1.5">
+          <span className="hidden items-center gap-1 text-[11px] font-medium text-muted lg:inline-flex">
+            {realtimeStatus === 'live' ? (
+              <>
+                <span className="size-1.5 rounded-full bg-[#1f6a32]" />
+                <span className="text-[#1f6a32]">Live</span>
+              </>
+            ) : (
+              'Syncing'
+            )}
+          </span>
           <button
             type="button"
             onClick={() => {
@@ -516,357 +470,386 @@ export function WaiterPortal({
               setSound(next)
               if (next) playChime()
             }}
-            className="dg-btn dg-btn-outline dg-btn-sm"
+            aria-label={sound ? 'Mute bell' : 'Turn bell on'}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line bg-paper px-2.5 text-[12px] font-medium text-ink hover:border-ink/40"
           >
-            {sound ? <Volume2 className="size-3.5" /> : <VolumeX className="size-3.5" />}
-            {sound ? 'Bell on' : 'Muted'}
+            {sound ? <Volume2 className="size-3.5" /> : <VolumeX className="size-3.5 text-muted" />}
+            <span className="hidden sm:inline">{sound ? 'Bell on' : 'Muted'}</span>
           </button>
           <button
             type="button"
             onClick={() => setNewOrderOpen(true)}
-            className="dg-btn dg-btn-primary dg-btn-sm"
+            className="inline-flex h-8 items-center gap-1 rounded-lg bg-red px-3 text-[12px] font-semibold text-white hover:opacity-90"
           >
             <Plus className="size-3.5" />
-            New order
+            <span>New order</span>
           </button>
         </div>
       </div>
 
-      {/* 1. URGENT PRIORITY QUEUE (ALWAYS ON TOP — STRICT PRIORITY + FIFO ORDER) */}
-      <section id="waiter-queue" className="grid scroll-mt-28 gap-2.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-1.5 text-[13.5px] font-bold uppercase tracking-[0.04em] text-ink sm:text-[14.5px]">
-            <Bell className={cn('size-4', priorityQueue.length > 0 ? 'animate-bounce text-red' : 'text-muted')} />
-            Urgent queue ({filteredQueue.length})
-          </h2>
-          <span className="text-[11px] text-muted">
-            {realtimeStatus === 'live' ? (
-              <span className="inline-flex items-center gap-1 font-medium text-[#1f6a32]">
-                <span className="size-1.5 rounded-full bg-[#1f6a32]" /> Live · FIFO · P1→P4
-              </span>
-            ) : (
-              'FIFO · Ready → Bills → Pings → Verify'
-            )}
-          </span>
-        </div>
+      {/* Mobile: Priority Queue TOP -> Kitchen -> Bills -> Floor Map BOTTOM
+          Desktop: 12-col split command view: Queue + Kitchen LEFT | Bills + Floor Map RIGHT */}
+      <div className="grid gap-3 lg:grid-cols-12 lg:items-start">
+        <div className="grid gap-3 lg:col-span-7 xl:col-span-8">
+          <section id="waiter-queue" className="overflow-hidden rounded-xl border border-line bg-white scroll-mt-16">
+            <div className="flex flex-col gap-2 border-b border-line px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="flex items-center gap-1.5 text-[13px] font-bold uppercase tracking-[0.04em] text-ink">
+                  <Bell className={cn('size-3.5', priorityQueue.length > 0 ? 'text-red' : 'text-muted')} />
+                  Priority Queue ({filteredQueue.length})
+                </h2>
+                <span className="text-[10.5px] font-medium text-muted sm:hidden">FIFO · P1→P4</span>
+              </div>
 
-        {filteredQueue.length === 0 ? (
-          <div className="dg-card px-4 py-6 text-center text-[13px] text-muted">
-            {queueFilter === 'all'
-              ? 'All caught up! New ready dishes, bills, table pings, and QR orders will appear here first-in, first-out.'
-              : 'No items in this priority lane right now.'}
-          </div>
-        ) : (
-          <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
-            {filteredQueue.map((entry, idx) => {
-              const queuePos = `#${idx + 1}`
-              if (entry.kind === 'ready') {
-                const o = entry.order
-                return (
-                  <article key={`ready-${o.id}`} className={cn('flex flex-col justify-between rounded-2xl border-2 border-[#2a7a3b] bg-[#f3f8f2] p-3.5 shadow-sm', idx === 0 && 'ring-2 ring-[#2a7a3b]/20')}>
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5">
-                          <span className="rounded bg-[#1b3d20] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
-                            {queuePos}
-                          </span>
-                          <span className="rounded-full bg-[#224d28] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.05em] text-white">
-                            P1 · Ready
-                          </span>
-                        </div>
-                        <span className="font-mono text-[11px] font-semibold text-[#224d28]">
-                          {minsAgo(o.readyAt ?? o.createdAt)}
-                        </span>
-                      </div>
-                      <div className="mt-2 flex items-baseline justify-between gap-2">
-                        <p className="font-mono text-[17px] font-bold text-[#1b3d20]">Table {o.tableLabel}</p>
-                        <span className="font-mono text-[11px] text-muted">{o.orderNumber}</span>
-                      </div>
-                      {o.assignedToName ? (
-                        <p className="text-[11px] font-semibold text-[#224d28]">Runner: {o.assignedToName}</p>
-                      ) : null}
-                      <ul className="mt-2 space-y-0.5 text-[13px] text-ink">
-                        {o.items.map((item) => (
-                          <li key={item.id}>
-                            <strong className="font-mono">{item.quantity}×</strong> {item.nameSnapshot}
-                            {item.isJain ? <span className="ml-1.5 rounded bg-white px-1.5 py-0.5 text-[10px] font-bold text-[#224d28]">JAIN</span> : null}
-                            {item.selectedModifiers?.length ? (
-                              <span className="block text-[11px] text-muted">
-                                + {item.selectedModifiers.map((m) => m.option).join(', ')}
-                              </span>
-                            ) : null}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
+              <div className="no-scrollbar flex items-center gap-1 overflow-x-auto">
+                {(
+                  [
+                    { key: 'all' as const, label: 'All', count: priorityQueue.length, activeCls: 'bg-ink text-white' },
+                    { key: 'ready' as const, label: 'Ready', count: readyCount, activeCls: 'bg-[#224d28] text-white' },
+                    { key: 'bill' as const, label: 'Bills', count: billReqCount, activeCls: 'bg-red text-white' },
+                    { key: 'ping' as const, label: 'Pings', count: pingCount, activeCls: 'bg-red text-white' },
+                    { key: 'verify' as const, label: 'Verify', count: verifyCount, activeCls: 'bg-[#9a5c1f] text-white' },
+                  ]
+                ).map((chip) => {
+                  const active = queueFilter === chip.key
+                  return (
                     <button
+                      key={chip.key}
                       type="button"
-                      disabled={busyId === o.id}
-                      onClick={() => updateStatus(o.id, 'served')}
-                      className="dg-btn mt-3 min-h-[42px] w-full bg-[#224d28] py-2 text-[13px] text-white hover:bg-[#193b1e]"
-                    >
-                      <CheckCircle2 className="size-4" />
-                      Mark served
-                    </button>
-                  </article>
-                )
-              }
-
-              if (entry.kind === 'bill' || entry.kind === 'ping') {
-                const req = entry.request
-                const isBill = entry.kind === 'bill'
-                return (
-                  <article
-                    key={`${entry.kind}-${req.id}`}
-                    className={cn(
-                      'flex flex-col justify-between rounded-2xl border-2 p-3.5 shadow-sm',
-                      isBill ? 'border-[#b91c1c] bg-[#fbf0f1]' : 'border-[#d8a5aa] bg-[#fff5f6]',
-                      idx === 0 && 'ring-2 ring-red/20',
-                    )}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5">
-                          <span className="rounded bg-ink px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
-                            {queuePos}
-                          </span>
-                          <span className="rounded-full bg-red px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.05em] text-white">
-                            {isBill ? 'P2 · Bill' : 'P3 · Ping'}
-                          </span>
-                        </div>
-                        <span className="font-mono text-[11px] font-semibold text-red">{minsAgo(req.createdAt)}</span>
-                      </div>
-                      <p className="mt-2 font-mono text-[17px] font-bold text-ink">Table {req.tableLabel}</p>
-                      <p className="mt-0.5 text-[13.5px] font-semibold text-[#7a1620]">
-                        {REQUEST_LABELS[req.type] ?? req.type}
-                      </p>
-                      {req.note ? <p className="mt-0.5 text-[11.5px] text-muted">{req.note}</p> : null}
-                    </div>
-                    <button
-                      type="button"
-                      disabled={busyId === req.id}
-                      onClick={() => resolveRequest(req.id)}
-                      className="dg-btn mt-3 min-h-[42px] w-full border border-line bg-white py-2 text-[13px] font-semibold text-ink hover:border-ink"
-                    >
-                      {isBill ? 'Bill attended' : 'Done / Attended'}
-                    </button>
-                  </article>
-                )
-              }
-
-              const o = entry.order
-              return (
-                <article key={`verify-${o.id}`} className={cn('flex flex-col justify-between rounded-2xl border-2 border-[#c88d42] bg-[#fbf7f2] p-3.5 shadow-sm', idx === 0 && 'ring-2 ring-[#c88d42]/25')}>
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        <span className="rounded bg-[#7a4b1f] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
-                          {queuePos}
-                        </span>
-                        <span className="rounded-full bg-[#9a5c1f] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.05em] text-white">
-                          P4 · Verify
-                        </span>
-                      </div>
-                      <span className="font-mono text-[11px] font-semibold text-[#7a4b1f]">{minsAgo(o.createdAt)}</span>
-                    </div>
-                    <div className="mt-2 flex items-baseline justify-between gap-2">
-                      <p className="font-mono text-[17px] font-bold text-ink">Table {o.tableLabel}</p>
-                      <span className="font-mono text-[14.5px] font-bold text-ink">{formatInr(o.totalInr)}</span>
-                    </div>
-                    <p className="text-[11.5px] text-muted">
-                      {o.guestName || 'Guest'}
-                      {o.guestPhone ? ` · ${o.guestPhone}` : ''}
-                      {o.assignedToName ? ` · Assigned: ${o.assignedToName}` : ''}
-                    </p>
-                    <ul className="mt-2 space-y-0.5 text-[13px]">
-                      {o.items.map((item) => (
-                        <li key={item.id} className="flex justify-between gap-2">
-                          <span>
-                            <strong className="font-mono">{item.quantity}×</strong> {item.nameSnapshot}
-                            {item.isJain ? <span className="ml-1.5 rounded bg-white px-1.5 py-0.5 text-[10px] font-bold text-[#224d28]">JAIN</span> : null}
-                            {item.selectedModifiers?.length ? (
-                              <span className="block text-[11px] text-muted">
-                                + {item.selectedModifiers.map((m) => m.option).join(', ')}
-                              </span>
-                            ) : null}
-                          </span>
-                          <span className="font-mono text-[11.5px] text-muted">{formatInr(item.priceInrSnapshot * item.quantity)}</span>
-                        </li>
-                      ))}
-                    </ul>
-                    {o.notes ? (
-                      <p className="mt-2 rounded-lg bg-white px-2.5 py-1.5 text-[11.5px] text-[#7a4b1f]">
-                        Note: {o.notes}
-                      </p>
-                    ) : null}
-                  </div>
-                  <div className="mt-3 flex gap-2">
-                    <button
-                      type="button"
-                      disabled={busyId === o.id}
-                      onClick={() => updateStatus(o.id, 'sent_to_kitchen')}
-                      className="dg-btn dg-btn-primary min-h-[42px] flex-1 py-2 text-[12.5px]"
-                    >
-                      <ClipboardCheck className="size-4" />
-                      Approve → Kitchen
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busyId === o.id}
-                      onClick={() => {
-                        setCancelTarget(o)
-                        setCancelReason('')
-                        setCancelOtherNote('')
-                        setCancelWaste(false)
-                        setCancelError('')
-                      }}
-                      className="dg-btn dg-btn-outline min-h-[42px] bg-white px-3.5 py-2 text-[12.5px]"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </article>
-              )
-            })}
-          </div>
-        )}
-      </section>
-
-      {/* 2. RESERVED TABLES & BILLS */}
-      {sortedSessions.length > 0 ? (
-        <section id="waiter-bills" className="grid scroll-mt-28 gap-2.5">
-          <h2 className="text-[14px] font-semibold text-ink">
-            Open bills &amp; tables ({sortedSessions.length})
-          </h2>
-          <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
-            {sortedSessions.map((sess) => {
-              const billReq = sess.status === 'bill_requested'
-              return (
-                <article
-                  key={sess.id}
-                  className={cn(
-                    'rounded-2xl border p-3.5',
-                    billReq
-                      ? 'border-[#e0b8bc] bg-[#fbf0f1]'
-                      : sess.canMarkPaid
-                        ? 'border-[#cde0cc] bg-[#f3f8f2]'
-                        : 'border-line bg-white',
-                  )}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="font-mono text-[15.5px] font-bold text-ink">Table {sess.tableLabel}</p>
-                      <p className="text-[11.5px] text-muted">
-                        {sess.guestName || 'Dine-in guest'}
-                        {sess.guestPhone ? ` · ${sess.guestPhone}` : ''}
-                      </p>
-                    </div>
-                    <span
+                      onClick={() => setQueueFilter(chip.key)}
                       className={cn(
-                        'dg-chip text-[10.5px]',
-                        billReq
-                          ? 'border-[#d8a5aa] bg-white font-bold text-red'
-                          : sess.canMarkPaid
-                            ? 'border-[#cde0cc] bg-white font-semibold text-[#224d28]'
-                            : 'bg-paper',
+                        'inline-flex h-7 shrink-0 items-center rounded-md px-2 text-[11px] font-semibold tabular-nums transition-colors',
+                        active ? chip.activeCls : 'bg-paper text-muted hover:text-ink',
                       )}
                     >
-                      {billReq ? 'Bill requested' : sess.canMarkPaid ? 'All served' : 'In progress'}
-                    </span>
-                  </div>
+                      {chip.label}
+                      {chip.count > 0 ? <span className="ml-1 opacity-90">{chip.count}</span> : null}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
 
-                  <div className="mt-2.5 flex items-baseline justify-between border-t border-line/70 pt-2 text-[12.5px]">
-                    <span className="text-muted">
-                      {sess.orderCount} {sess.orderCount === 1 ? 'order' : 'orders'}
-                      {sess.incompleteCount > 0 ? ` · ${sess.incompleteCount} open` : ''}
-                    </span>
-                    <span className="font-mono text-[16px] font-bold text-ink tabular-nums">
-                      {formatInr(sess.totalInr)}
-                    </span>
-                  </div>
+            {filteredQueue.length === 0 ? (
+              <div className="px-4 py-8 text-center text-[13px] text-muted">
+                {queueFilter === 'all'
+                  ? 'All caught up — ready dishes, bills, pings, and QR orders will stack here in FIFO order.'
+                  : 'No items in this lane right now.'}
+              </div>
+            ) : (
+              <div className="grid divide-y divide-line md:grid-cols-2 md:gap-2.5 md:divide-y-0 md:p-3">
+                {filteredQueue.map((entry, idx) => {
+                  const queuePos = '#' + (idx + 1)
 
-                  <div className="mt-2.5 flex gap-2">
-                    <Link
-                      href={`/dashboard/tables/${sess.id}/bill`}
-                      target="_blank"
-                      className="dg-btn dg-btn-outline dg-btn-sm min-h-[38px] flex-1 bg-white"
+                  if (entry.kind === 'ready') {
+                    const o = entry.order
+                    return (
+                      <article
+                        key={'ready-' + o.id}
+                        className={cn(
+                          'flex flex-col justify-between border-l-4 border-l-[#2a7a3b] bg-[#f3f8f2]/70 p-3 md:rounded-xl md:border md:border-[#b9dfc1] md:border-l-4 md:border-l-[#2a7a3b]',
+                          idx === 0 && 'md:ring-2 md:ring-[#2a7a3b]/20',
+                        )}
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <span className="rounded bg-[#1b3d20] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                                {queuePos}
+                              </span>
+                              <span className="font-mono text-[15px] font-bold text-ink">
+                                T{o.tableLabel.replace(/^t/i, '')}
+                              </span>
+                              <span className="rounded bg-[#224d28] px-1.5 py-0.5 text-[9.5px] font-bold uppercase text-white">
+                                Ready
+                              </span>
+                            </div>
+                            <span className="shrink-0 font-mono text-[11px] font-semibold text-[#224d28]">
+                              {minsAgo(o.readyAt ?? o.createdAt)}
+                            </span>
+                          </div>
+                          <p className="mt-1.5 text-[12.5px] leading-snug text-ink">
+                            {o.items
+                              .map((i) => i.quantity + '× ' + i.nameSnapshot + (i.isJain ? ' (Jain)' : ''))
+                              .join(', ')}
+                          </p>
+                          {o.assignedToName ? (
+                            <p className="mt-0.5 text-[11px] text-[#224d28]">Runner: {o.assignedToName}</p>
+                          ) : null}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busyId === o.id}
+                          onClick={() => updateStatus(o.id, 'served')}
+                          className="mt-2.5 inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#224d28] px-3 text-[12.5px] font-semibold text-white hover:bg-[#193b1e]"
+                        >
+                          <CheckCircle2 className="size-3.5" />
+                          Mark served
+                        </button>
+                      </article>
+                    )
+                  }
+
+                  if (entry.kind === 'bill' || entry.kind === 'ping') {
+                    const req = entry.request
+                    const isBill = entry.kind === 'bill'
+                    return (
+                      <article
+                        key={entry.kind + '-' + req.id}
+                        className={cn(
+                          'flex flex-col justify-between border-l-4 p-3 md:rounded-xl md:border md:border-l-4',
+                          isBill
+                            ? 'border-l-red bg-[#fbf0f1]/80 md:border-[#e0b8bc] md:border-l-red'
+                            : 'border-l-[#d85a68] bg-[#fff5f6]/80 md:border-[#ebd0d3] md:border-l-[#d85a68]',
+                          idx === 0 && 'md:ring-2 md:ring-red/15',
+                        )}
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex min-w-0 items-center gap-1.5">
+                              <span className="rounded bg-ink px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                                {queuePos}
+                              </span>
+                              <span className="font-mono text-[15px] font-bold text-ink">
+                                T{req.tableLabel.replace(/^t/i, '')}
+                              </span>
+                              <span className="rounded bg-red px-1.5 py-0.5 text-[9.5px] font-bold uppercase text-white">
+                                {isBill ? 'Bill' : 'Ping'}
+                              </span>
+                            </div>
+                            <span className="shrink-0 font-mono text-[11px] font-semibold text-red">
+                              {minsAgo(req.createdAt)}
+                            </span>
+                          </div>
+                          <p className="mt-1.5 text-[12.5px] font-semibold text-[#7a1620]">
+                            {REQUEST_LABELS[req.type] ?? req.type}
+                          </p>
+                          {req.note ? <p className="mt-0.5 text-[11.5px] text-muted">{req.note}</p> : null}
+                        </div>
+                        <button
+                          type="button"
+                          disabled={busyId === req.id}
+                          onClick={() => resolveRequest(req.id)}
+                          className="mt-2.5 inline-flex min-h-[38px] w-full items-center justify-center rounded-lg border border-line bg-white px-3 text-[12.5px] font-semibold text-ink hover:border-ink"
+                        >
+                          {isBill ? 'Bill attended' : 'Mark done'}
+                        </button>
+                      </article>
+                    )
+                  }
+
+                  const o = entry.order
+                  return (
+                    <article
+                      key={'verify-' + o.id}
+                      className={cn(
+                        'flex flex-col justify-between border-l-4 border-l-[#c88d42] bg-[#fbf7f2]/85 p-3 md:rounded-xl md:border md:border-[#e6d6c3] md:border-l-4 md:border-l-[#c88d42]',
+                        idx === 0 && 'md:ring-2 md:ring-[#c88d42]/20',
+                      )}
                     >
-                      <Printer className="size-3.5" />
-                      Bill
-                    </Link>
-                    {sess.canMarkPaid ? (
-                      <button
-                        type="button"
-                        disabled={busyId === sess.id}
-                        onClick={() => markSessionPaid(sess.id)}
-                        className="dg-btn dg-btn-primary dg-btn-sm min-h-[38px] flex-1"
-                      >
-                        Mark Paid
-                      </button>
-                    ) : (
-                      <span
-                        title={`Serve ${sess.incompleteCount} remaining order(s) before marking paid.`}
-                        className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1 rounded-full border border-line bg-stone/70 px-3 py-1.5 text-[11px] font-semibold text-muted"
-                      >
-                        <Lock className="size-3" />
-                        Serve all first
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span className="rounded bg-[#7a4b1f] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                              {queuePos}
+                            </span>
+                            <span className="font-mono text-[15px] font-bold text-ink">
+                              T{o.tableLabel.replace(/^t/i, '')}
+                            </span>
+                            <span className="rounded bg-[#9a5c1f] px-1.5 py-0.5 text-[9.5px] font-bold uppercase text-white">
+                              Verify
+                            </span>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span className="font-mono text-[12.5px] font-bold text-ink">
+                              {formatInr(o.totalInr)}
+                            </span>
+                            <span className="font-mono text-[11px] font-semibold text-[#7a4b1f]">
+                              {minsAgo(o.createdAt)}
+                            </span>
+                          </div>
+                        </div>
+                        <p className="mt-1.5 text-[12.5px] leading-snug text-ink">
+                          {o.items
+                            .map((i) => i.quantity + '× ' + i.nameSnapshot + (i.isJain ? ' (Jain)' : ''))
+                            .join(', ')}
+                        </p>
+                        {o.notes ? (
+                          <p className="mt-1 text-[11.5px] font-medium text-[#7a4b1f]">Note: {o.notes}</p>
+                        ) : null}
+                      </div>
+                      <div className="mt-2.5 flex gap-1.5">
+                        <button
+                          type="button"
+                          disabled={busyId === o.id}
+                          onClick={() => updateStatus(o.id, 'sent_to_kitchen')}
+                          className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1 rounded-lg bg-red px-3 text-[12px] font-semibold text-white hover:opacity-90"
+                        >
+                          <ClipboardCheck className="size-3.5" />
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId === o.id}
+                          onClick={() => {
+                            setCancelTarget(o)
+                            setCancelReason('')
+                            setCancelOtherNote('')
+                            setCancelWaste(false)
+                            setCancelError('')
+                          }}
+                          className="inline-flex min-h-[38px] items-center justify-center rounded-lg border border-line bg-white px-3 text-[12px] font-medium text-ink hover:border-ink"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </article>
+                  )
+                })}
+              </div>
+            )}
+          </section>
+
+          <section id="waiter-kitchen" className="overflow-hidden rounded-xl border border-line bg-white scroll-mt-16">
+            <div className="flex items-center justify-between border-b border-line px-3.5 py-2.5">
+              <h2 className="text-[13px] font-semibold text-ink">
+                In Kitchen ({activeInKitchen.length})
+              </h2>
+              <span className="text-[11px] text-muted">Oldest ticket first</span>
+            </div>
+            {activeInKitchen.length === 0 ? (
+              <p className="px-3.5 py-4 text-[12.5px] text-muted">Nothing cooking right now.</p>
+            ) : (
+              <ul className="divide-y divide-line">
+                {activeInKitchen.map((order) => (
+                  <li key={order.id} className="flex items-center justify-between gap-2 px-3.5 py-2">
+                    <div className="min-w-0">
+                      <p className="truncate text-[12.5px] font-semibold text-ink">
+                        T{order.tableLabel.replace(/^t/i, '')} ·{' '}
+                        <span className="font-mono text-[11px] font-normal text-muted">
+                          {order.orderNumber}
+                        </span>{' '}
+                        <span className="text-[11.5px] font-normal text-muted">
+                          ({order.items.reduce((s, i) => s + i.quantity, 0)} items · {minsAgo(order.createdAt)})
+                        </span>
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="rounded bg-paper px-2 py-0.5 text-[10.5px] font-medium capitalize text-muted">
+                        {order.status.replace(/_/g, ' ')}
                       </span>
-                    )}
-                  </div>
-                </article>
-              )
-            })}
-          </div>
-        </section>
-      ) : null}
-
-      {/* 3. Active in Kitchen (FIFO) */}
-      <section id="waiter-kitchen" className="dg-card scroll-mt-28 overflow-hidden">
-        <div className="border-b border-line px-4 py-3">
-          <h2 className="text-[14px] font-semibold">Cooking in kitchen ({activeInKitchen.length})</h2>
+                      <Link
+                        href={'/dashboard/orders/' + order.id + '/print'}
+                        target="_blank"
+                        className="text-muted hover:text-ink"
+                        title="Print KOT"
+                      >
+                        <Printer className="size-3.5" />
+                      </Link>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </div>
-        {activeInKitchen.length === 0 ? (
-          <p className="px-4 py-5 text-[12.5px] text-muted">Nothing cooking right now.</p>
-        ) : (
-          <ul className="divide-y divide-[#efeae3]">
-            {activeInKitchen.map((order) => (
-              <li key={order.id} className="flex items-center justify-between gap-2 px-4 py-2.5">
-                <div className="min-w-0">
-                  <p className="truncate text-[13px] font-semibold">
-                    Table {order.tableLabel} · <span className="font-mono text-[11.5px] text-muted">{order.orderNumber}</span>
-                  </p>
-                  <p className="text-[11.5px] text-muted">
-                    {order.items.reduce((s, i) => s + i.quantity, 0)} items · {minsAgo(order.createdAt)}
-                    {order.assignedToName ? ` · ${order.assignedToName}` : ''}
-                  </p>
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                  <span className="dg-chip bg-paper text-[10.5px] capitalize">{order.status.replace(/_/g, ' ')}</span>
-                  <Link href={`/dashboard/orders/${order.id}/print`} target="_blank" className="text-muted hover:text-ink" title="Print KOT">
-                    <Printer className="size-4" />
-                  </Link>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
 
-      {/* 4. Live Table Floor Map — ALWAYS AT THE BOTTOM */}
-      <div id="waiter-floor" className="scroll-mt-28">
-        <TableFloorMap
-          tables={tables}
-          sessions={sessions}
-          orders={orders}
-          onSelectFreeTable={(label) => {
-            setTableInput(label)
-            setNewOrderOpen(true)
-          }}
-          onQrModeChanged={() => void refreshAll(false)}
-        />
+        <div className="grid gap-3 lg:col-span-5 xl:col-span-4">
+          <section id="waiter-bills" className="overflow-hidden rounded-xl border border-line bg-white scroll-mt-16">
+            <div className="flex items-center justify-between border-b border-line px-3.5 py-2.5">
+              <h2 className="text-[13px] font-semibold text-ink">
+                Open Bills ({sortedSessions.length})
+              </h2>
+              <span className="text-[11px] text-muted">Bill requests first</span>
+            </div>
+            {sortedSessions.length === 0 ? (
+              <p className="px-3.5 py-4 text-[12.5px] text-muted">No open tables right now.</p>
+            ) : (
+              <ul className="divide-y divide-line">
+                {sortedSessions.map((sess) => {
+                  const billReq = sess.status === 'bill_requested'
+                  return (
+                    <li
+                      key={sess.id}
+                      className={cn(
+                        'grid gap-2 px-3.5 py-2.5',
+                        billReq ? 'bg-[#fbf0f1]/70' : sess.canMarkPaid ? 'bg-[#f3f8f2]/70' : 'bg-white',
+                      )}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="flex items-center gap-1.5 text-[13px] font-bold text-ink">
+                            <span className="font-mono">T{sess.tableLabel.replace(/^t/i, '')}</span>
+                            <span
+                              className={cn(
+                                'rounded px-1.5 py-0.5 text-[9.5px] font-semibold',
+                                billReq
+                                  ? 'bg-red text-white'
+                                  : sess.canMarkPaid
+                                    ? 'bg-[#224d28] text-white'
+                                    : 'bg-paper text-muted',
+                              )}
+                            >
+                              {billReq ? 'Bill' : sess.canMarkPaid ? 'Ready' : sess.incompleteCount + ' open'}
+                            </span>
+                          </p>
+                          <p className="truncate text-[11px] text-muted">
+                            {sess.guestName || 'Guest'} · {sess.orderCount}{' '}
+                            {sess.orderCount === 1 ? 'order' : 'orders'}
+                          </p>
+                        </div>
+                        <span className="shrink-0 font-mono text-[15px] font-bold text-ink tabular-nums">
+                          {formatInr(sess.totalInr)}
+                        </span>
+                      </div>
+                      <div className="flex gap-1.5">
+                        <Link
+                          href={'/dashboard/tables/' + sess.id + '/bill'}
+                          target="_blank"
+                          className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-lg border border-line bg-white text-[11.5px] font-semibold text-ink hover:border-ink"
+                        >
+                          <Printer className="size-3" />
+                          Bill
+                        </Link>
+                        {sess.canMarkPaid ? (
+                          <button
+                            type="button"
+                            disabled={busyId === sess.id}
+                            onClick={() => markSessionPaid(sess.id)}
+                            className="inline-flex h-8 flex-1 items-center justify-center rounded-lg bg-red text-[11.5px] font-semibold text-white hover:opacity-90"
+                          >
+                            Mark Paid
+                          </button>
+                        ) : (
+                          <span className="inline-flex h-8 flex-1 items-center justify-center gap-1 rounded-lg border border-line bg-paper text-[10.5px] font-medium text-muted">
+                            <Lock className="size-3" />
+                            Serve first
+                          </span>
+                        )}
+                      </div>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+          </section>
+
+          <div id="waiter-floor" className="scroll-mt-16">
+            <TableFloorMap
+              tables={tables}
+              sessions={sessions}
+              orders={orders}
+              compact
+              onSelectFreeTable={(label) => {
+                setTableInput(label)
+                setNewOrderOpen(true)
+              }}
+              onQrModeChanged={() => void refreshAll(false)}
+            />
+          </div>
+        </div>
       </div>
 
-      {/* Mobile Sticky Bottom Quick-Jump Bar */}
       <nav
         aria-label="Waiter quick sections"
         className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-white/95 px-1.5 py-1.5 backdrop-blur-md lg:hidden"
@@ -874,10 +857,12 @@ export function WaiterPortal({
         <button
           type="button"
           onClick={() => scrollToSection('waiter-queue')}
-          className="relative flex flex-col items-center justify-center rounded-lg py-1 text-[10.5px] font-semibold text-ink active:bg-paper"
+          className="flex flex-col items-center justify-center rounded-lg py-1 text-[10.5px] font-semibold text-ink active:bg-paper"
         >
           <span>Queue</span>
-          <span className="text-[10px] font-bold text-red tabular-nums">{priorityQueue.length}</span>
+          <span className={cn('text-[10px] font-bold tabular-nums', priorityQueue.length > 0 ? 'text-red' : 'text-muted')}>
+            {priorityQueue.length}
+          </span>
         </button>
         <button
           type="button"

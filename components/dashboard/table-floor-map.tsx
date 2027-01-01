@@ -29,12 +29,14 @@ export function TableFloorMap({
   tables,
   sessions,
   orders,
+  compact = false,
   onSelectFreeTable,
   onQrModeChanged,
 }: {
   tables: TableItem[]
   sessions: ActiveTableSessionView[]
   orders: OrderWithItems[]
+  compact?: boolean
   onSelectFreeTable?: (label: string) => void
   onQrModeChanged?: () => void
 }) {
@@ -74,29 +76,36 @@ export function TableFloorMap({
   }
 
   return (
-    <section className="rounded-xl border border-line bg-white p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-[14px] font-semibold text-ink">Live Floor Map</h2>
-        <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted">
-          <span className="inline-flex items-center gap-1.5">
-            <span className="size-2.5 rounded-full border border-line bg-white" /> Available
+    <section className={cn('rounded-xl border border-line bg-white', compact ? 'p-3' : 'p-3.5')}>
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-[13px] font-semibold text-ink">Floor Map ({tables.length})</h2>
+        <div className="flex flex-wrap items-center gap-2 text-[10px] text-muted">
+          <span className="inline-flex items-center gap-1">
+            <span className="size-2 rounded-full border border-line bg-white" /> Free
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="size-2.5 rounded-full bg-amber-400" /> Occupied
+          <span className="inline-flex items-center gap-1">
+            <span className="size-2 rounded-full bg-amber-400" /> Busy
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="size-2.5 rounded-full bg-[#2a7a3b]" /> Food Ready
+          <span className="inline-flex items-center gap-1">
+            <span className="size-2 rounded-full bg-[#2a7a3b]" /> Ready
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="size-2.5 rounded-full bg-red" /> Bill Requested
+          <span className="inline-flex items-center gap-1">
+            <span className="size-2 rounded-full bg-red" /> Bill
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <span className="size-2.5 rounded-full bg-[#1f4d80]" /> QR: Review
+          <span className="inline-flex items-center gap-1">
+            <span className="size-2 rounded-full bg-[#1f4d80]" /> Review
           </span>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
+      <div
+        className={cn(
+          'grid gap-2',
+          compact
+            ? 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3'
+            : 'grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6',
+        )}
+      >
         {tables.map((t) => {
           const key = t.label.toLowerCase()
           const session = sessionByLabel.get(key)
