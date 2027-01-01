@@ -24,7 +24,7 @@ export const PAYMENT_PROVIDERS: PaymentProviderInfo[] = [
     name: 'Razorpay',
     category: 'gateway',
     status: 'coming_soon',
-    summary: 'Automated UPI, cards, netbanking, instant settlement webhooks & auto-reconciled table bills.',
+    summary: 'Instant UPI, cards & netbanking with automatic bill confirmation.',
     badge: 'Coming soon',
   },
   {
@@ -32,7 +32,7 @@ export const PAYMENT_PROVIDERS: PaymentProviderInfo[] = [
     name: 'PhonePe Business',
     category: 'gateway',
     status: 'coming_soon',
-    summary: 'Dynamic PhonePe QR & automatic server-verified payment confirmations.',
+    summary: 'Dynamic PhonePe QR with automatic payment confirmations.',
     badge: 'Coming soon',
   },
   {
@@ -40,7 +40,7 @@ export const PAYMENT_PROVIDERS: PaymentProviderInfo[] = [
     name: 'Paytm for Business',
     category: 'gateway',
     status: 'coming_soon',
-    summary: 'Dynamic Soundbox-compatible QR sync and automated daily payout reconciliation.',
+    summary: 'Soundbox-ready QR payments with simple daily payout tracking.',
     badge: 'Coming soon',
   },
   {
@@ -48,7 +48,7 @@ export const PAYMENT_PROVIDERS: PaymentProviderInfo[] = [
     name: 'Cashfree Payments',
     category: 'gateway',
     status: 'coming_soon',
-    summary: 'Instant UPI intents, split settlements, and automated refund workflows.',
+    summary: 'Fast UPI app payments, split payouts, and easy refunds.',
     badge: 'Coming soon',
   },
   {
@@ -56,7 +56,7 @@ export const PAYMENT_PROVIDERS: PaymentProviderInfo[] = [
     name: 'PayU India',
     category: 'gateway',
     status: 'coming_soon',
-    summary: 'Cards, UPI, EMI, and enterprise settlement reporting.',
+    summary: 'Cards, UPI, EMI, and clear settlement summaries.',
     badge: 'Coming soon',
   },
   {
@@ -64,7 +64,7 @@ export const PAYMENT_PROVIDERS: PaymentProviderInfo[] = [
     name: 'Pine Labs / Plutus',
     category: 'pos',
     status: 'coming_soon',
-    summary: 'Tap-to-pay & card machine sync directly from table bill screens.',
+    summary: 'Card machine and tap-to-pay updates directly on your table bills.',
     badge: 'Coming soon',
   },
   {
@@ -72,7 +72,7 @@ export const PAYMENT_PROVIDERS: PaymentProviderInfo[] = [
     name: 'BharatPe POS',
     category: 'pos',
     status: 'coming_soon',
-    summary: 'Zero-MDR merchant QR & card swipe settlement tracking.',
+    summary: 'Merchant QR and card swipe tracking in one daily view.',
     badge: 'Coming soon',
   },
   {
@@ -80,7 +80,7 @@ export const PAYMENT_PROVIDERS: PaymentProviderInfo[] = [
     name: 'Easebuzz',
     category: 'gateway',
     status: 'coming_soon',
-    summary: 'Smart UPI links, split vendor payouts, and automated billing reminders.',
+    summary: 'Smart payment links, split payouts, and gentle bill reminders.',
     badge: 'Coming soon',
   },
   {
@@ -88,7 +88,7 @@ export const PAYMENT_PROVIDERS: PaymentProviderInfo[] = [
     name: 'CCAvenue',
     category: 'gateway',
     status: 'coming_soon',
-    summary: 'Broad Indian bank coverage, multi-currency cards, and corporate invoicing.',
+    summary: 'Wide Indian bank support, cards, and business billing.',
     badge: 'Coming soon',
   },
 ]

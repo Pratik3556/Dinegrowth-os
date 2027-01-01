@@ -417,7 +417,7 @@ export function KitchenPortal({
         <div className="flex items-center gap-1.5">
           <button type="button" onClick={() => setStockOpen(true)} className="dg-btn dg-btn-outline dg-btn-sm">
             <PackageX className="size-3.5" />
-            86 Stock
+            Out of stock
           </button>
           {realtimeStatus === 'live' ? (
             <span className="hidden items-center gap-1.5 rounded-lg border border-[#cde0cc] bg-[#f3f8f2] px-2.5 py-1.5 text-[11px] font-medium text-[#1f6a32] sm:inline-flex">

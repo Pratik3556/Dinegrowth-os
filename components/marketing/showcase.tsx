@@ -7,45 +7,81 @@ import { cn } from '@/lib/utils'
 
 const SHOTS = [
   {
-    id: 'menu',
-    label: 'Menu & Bookings',
-    url: 'app.dinegrowth.in/r/dinegrowth-example',
-    src: '/images/showcase/demo-menu-desktop.png',
+    id: 'floor',
+    label: '3D Floor Map',
+    url: 'app.dinegrowth.in/dashboard/floor',
+    src: '/images/showcase/dash-floor.png',
     width: 1440,
-    height: 900,
-    title: 'Your branded restaurant menu & direct booking site',
+    height: 706,
+    title: 'Live 3D dining room with moving orders & staff',
     caption:
-      'Veg, Non-Veg, Egg & Jain filters, live search, WhatsApp chat, and direct table reservations — zero commission.',
-    cta: { href: '/r/dinegrowth-example', label: 'Open live demo menu' },
+      'Watch every occupied table, open bill, cooking station, and ready runner live during rush hour — with one-tap Fullscreen command mode.',
+    cta: { href: '/login', label: 'Sign in to explore' },
+  },
+  {
+    id: 'waiter',
+    label: 'Waiter Portal',
+    url: 'app.dinegrowth.in/dashboard/waiter',
+    src: '/images/showcase/dash-waiter.png',
+    width: 1440,
+    height: 706,
+    title: 'Urgent-first floor control for every waiter',
+    caption:
+      'Share the rotating 4-digit table PIN, track ready dishes, respond to table pings, punch new orders, and settle bills fast.',
+    cta: { href: '/r/dinegrowth-example/dine', label: 'Try guest QR (PIN 1234)' },
+  },
+  {
+    id: 'kitchen',
+    label: 'Kitchen Display',
+    url: 'app.dinegrowth.in/dashboard/kitchen',
+    src: '/images/showcase/dash-kitchen.png',
+    width: 1440,
+    height: 706,
+    title: 'Calm, station-filtered kitchen ticket boards',
+    caption:
+      'Queued, Preparing, and Ready columns with clear Jain badges, guest notes, timers, audio chimes, and instant out-of-stock controls.',
+    cta: { href: '/login', label: 'Open dashboard' },
+  },
+  {
+    id: 'finance',
+    label: 'Finances & Profit',
+    url: 'app.dinegrowth.in/dashboard/finance',
+    src: '/images/showcase/dash-finance.png',
+    width: 1440,
+    height: 706,
+    title: 'Daily revenue, expenses & real profit in one view',
+    caption:
+      'Table bills pull in automatically alongside UPI, Card, and Cash splits, GST totals, expenses, and extra catering income.',
+    cta: { href: '/login', label: 'See it live' },
+  },
+  {
+    id: 'guests',
+    label: 'Guest Book',
+    url: 'app.dinegrowth.in/dashboard/guests',
+    src: '/images/showcase/dash-guests.png',
+    width: 1440,
+    height: 706,
+    title: 'Real-time guest profiles tied to every visit',
+    caption:
+      'Track visits, orders, spend, birthdays, and live dining status — built automatically from direct bookings and table orders.',
+    cta: { href: '/login', label: 'Explore Guest Book' },
   },
   {
     id: 'qr',
-    label: 'Table QR Ordering',
-    url: 'app.dinegrowth.in/r/dinegrowth-example/dine',
-    src: '/images/showcase/demo-qr-pin-desktop.png',
-    width: 1280,
-    height: 820,
-    title: 'PIN-protected QR dining built to prevent fake orders',
+    label: 'QR Studio',
+    url: 'app.dinegrowth.in/dashboard/qr',
+    src: '/images/showcase/dash-qr.png',
+    width: 1440,
+    height: 706,
+    title: 'Branded, print-ready QRs for every table',
     caption:
-      'Guests scan the table QR, enter the 4-digit table PIN shared by your waiter or host, order smoothly, and pay via UPI when the bill is ready.',
-    cta: { href: '/r/dinegrowth-example/dine', label: 'Try table QR (PIN 1234)' },
-  },
-  {
-    id: 'reviews',
-    label: 'Review Booster',
-    url: 'app.dinegrowth.in/r/dinegrowth-daa-dhabaa/review',
-    src: '/images/showcase/review-desktop.png',
-    width: 1280,
-    height: 820,
-    title: 'Catch unhappy feedback privately & boost Google ratings',
-    caption:
-      'Right after the bill is paid, 4–5★ guests head to Google Reviews while 1–3★ feedback reaches your manager privately first.',
-    cta: { href: '/r/dinegrowth-example/review', label: 'Preview review flow' },
+      'Add tables, customize colors and logos, export print kits, and automatically switch each QR between Ordering, Payment, and Review.',
+    cta: { href: '/r/dinegrowth-example', label: 'Try live demo menu' },
   },
 ] as const
 
 export function MarketingShowcase() {
-  const [activeId, setActiveId] = useState<(typeof SHOTS)[number]['id']>('menu')
+  const [activeId, setActiveId] = useState<(typeof SHOTS)[number]['id']>('floor')
   const active = SHOTS.find((s) => s.id === activeId) ?? SHOTS[0]
 
   return (
@@ -57,10 +93,10 @@ export function MarketingShowcase() {
         <div className="max-w-2xl">
           <p className="eyebrow mb-4">Real Product Preview</p>
           <h2 className="font-display text-balance text-[34px] leading-[1.06] sm:text-[44px]">
-            See DineGrowth running live.
+            Inside the live DineGrowth dashboard.
           </h2>
           <p className="mt-3 text-pretty text-[15px] leading-relaxed text-muted">
-            Actual screenshots captured directly from the live product — no mockups or staged UI.
+            Captured straight from a live busy restaurant workspace — no mockups or staged UI.
           </p>
         </div>
 
@@ -73,7 +109,7 @@ export function MarketingShowcase() {
                 type="button"
                 onClick={() => setActiveId(shot.id)}
                 className={cn(
-                  'rounded-lg px-3.5 py-2 text-[12.5px] font-semibold transition-colors',
+                  'rounded-lg px-3 py-1.5 text-[12px] font-semibold transition-colors',
                   selected
                     ? 'bg-white text-ink shadow-xs'
                     : 'text-muted hover:text-ink',
@@ -123,8 +159,8 @@ export function MarketingShowcase() {
         </div>
       </div>
 
-      {/* 3-Up Thumbnail Strip */}
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+      {/* 6-Up Key Highlights Grid */}
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {SHOTS.map((shot) => {
           const selected = shot.id === active.id
           return (
@@ -139,12 +175,12 @@ export function MarketingShowcase() {
                   : 'border-line hover:border-ink/35',
               )}
             >
-              <div className="relative aspect-[16/10] w-full overflow-hidden border-b border-line bg-stone">
+              <div className="relative aspect-[16/9] w-full overflow-hidden border-b border-line bg-stone">
                 <Image
                   src={shot.src}
                   alt={shot.label}
                   fill
-                  sizes="(min-width: 640px) 33vw, 100vw"
+                  sizes="(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"
                   className="object-cover object-top transition-transform duration-300 group-hover:scale-[1.02]"
                 />
               </div>

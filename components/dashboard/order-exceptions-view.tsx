@@ -205,9 +205,9 @@ export function OrderExceptionsView({
                   <th>When (IST)</th>
                   <th>Event</th>
                   <th>Order / Table</th>
-                  <th>Actor</th>
+                  <th>Staff</th>
                   <th>Reason &amp; Details</th>
-                  <th className="text-right">Amount Δ</th>
+                  <th className="text-right">Amount change</th>
                 </tr>
               </thead>
               <tbody>

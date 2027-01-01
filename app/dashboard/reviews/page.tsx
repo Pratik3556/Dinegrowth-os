@@ -292,7 +292,7 @@ export default async function ReviewsPage() {
             {
               step: '2',
               title: '4–5★ → Google Maps',
-              body: 'They see a “Share on Google Maps” button that opens your googleReviewUrl. Every tap is recorded as a review click.',
+              body: 'They see a “Share on Google Maps” button that opens your Google review link. Every tap is recorded as a review click.',
             },
             {
               step: '3',
