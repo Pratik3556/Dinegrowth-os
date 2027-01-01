@@ -261,14 +261,14 @@ export function OnboardingWizard({ ownerEmail }: { ownerEmail: string }) {
               <h2 className="font-display text-[26px] leading-tight">Brand assets &amp; theme</h2>
               <p className="mt-1 text-[13.5px] text-muted">
                 Both your logo and cover photo are required so your website and QR posters look
-                polished from day one. Uploaded securely to Cloudflare R2 as compressed WebP.
+                polished from day one. Images are automatically optimized to load fast on mobile.
               </p>
             </div>
 
             <div className="grid gap-6 md:grid-cols-2">
               <ImageUploader
                 label="Restaurant logo"
-                hint="Required · Square"
+                hint="Required · 512 × 512 px"
                 kind="logo"
                 value={logoUrl}
                 onChange={setLogoUrl}
@@ -277,7 +277,7 @@ export function OnboardingWizard({ ownerEmail }: { ownerEmail: string }) {
               />
               <ImageUploader
                 label="Cover / hero image"
-                hint="Required · Landscape"
+                hint="Required · 1440 × 960 px"
                 kind="cover"
                 value={coverImageUrl}
                 onChange={setCoverImageUrl}
@@ -425,7 +425,7 @@ export function OnboardingWizard({ ownerEmail }: { ownerEmail: string }) {
         ) : null}
 
         {error ? (
-          <p role="alert" className="mt-5 rounded-xl border border-pink-line bg-pink px-4 py-2.5 text-[13px] font-medium text-ink">
+          <p role="alert" className="mt-4 text-[12.5px] font-medium text-red">
             {error}
           </p>
         ) : null}

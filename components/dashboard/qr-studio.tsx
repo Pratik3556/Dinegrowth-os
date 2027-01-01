@@ -1172,9 +1172,11 @@ export function QrStudio({
                   {logoMode === 'custom' ? (
                     <ImageUploader
                       label="Upload Custom Logo"
+                      hint="512 × 512 px"
                       value={customLogoUrl}
                       onChange={setCustomLogoUrl}
                       kind="logo"
+                      aspect="square"
                     />
                   ) : null}
 

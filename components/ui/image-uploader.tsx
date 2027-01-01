@@ -6,6 +6,40 @@ import { compressImageForUpload } from '@/lib/media/compress'
 import type { UploadKind } from '@/lib/storage/r2'
 import { cn } from '@/lib/utils'
 
+const UPLOAD_SPECS: Record<
+  UploadKind,
+  { size: string; ratio: string; formats: string; maxMb: string; tip: string }
+> = {
+  logo: {
+    size: '512 × 512 px',
+    ratio: '1:1 square',
+    formats: 'PNG (transparent) or WebP · JPG',
+    maxMb: '2 MB',
+    tip: 'Centered mark on transparent or solid background works best on headers & QR posters.',
+  },
+  cover: {
+    size: '1440 × 960 px',
+    ratio: '3:2 landscape',
+    formats: 'WebP or JPG · PNG',
+    maxMb: '4 MB',
+    tip: 'Keep the main subject centered so it frames nicely on both desktop and mobile.',
+  },
+  dish: {
+    size: '1200 × 900 px',
+    ratio: '4:3 landscape',
+    formats: 'WebP or JPG · PNG',
+    maxMb: '3 MB',
+    tip: 'Bright, close-up dish photos look sharpest on menu cards.',
+  },
+  document: {
+    size: 'Standard PDF',
+    ratio: 'Any page size',
+    formats: 'PDF',
+    maxMb: '10 MB',
+    tip: 'Upload a clear, readable PDF document.',
+  },
+}
+
 export function ImageUploader({
   label,
   hint,
@@ -61,10 +95,11 @@ export function ImageUploader({
   }
 
   const boxClass = aspect === 'square' ? 'size-28 rounded-2xl' : 'h-36 w-full rounded-2xl'
+  const spec = UPLOAD_SPECS[kind]
 
   return (
     <div className="grid gap-2">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-[13px] font-semibold text-ink">
           {label}
           {required ? <span className="ml-1 text-red">*</span> : null}
@@ -75,7 +110,7 @@ export function ImageUploader({
       <input
         ref={inputRef}
         type="file"
-        accept="image/webp,image/jpeg,image/png"
+        accept={kind === 'document' ? 'application/pdf' : 'image/webp,image/jpeg,image/png'}
         className="sr-only"
         onChange={(e) => void handleFile(e.target.files?.[0])}
       />
@@ -132,19 +167,30 @@ export function ImageUploader({
         )}
 
         {aspect === 'square' ? (
-          <div className="grid gap-1.5 text-[12px] text-muted">
+          <div className="grid gap-1.5 text-[11.5px] leading-snug text-muted">
             <button
               type="button"
               disabled={uploading}
               onClick={() => inputRef.current?.click()}
               className="dg-btn dg-btn-outline dg-btn-sm w-fit"
             >
-              {uploading ? 'Compressing…' : value ? 'Replace logo' : 'Choose image'}
+              {uploading ? 'Compressing…' : value ? 'Replace image' : 'Choose image'}
             </button>
-            <span>Square PNG, JPG or WebP · auto-optimized.</span>
+            <span>
+              <strong className="font-medium text-ink">Best: {spec.size}</strong> ({spec.ratio})
+            </span>
+            <span>{spec.formats} · Max {spec.maxMb}</span>
           </div>
-        ) : null}
+        ) : (
+          <p className="text-[11.5px] leading-snug text-muted">
+            <strong className="font-medium text-ink">Best: {spec.size}</strong> ({spec.ratio}) · {spec.formats} · Max {spec.maxMb}. {spec.tip}
+          </p>
+        )}
       </div>
+
+      {aspect === 'square' ? (
+        <p className="text-[11.5px] leading-snug text-muted">{spec.tip}</p>
+      ) : null}
 
       {error ? (
         <p role="alert" className="text-[12px] font-medium text-red">

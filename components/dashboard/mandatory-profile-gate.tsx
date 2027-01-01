@@ -55,7 +55,7 @@ export function MandatoryProfileGate({
         <div className="mt-6 grid gap-6">
           <ImageUploader
             label="Restaurant logo"
-            hint="Required"
+            hint="Required · 512 × 512 px"
             kind="logo"
             value={logoUrl}
             onChange={setLogoUrl}
@@ -64,7 +64,7 @@ export function MandatoryProfileGate({
           />
           <ImageUploader
             label="Cover / hero image"
-            hint="Required"
+            hint="Required · 1440 × 960 px"
             kind="cover"
             value={coverImageUrl}
             onChange={setCoverImageUrl}
@@ -74,7 +74,7 @@ export function MandatoryProfileGate({
         </div>
 
         {error ? (
-          <p role="alert" className="mt-5 rounded-xl border border-pink-line bg-pink px-3.5 py-2.5 text-[13px] font-medium text-ink">
+          <p role="alert" className="mt-4 text-[12.5px] font-medium text-red">
             {error}
           </p>
         ) : null}
