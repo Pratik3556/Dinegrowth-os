@@ -1405,7 +1405,7 @@ export function DineInTableExperience({
                                 {!item.isAvailable ? (
                                   <span className="text-[12px] font-semibold text-muted">Sold out</span>
                                 ) : orderFlow === 'waiter_only' ? (
-                                  <span className="text-[12px] text-muted">Order via server</span>
+                                  <span className="text-[12px] text-muted">Order with waiter</span>
                                 ) : itemQty > 0 ? (
                                   <div
                                     className="inline-flex items-center gap-3 rounded-full px-2 py-1 text-white"

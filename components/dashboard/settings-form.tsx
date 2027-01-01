@@ -53,8 +53,8 @@ export function SettingsForm({ initial }: { initial: SettingsFormValues }) {
     for (const [label, url] of [
       ['Google Maps link', values.googleMapsUrl],
       ['Google review link', values.googleReviewUrl],
-      ['Cover image URL', values.coverImageUrl],
-      ['Logo URL', values.logoUrl],
+      ['Cover image link', values.coverImageUrl],
+      ['Logo link', values.logoUrl],
     ] as const) {
       if (url.trim() && !/^https?:\/\/\S+$/i.test(url.trim())) {
         return toast.error(`${label} should start with https://`)

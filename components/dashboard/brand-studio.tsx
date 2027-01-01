@@ -376,14 +376,14 @@ export function BrandStudio({
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
           {(
             [
-              ['instagram', 'Instagram URL', 'https://instagram.com/yourhandle'],
-              ['facebook', 'Facebook URL', 'https://facebook.com/yourpage'],
-              ['twitter', 'X / Twitter URL', 'https://x.com/yourhandle'],
-              ['youtube', 'YouTube URL', 'https://youtube.com/@yourchannel'],
-              ['website', 'Main website URL', 'https://yourrestaurant.in'],
-              ['zomato', 'Zomato listing URL', 'https://zomato.com/...'],
-              ['swiggy', 'Swiggy listing URL', 'https://swiggy.com/...'],
-              ['tripadvisor', 'TripAdvisor URL', 'https://tripadvisor.in/...'],
+              ['instagram', 'Instagram link', 'https://instagram.com/yourhandle'],
+              ['facebook', 'Facebook link', 'https://facebook.com/yourpage'],
+              ['twitter', 'X / Twitter link', 'https://x.com/yourhandle'],
+              ['youtube', 'YouTube link', 'https://youtube.com/@yourchannel'],
+              ['website', 'Main website link', 'https://yourrestaurant.in'],
+              ['zomato', 'Zomato listing link', 'https://zomato.com/...'],
+              ['swiggy', 'Swiggy listing link', 'https://swiggy.com/...'],
+              ['tripadvisor', 'TripAdvisor link', 'https://tripadvisor.in/...'],
             ] as const
           ).map(([key, label, placeholder]) => (
             <label key={key} className="block">

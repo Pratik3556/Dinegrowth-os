@@ -132,7 +132,7 @@ export function PaymentIntegrationsClient({
       setConfirmed(false)
       setDecodeStatus({
         kind: 'ok',
-        text: `Decoded locally in your browser: ${parsed.upiId}. Review & confirm the details below before saving.`,
+        text: `QR read privately on your device: ${parsed.upiId}. Review & confirm the details below before saving.`,
       })
     } catch {
       setDecodeStatus({
@@ -214,12 +214,12 @@ export function PaymentIntegrationsClient({
   const previewUri =
     mode === 'dynamic_upi' && upiId.includes('@')
       ? buildUpiPayUri({
-          upiId,
-          merchantName: merchantName || restaurantName,
-          merchantCode,
-          amountInr: testAmount > 0 ? testAmount : null,
-          note: defaultNote || 'Dine-in Bill',
-        })
+        upiId,
+        merchantName: merchantName || restaurantName,
+        merchantCode,
+        amountInr: testAmount > 0 ? testAmount : null,
+        note: defaultNote || 'Dine-in Bill',
+      })
       : ''
 
   return (
@@ -239,7 +239,7 @@ export function PaymentIntegrationsClient({
                 </span>
               </div>
               <p className="mt-0.5 text-[12.5px] text-muted">
-                Decoded privately inside your browser using jsQR — your original QR image is never processed on our server.
+                Read privately right on your device — your original QR image stays safe and untouched.
               </p>
             </div>
           </div>
@@ -283,7 +283,7 @@ export function PaymentIntegrationsClient({
                   className="dg-btn dg-btn-outline dg-btn-sm shrink-0 bg-white"
                 >
                   <Upload className="size-3.5" aria-hidden="true" />
-                  {scanning ? 'Decoding…' : 'Choose QR image'}
+                  {scanning ? 'Reading QR…' : 'Choose QR image'}
                 </button>
               </div>
 
@@ -324,7 +324,7 @@ export function PaymentIntegrationsClient({
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="grid gap-1">
                 <span className="text-[12px] font-semibold text-ink">
-                  UPI ID (VPA) {mode === 'dynamic_upi' ? '*' : ''}
+                  UPI ID {mode === 'dynamic_upi' ? '*' : ''}
                 </span>
                 <input
                   value={upiId}

@@ -1356,7 +1356,7 @@ export function QrStudio({
                   </label>
                   <label className="inline-flex cursor-pointer items-center gap-1.5">
                     <input type="checkbox" checked={showUrl} onChange={(e) => setShowUrl(e.target.checked)} className="size-3.5 accent-red" />
-                    Show Menu URL
+                    Show Menu Link
                   </label>
                 </div>
               </div>
@@ -1547,7 +1547,7 @@ export function QrStudio({
                   <tr>
                     <th>Label</th>
                     <th>Channel</th>
-                    <th>Short URL</th>
+                    <th>Short Link</th>
                     <th className="text-right">Actions</th>
                   </tr>
                 </thead>

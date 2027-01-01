@@ -220,7 +220,7 @@ export function DineInOrderBar({
       body: JSON.stringify({ tableLabel: tableLabel.trim(), type }),
     })
     if (res.ok) {
-      setPingMsg(type === 'bill' ? 'Bill requested — server notified.' : 'Server notified!')
+      setPingMsg(type === 'bill' ? 'Bill requested — waiter notified.' : 'Waiter notified!')
       setTimeout(() => setPingMsg(''), 4000)
     }
   }

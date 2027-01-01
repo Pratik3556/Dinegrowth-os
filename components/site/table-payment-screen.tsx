@@ -101,6 +101,7 @@ export function TablePaymentScreen({
   const [splitCount, setSplitCount] = useState(1)
   const [notifying, setNotifying] = useState(false)
   const [appsOpen, setAppsOpen] = useState(false)
+  const [confirmPaidOpen, setConfirmPaidOpen] = useState(false)
   const [lastApp, setLastApp] = useState<string | null>(null)
 
   const amountDue = splitCount > 1 ? Math.ceil(billTotalInr / splitCount) : billTotalInr
@@ -128,25 +129,29 @@ export function TablePaymentScreen({
       ? `/api/qr/upi?slug=${encodeURIComponent(slug)}&amount=${encodeURIComponent(String(amountDue))}&table=${encodeURIComponent(tableLabel)}&ref=${encodeURIComponent(ref)}`
       : paymentConfig.fallbackQrUrl || ''
 
-  // Lock background scroll & close on Escape while bottom sheet is open
+  // Lock background scroll & close on Escape while any bottom sheet is open
   useEffect(() => {
-    if (!appsOpen) return
+    if (!appsOpen && !confirmPaidOpen) return
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setAppsOpen(false)
+      if (e.key === 'Escape') {
+        setAppsOpen(false)
+        setConfirmPaidOpen(false)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => {
       document.body.style.overflow = prevOverflow
       window.removeEventListener('keydown', onKey)
     }
-  }, [appsOpen])
+  }, [appsOpen, confirmPaidOpen])
 
-  async function handlePaidClick() {
+  async function handlePaidConfirm() {
     setNotifying(true)
     try {
       await onPaidNotify(amountDue)
+      setConfirmPaidOpen(false)
     } finally {
       setNotifying(false)
     }
@@ -245,7 +250,7 @@ export function TablePaymentScreen({
         <button
           type="button"
           disabled={notifying || paidNotified}
-          onClick={() => void handlePaidClick()}
+          onClick={() => setConfirmPaidOpen(true)}
           className={cn(
             'dg-btn mt-2.5 w-full py-2.5 text-[13px] font-semibold',
             paidNotified
@@ -348,6 +353,67 @@ export function TablePaymentScreen({
                   ? `Opening ${lastApp}… If it didn't open, check that ${lastApp} is installed or scan the QR code above.`
                   : 'After completing payment in your app, return here and tap “I’ve paid — notify staff”.'}
               </p>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Confirmation bottom sheet before notifying staff of payment */}
+      {confirmPaidOpen ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm payment completed"
+          className="fixed inset-0 z-[125] flex items-end justify-center bg-black/45 backdrop-blur-md sm:items-center sm:p-4"
+          onClick={() => {
+            if (!notifying) setConfirmPaidOpen(false)
+          }}
+        >
+          <div
+            className="dg-sheet-up flex max-h-[80dvh] w-full flex-col overflow-hidden rounded-t-[28px] border border-line bg-white shadow-[0_-16px_48px_rgba(0,0,0,0.28)] sm:max-w-sm sm:rounded-2xl sm:shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-center pt-2.5 sm:hidden" aria-hidden="true">
+              <span className="h-1 w-10 rounded-full bg-neutral-300 dark:bg-neutral-600" />
+            </div>
+
+            <div className="px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 text-center sm:pb-5">
+              <span
+                className="mx-auto flex size-12 items-center justify-center rounded-full"
+                style={{
+                  background: `color-mix(in srgb, ${primaryColor} 12%, var(--surface))`,
+                  color: primaryColor,
+                }}
+              >
+                <CheckCircle2 className="size-6" />
+              </span>
+              <h3 className="mt-3 text-[19px] font-semibold leading-tight text-ink">
+                Confirm payment of {formatInr(amountDue)}?
+              </h3>
+              <p className="mt-2 text-[13px] leading-relaxed text-muted">
+                Please make sure your payment is completed successfully. Our staff will check and
+                confirm the payment before closing Table {tableLabel}&apos;s bill.
+              </p>
+
+              <div className="mt-5 grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  disabled={notifying}
+                  onClick={() => setConfirmPaidOpen(false)}
+                  className="dg-btn dg-btn-outline h-11 w-full text-[13.5px] font-semibold disabled:opacity-50"
+                >
+                  Not yet
+                </button>
+                <button
+                  type="button"
+                  disabled={notifying}
+                  onClick={() => void handlePaidConfirm()}
+                  className="dg-btn h-11 w-full text-[13.5px] font-semibold text-white disabled:opacity-60"
+                  style={{ background: primaryColor }}
+                >
+                  {notifying ? 'Sending…' : "Yes, I've paid"}
+                </button>
+              </div>
             </div>
           </div>
         </div>

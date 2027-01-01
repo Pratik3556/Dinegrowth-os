@@ -199,7 +199,7 @@ function GuestDialog({ guest, onClose }: { guest?: GuestRow; onClose: () => void
         <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line bg-white p-3.5">
           <input type="checkbox" checked={optIn} onChange={(e) => setOptIn(e.target.checked)} className="mt-0.5 size-4 accent-[#880e16]" />
           <span className="text-[13px] leading-snug text-muted">
-            Guest has opted in to booking updates and offers on WhatsApp / email (DPDP consent).
+            Guest has agreed to receive booking updates and offers on WhatsApp or email.
           </span>
         </label>
 
@@ -259,8 +259,8 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Modal
-      title="Import guests from CSV"
-      subtitle="Bring your existing customer list from Excel, your POS or a previous CRM."
+      title="Import guest list"
+      subtitle="Bring your existing customer list from Excel, a spreadsheet, or your billing tool."
       onClose={onClose}
     >
       {result ? (
@@ -502,7 +502,7 @@ export function GuestsManager({
         </p>
       ) : !canExport ? (
         <p className="rounded-2xl border border-peach-line bg-peach px-4 py-3 text-[13px]">
-          CSV export is part of Growth partnership. Upgrade in Billing to download your full guest list.
+          Downloading your full guest list is part of Growth partnership. Upgrade in Billing to unlock it.
         </p>
       ) : null}
 

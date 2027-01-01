@@ -498,7 +498,7 @@ export function FinanceDashboard({ data }: { data: FinanceOverview }) {
         <Modal
           eyebrow={dialogType === 'expense' ? 'New expense' : 'Other income'}
           title={dialogType === 'expense' ? 'Log restaurant expense' : 'Log extra income'}
-          subtitle="Updates your net profit, daily chart, and CSV export immediately."
+          subtitle="Updates your net profit, daily chart, and spreadsheet download immediately."
           onClose={() => setDialogType(null)}
           widthClass="max-w-md"
         >
