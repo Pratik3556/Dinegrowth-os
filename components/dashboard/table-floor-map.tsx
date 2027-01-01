@@ -96,7 +96,7 @@ export function TableFloorMap({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6">
         {tables.map((t) => {
           const key = t.label.toLowerCase()
           const session = sessionByLabel.get(key)
@@ -129,7 +129,7 @@ export function TableFloorMap({
             <>
               <div className="flex items-center justify-between gap-1">
                 <span className="text-[13.5px] font-bold text-ink">{t.label}</span>
-                <span className="text-[10.5px] text-muted">{t.seats}s</span>
+                <span className="text-[10.5px] text-muted">{t.seats} seats</span>
               </div>
               <div className="mt-2">
                 {session ? (
@@ -195,7 +195,7 @@ export function TableFloorMap({
                   type="button"
                   disabled={busyLabel === t.label}
                   onClick={() => void switchQrMode(t.label, 'ordering')}
-                  className="mt-2 inline-flex h-6 w-full items-center justify-center gap-1 rounded-md border border-[#b7cde8] bg-white px-2 text-[10px] font-semibold text-[#1f4d80] hover:border-[#1f4d80] disabled:opacity-50"
+                  className="mt-2 inline-flex h-7 w-full items-center justify-center gap-1 rounded-md border border-[#b7cde8] bg-white px-2 text-[10.5px] font-semibold text-[#1f4d80] hover:border-[#1f4d80] disabled:opacity-50"
                 >
                   <RotateCcw className="size-2.5" />
                   {busyLabel === t.label ? 'Resetting…' : 'Reset QR'}
@@ -205,7 +205,7 @@ export function TableFloorMap({
                   type="button"
                   disabled={busyLabel === t.label}
                   onClick={() => void switchQrMode(t.label, 'review')}
-                  className="mt-2 inline-flex h-6 w-full items-center justify-center gap-1 rounded-md border border-line bg-paper/60 px-2 text-[10px] font-medium text-muted hover:border-ink/30 hover:text-ink disabled:opacity-50"
+                  className="mt-2 inline-flex h-7 w-full items-center justify-center gap-1 rounded-md border border-line bg-paper/60 px-2 text-[10.5px] font-medium text-muted hover:border-ink/30 hover:text-ink disabled:opacity-50"
                 >
                   <Star className="size-2.5" />
                   {busyLabel === t.label ? 'Updating…' : 'Review QR'}

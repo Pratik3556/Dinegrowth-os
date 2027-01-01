@@ -120,8 +120,11 @@ const CANCEL_REASON_OPTIONS = [
 
 type PriorityItem =
   | { kind: 'ready'; rank: 1; timeMs: number; order: OrderWithItems }
-  | { kind: 'ping'; rank: 2; timeMs: number; request: ServiceReq }
-  | { kind: 'verify'; rank: 3; timeMs: number; order: OrderWithItems }
+  | { kind: 'bill'; rank: 2; timeMs: number; request: ServiceReq }
+  | { kind: 'ping'; rank: 3; timeMs: number; request: ServiceReq }
+  | { kind: 'verify'; rank: 4; timeMs: number; order: OrderWithItems }
+
+type QueueFilter = 'all' | 'ready' | 'bill' | 'ping' | 'verify'
 
 export function WaiterPortal({
   initialVersion,
@@ -150,6 +153,7 @@ export function WaiterPortal({
     initialShift?.status ?? 'ended',
   )
   const [sound, setSound] = useState(soundDefault)
+  const [queueFilter, setQueueFilter] = useState<QueueFilter>('all')
   const [busyId, setBusyId] = useState<string | null>(null)
   const [cancelTarget, setCancelTarget] = useState<OrderWithItems | null>(null)
   const [cancelReason, setCancelReason] = useState('')
@@ -384,26 +388,43 @@ export function WaiterPortal({
     }
   }
 
-  // Strictly sorted urgent-first priority queue (oldest waiting always on top within each rank!)
+  // Strictly sorted urgent-first priority queue with FIFO ordering (oldest waiting always first inside each tier!)
   const priorityQueue = useMemo<PriorityItem[]>(() => {
     const items: PriorityItem[] = []
     for (const o of orders) {
       if (o.status === 'ready') {
         items.push({ kind: 'ready', rank: 1, timeMs: new Date(o.readyAt ?? o.createdAt).getTime(), order: o })
       } else if (o.status === 'pending_verification') {
-        items.push({ kind: 'verify', rank: 3, timeMs: new Date(o.createdAt).getTime(), order: o })
+        items.push({ kind: 'verify', rank: 4, timeMs: new Date(o.createdAt).getTime(), order: o })
       }
     }
     for (const req of requests) {
-      items.push({ kind: 'ping', rank: 2, timeMs: new Date(req.createdAt).getTime(), request: req })
+      if (req.type === 'bill') {
+        items.push({ kind: 'bill', rank: 2, timeMs: new Date(req.createdAt).getTime(), request: req })
+      } else {
+        items.push({ kind: 'ping', rank: 3, timeMs: new Date(req.createdAt).getTime(), request: req })
+      }
     }
     items.sort((a, b) => (a.rank !== b.rank ? a.rank - b.rank : a.timeMs - b.timeMs))
     return items
   }, [orders, requests])
 
-  const activeInKitchen = orders.filter((o) => o.status === 'sent_to_kitchen' || o.status === 'preparing')
-  const readyCount = orders.filter((o) => o.status === 'ready').length
-  const verifyCount = orders.filter((o) => o.status === 'pending_verification').length
+  const filteredQueue = useMemo(
+    () => (queueFilter === 'all' ? priorityQueue : priorityQueue.filter((item) => item.kind === queueFilter)),
+    [priorityQueue, queueFilter],
+  )
+
+  const activeInKitchen = useMemo(
+    () =>
+      orders
+        .filter((o) => o.status === 'sent_to_kitchen' || o.status === 'preparing')
+        .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()),
+    [orders],
+  )
+  const readyCount = useMemo(() => orders.filter((o) => o.status === 'ready').length, [orders])
+  const billReqCount = useMemo(() => requests.filter((r) => r.type === 'bill').length, [requests])
+  const pingCount = useMemo(() => requests.filter((r) => r.type !== 'bill').length, [requests])
+  const verifyCount = useMemo(() => orders.filter((o) => o.status === 'pending_verification').length, [orders])
   const sortedSessions = useMemo(
     () =>
       [...sessions].sort((a, b) => {
@@ -416,31 +437,78 @@ export function WaiterPortal({
     [sessions],
   )
 
+  function scrollToSection(sectionId: string) {
+    document.getElementById(sectionId)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
   return (
-    <div className="grid gap-4">
-      {/* Unified structured toolbar: shift status + counters + bell + new order */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-white px-3.5 py-2.5">
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="grid gap-3 pb-20 lg:gap-4 lg:pb-0">
+      {/* Compact phone-first toolbar: shift + live counts + bell + new order */}
+      <div className="sticky top-12 z-20 flex flex-col gap-2 rounded-xl border border-line bg-white/95 p-2.5 backdrop-blur-md sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:px-3.5 lg:static lg:bg-white">
+        <div className="flex items-center justify-between gap-2 sm:justify-start">
           <ShiftBreakBar
             initialShift={initialShift}
             roleLabel="Waiter"
             compact
             onStatusChange={(next) => setShiftStatus(next?.status ?? 'ended')}
           />
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className={cn('inline-flex h-8 items-center rounded-lg border px-2.5 text-[12px] font-medium tabular-nums', readyCount > 0 ? 'border-[#b9dfc1] bg-[#edf7ef] text-[#1f6a32]' : 'border-line bg-paper text-muted')}>
-              <strong className="mr-1 font-semibold">{readyCount}</strong> Ready
-            </span>
-            <span className={cn('inline-flex h-8 items-center rounded-lg border px-2.5 text-[12px] font-medium tabular-nums', requests.length > 0 ? 'border-[#e8cdd0] bg-[#fbf3f4] text-red' : 'border-line bg-paper text-muted')}>
-              <strong className="mr-1 font-semibold">{requests.length}</strong> Pings
-            </span>
-            <span className={cn('inline-flex h-8 items-center rounded-lg border px-2.5 text-[12px] font-medium tabular-nums', verifyCount > 0 ? 'border-[#e6d6c3] bg-[#fbf7f2] text-[#9a5c1f]' : 'border-line bg-paper text-muted')}>
-              <strong className="mr-1 font-semibold">{verifyCount}</strong> Verify
-            </span>
+          <div className="flex items-center gap-1.5 sm:hidden">
+            <button
+              type="button"
+              onClick={() => {
+                const next = !sound
+                setSound(next)
+                if (next) playChime()
+              }}
+              aria-label={sound ? 'Mute bell' : 'Turn bell on'}
+              className="inline-flex size-8 items-center justify-center rounded-lg border border-line bg-paper text-ink"
+            >
+              {sound ? <Volume2 className="size-4" /> : <VolumeX className="size-4 text-muted" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => setNewOrderOpen(true)}
+              className="dg-btn dg-btn-primary h-8 px-2.5 text-[12px]"
+            >
+              <Plus className="size-3.5" />
+              Order
+            </button>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        {/* Tappable priority counters (filter the FIFO queue instantly) */}
+        <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto">
+          {(
+            [
+              { key: 'all' as const, label: 'All', count: priorityQueue.length, activeCls: 'border-ink bg-ink text-white', idleCls: 'border-line bg-paper text-ink' },
+              { key: 'ready' as const, label: 'Ready', count: readyCount, activeCls: 'border-[#224d28] bg-[#224d28] text-white', idleCls: readyCount > 0 ? 'border-[#b9dfc1] bg-[#edf7ef] text-[#1f6a32]' : 'border-line bg-paper text-muted' },
+              { key: 'bill' as const, label: 'Bills', count: billReqCount, activeCls: 'border-red bg-red text-white', idleCls: billReqCount > 0 ? 'border-[#e8cdd0] bg-[#fbf3f4] text-red' : 'border-line bg-paper text-muted' },
+              { key: 'ping' as const, label: 'Pings', count: pingCount, activeCls: 'border-red bg-red text-white', idleCls: pingCount > 0 ? 'border-[#e8cdd0] bg-[#fbf3f4] text-red' : 'border-line bg-paper text-muted' },
+              { key: 'verify' as const, label: 'Verify', count: verifyCount, activeCls: 'border-[#9a5c1f] bg-[#9a5c1f] text-white', idleCls: verifyCount > 0 ? 'border-[#e6d6c3] bg-[#fbf7f2] text-[#9a5c1f]' : 'border-line bg-paper text-muted' },
+            ]
+          ).map((chip) => {
+            const active = queueFilter === chip.key
+            return (
+              <button
+                key={chip.key}
+                type="button"
+                onClick={() => {
+                  setQueueFilter(chip.key)
+                  scrollToSection('waiter-queue')
+                }}
+                className={cn(
+                  'inline-flex h-8 shrink-0 items-center rounded-lg border px-2.5 text-[11.5px] font-medium tabular-nums transition-colors',
+                  active ? chip.activeCls : chip.idleCls,
+                )}
+              >
+                <strong className="mr-1 font-semibold">{chip.count}</strong>
+                {chip.label}
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="hidden items-center gap-2 sm:flex">
           <button
             type="button"
             onClick={() => {
@@ -464,64 +532,60 @@ export function WaiterPortal({
         </div>
       </div>
 
-      {/* Live Table Floor Map */}
-      <TableFloorMap
-        tables={tables}
-        sessions={sessions}
-        orders={orders}
-        onSelectFreeTable={(label) => {
-          setTableInput(label)
-          setNewOrderOpen(true)
-        }}
-        onQrModeChanged={() => void refreshAll(false)}
-      />
-
-      {/* 1. UNIFIED URGENT PRIORITY QUEUE (ALWAYS ON TOP — MOBILE FIRST) */}
-      <section className="grid gap-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-[15px] font-bold uppercase tracking-[0.04em] text-ink">
+      {/* 1. URGENT PRIORITY QUEUE (ALWAYS ON TOP — STRICT PRIORITY + FIFO ORDER) */}
+      <section id="waiter-queue" className="grid scroll-mt-28 gap-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-1.5 text-[13.5px] font-bold uppercase tracking-[0.04em] text-ink sm:text-[14.5px]">
             <Bell className={cn('size-4', priorityQueue.length > 0 ? 'animate-bounce text-red' : 'text-muted')} />
-            Urgent priority queue ({priorityQueue.length})
+            Urgent queue ({filteredQueue.length})
           </h2>
-          <span className="text-[11.5px] text-muted">
+          <span className="text-[11px] text-muted">
             {realtimeStatus === 'live' ? (
               <span className="inline-flex items-center gap-1 font-medium text-[#1f6a32]">
-                <span className="size-1.5 rounded-full bg-[#1f6a32]" /> Live · Ready → Pings → Verify
+                <span className="size-1.5 rounded-full bg-[#1f6a32]" /> Live · FIFO · P1→P4
               </span>
             ) : (
-              'Ready → Pings → Verify'
+              'FIFO · Ready → Bills → Pings → Verify'
             )}
           </span>
         </div>
 
-        {priorityQueue.length === 0 ? (
-          <div className="dg-card px-5 py-7 text-center text-[13.5px] text-muted">
-            All caught up! New ready dishes, table pings, and QR orders will appear here sorted by urgency.
+        {filteredQueue.length === 0 ? (
+          <div className="dg-card px-4 py-6 text-center text-[13px] text-muted">
+            {queueFilter === 'all'
+              ? 'All caught up! New ready dishes, bills, table pings, and QR orders will appear here first-in, first-out.'
+              : 'No items in this priority lane right now.'}
           </div>
         ) : (
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {priorityQueue.map((entry) => {
+          <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
+            {filteredQueue.map((entry, idx) => {
+              const queuePos = `#${idx + 1}`
               if (entry.kind === 'ready') {
                 const o = entry.order
                 return (
-                  <article key={`ready-${o.id}`} className="flex flex-col justify-between rounded-2xl border-2 border-[#2a7a3b] bg-[#f3f8f2] p-4 shadow-sm">
+                  <article key={`ready-${o.id}`} className={cn('flex flex-col justify-between rounded-2xl border-2 border-[#2a7a3b] bg-[#f3f8f2] p-3.5 shadow-sm', idx === 0 && 'ring-2 ring-[#2a7a3b]/20')}>
                     <div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="rounded-full bg-[#224d28] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-white">
-                          1 · Ready to serve
-                        </span>
-                        <span className="font-mono text-[11.5px] font-semibold text-[#224d28]">
+                        <div className="flex items-center gap-1.5">
+                          <span className="rounded bg-[#1b3d20] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                            {queuePos}
+                          </span>
+                          <span className="rounded-full bg-[#224d28] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.05em] text-white">
+                            P1 · Ready
+                          </span>
+                        </div>
+                        <span className="font-mono text-[11px] font-semibold text-[#224d28]">
                           {minsAgo(o.readyAt ?? o.createdAt)}
                         </span>
                       </div>
-                      <div className="mt-2.5 flex items-baseline justify-between gap-2">
-                        <p className="font-mono text-[18px] font-bold text-[#1b3d20]">Table {o.tableLabel}</p>
-                        <span className="font-mono text-[11.5px] text-muted">{o.orderNumber}</span>
+                      <div className="mt-2 flex items-baseline justify-between gap-2">
+                        <p className="font-mono text-[17px] font-bold text-[#1b3d20]">Table {o.tableLabel}</p>
+                        <span className="font-mono text-[11px] text-muted">{o.orderNumber}</span>
                       </div>
                       {o.assignedToName ? (
-                        <p className="text-[11.5px] font-semibold text-[#224d28]">Runner: {o.assignedToName}</p>
+                        <p className="text-[11px] font-semibold text-[#224d28]">Runner: {o.assignedToName}</p>
                       ) : null}
-                      <ul className="mt-2.5 space-y-1 text-[13.5px] text-ink">
+                      <ul className="mt-2 space-y-0.5 text-[13px] text-ink">
                         {o.items.map((item) => (
                           <li key={item.id}>
                             <strong className="font-mono">{item.quantity}×</strong> {item.nameSnapshot}
@@ -539,7 +603,7 @@ export function WaiterPortal({
                       type="button"
                       disabled={busyId === o.id}
                       onClick={() => updateStatus(o.id, 'served')}
-                      className="dg-btn mt-4 w-full bg-[#224d28] py-2.5 text-[13.5px] text-white hover:bg-[#193b1e]"
+                      className="dg-btn mt-3 min-h-[42px] w-full bg-[#224d28] py-2 text-[13px] text-white hover:bg-[#193b1e]"
                     >
                       <CheckCircle2 className="size-4" />
                       Mark served
@@ -548,37 +612,43 @@ export function WaiterPortal({
                 )
               }
 
-              if (entry.kind === 'ping') {
+              if (entry.kind === 'bill' || entry.kind === 'ping') {
                 const req = entry.request
-                const isBill = req.type === 'bill'
+                const isBill = entry.kind === 'bill'
                 return (
                   <article
-                    key={`ping-${req.id}`}
+                    key={`${entry.kind}-${req.id}`}
                     className={cn(
-                      'flex flex-col justify-between rounded-2xl border-2 p-4 shadow-sm',
+                      'flex flex-col justify-between rounded-2xl border-2 p-3.5 shadow-sm',
                       isBill ? 'border-[#b91c1c] bg-[#fbf0f1]' : 'border-[#d8a5aa] bg-[#fff5f6]',
+                      idx === 0 && 'ring-2 ring-red/20',
                     )}
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="rounded-full bg-red px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-white">
-                          2 · {isBill ? 'Bill request' : 'Table ping'}
-                        </span>
-                        <span className="font-mono text-[11.5px] font-semibold text-red">{minsAgo(req.createdAt)}</span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="rounded bg-ink px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                            {queuePos}
+                          </span>
+                          <span className="rounded-full bg-red px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.05em] text-white">
+                            {isBill ? 'P2 · Bill' : 'P3 · Ping'}
+                          </span>
+                        </div>
+                        <span className="font-mono text-[11px] font-semibold text-red">{minsAgo(req.createdAt)}</span>
                       </div>
-                      <p className="mt-2.5 font-mono text-[18px] font-bold text-ink">Table {req.tableLabel}</p>
-                      <p className="mt-1 text-[14px] font-semibold text-[#7a1620]">
+                      <p className="mt-2 font-mono text-[17px] font-bold text-ink">Table {req.tableLabel}</p>
+                      <p className="mt-0.5 text-[13.5px] font-semibold text-[#7a1620]">
                         {REQUEST_LABELS[req.type] ?? req.type}
                       </p>
-                      {req.note ? <p className="mt-1 text-[12px] text-muted">{req.note}</p> : null}
+                      {req.note ? <p className="mt-0.5 text-[11.5px] text-muted">{req.note}</p> : null}
                     </div>
                     <button
                       type="button"
                       disabled={busyId === req.id}
                       onClick={() => resolveRequest(req.id)}
-                      className="dg-btn mt-4 w-full border border-line bg-white py-2.5 text-[13.5px] font-semibold text-ink hover:border-ink"
+                      className="dg-btn mt-3 min-h-[42px] w-full border border-line bg-white py-2 text-[13px] font-semibold text-ink hover:border-ink"
                     >
-                      Done / Attended
+                      {isBill ? 'Bill attended' : 'Done / Attended'}
                     </button>
                   </article>
                 )
@@ -586,24 +656,29 @@ export function WaiterPortal({
 
               const o = entry.order
               return (
-                <article key={`verify-${o.id}`} className="flex flex-col justify-between rounded-2xl border-2 border-[#c88d42] bg-[#fbf7f2] p-4 shadow-sm">
+                <article key={`verify-${o.id}`} className={cn('flex flex-col justify-between rounded-2xl border-2 border-[#c88d42] bg-[#fbf7f2] p-3.5 shadow-sm', idx === 0 && 'ring-2 ring-[#c88d42]/25')}>
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="rounded-full bg-[#9a5c1f] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em] text-white">
-                        3 · Verify QR order
-                      </span>
-                      <span className="font-mono text-[11.5px] font-semibold text-[#7a4b1f]">{minsAgo(o.createdAt)}</span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="rounded bg-[#7a4b1f] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                          {queuePos}
+                        </span>
+                        <span className="rounded-full bg-[#9a5c1f] px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.05em] text-white">
+                          P4 · Verify
+                        </span>
+                      </div>
+                      <span className="font-mono text-[11px] font-semibold text-[#7a4b1f]">{minsAgo(o.createdAt)}</span>
                     </div>
-                    <div className="mt-2.5 flex items-baseline justify-between gap-2">
-                      <p className="font-mono text-[18px] font-bold text-ink">Table {o.tableLabel}</p>
-                      <span className="font-mono text-[15px] font-bold text-ink">{formatInr(o.totalInr)}</span>
+                    <div className="mt-2 flex items-baseline justify-between gap-2">
+                      <p className="font-mono text-[17px] font-bold text-ink">Table {o.tableLabel}</p>
+                      <span className="font-mono text-[14.5px] font-bold text-ink">{formatInr(o.totalInr)}</span>
                     </div>
-                    <p className="text-[12px] text-muted">
+                    <p className="text-[11.5px] text-muted">
                       {o.guestName || 'Guest'}
                       {o.guestPhone ? ` · ${o.guestPhone}` : ''}
                       {o.assignedToName ? ` · Assigned: ${o.assignedToName}` : ''}
                     </p>
-                    <ul className="mt-2.5 space-y-1 text-[13.5px]">
+                    <ul className="mt-2 space-y-0.5 text-[13px]">
                       {o.items.map((item) => (
                         <li key={item.id} className="flex justify-between gap-2">
                           <span>
@@ -615,22 +690,22 @@ export function WaiterPortal({
                               </span>
                             ) : null}
                           </span>
-                          <span className="font-mono text-[12px] text-muted">{formatInr(item.priceInrSnapshot * item.quantity)}</span>
+                          <span className="font-mono text-[11.5px] text-muted">{formatInr(item.priceInrSnapshot * item.quantity)}</span>
                         </li>
                       ))}
                     </ul>
                     {o.notes ? (
-                      <p className="mt-2 rounded-lg bg-white px-3 py-1.5 text-[12px] text-[#7a4b1f]">
+                      <p className="mt-2 rounded-lg bg-white px-2.5 py-1.5 text-[11.5px] text-[#7a4b1f]">
                         Note: {o.notes}
                       </p>
                     ) : null}
                   </div>
-                  <div className="mt-4 flex gap-2">
+                  <div className="mt-3 flex gap-2">
                     <button
                       type="button"
                       disabled={busyId === o.id}
                       onClick={() => updateStatus(o.id, 'sent_to_kitchen')}
-                      className="dg-btn dg-btn-primary flex-1 py-2.5 text-[13px]"
+                      className="dg-btn dg-btn-primary min-h-[42px] flex-1 py-2 text-[12.5px]"
                     >
                       <ClipboardCheck className="size-4" />
                       Approve → Kitchen
@@ -645,7 +720,7 @@ export function WaiterPortal({
                         setCancelWaste(false)
                         setCancelError('')
                       }}
-                      className="dg-btn dg-btn-outline bg-white px-3.5 py-2.5 text-[13px]"
+                      className="dg-btn dg-btn-outline min-h-[42px] bg-white px-3.5 py-2 text-[12.5px]"
                     >
                       Cancel
                     </button>
@@ -657,20 +732,20 @@ export function WaiterPortal({
         )}
       </section>
 
-      {/* 2. RESERVED TABLES & BILLS (Mark Paid locked until ALL orders are served!) */}
+      {/* 2. RESERVED TABLES & BILLS */}
       {sortedSessions.length > 0 ? (
-        <section className="grid gap-3">
-          <h2 className="text-[15px] font-semibold text-ink">
-            Reserved tables &amp; bills ({sortedSessions.length})
+        <section id="waiter-bills" className="grid scroll-mt-28 gap-2.5">
+          <h2 className="text-[14px] font-semibold text-ink">
+            Open bills &amp; tables ({sortedSessions.length})
           </h2>
-          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          <div className="grid gap-2.5 md:grid-cols-2 xl:grid-cols-3">
             {sortedSessions.map((sess) => {
               const billReq = sess.status === 'bill_requested'
               return (
                 <article
                   key={sess.id}
                   className={cn(
-                    'rounded-2xl border p-4',
+                    'rounded-2xl border p-3.5',
                     billReq
                       ? 'border-[#e0b8bc] bg-[#fbf0f1]'
                       : sess.canMarkPaid
@@ -680,8 +755,8 @@ export function WaiterPortal({
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="font-mono text-[16px] font-bold text-ink">Table {sess.tableLabel}</p>
-                      <p className="text-[12px] text-muted">
+                      <p className="font-mono text-[15.5px] font-bold text-ink">Table {sess.tableLabel}</p>
+                      <p className="text-[11.5px] text-muted">
                         {sess.guestName || 'Dine-in guest'}
                         {sess.guestPhone ? ` · ${sess.guestPhone}` : ''}
                       </p>
@@ -700,21 +775,21 @@ export function WaiterPortal({
                     </span>
                   </div>
 
-                  <div className="mt-3 flex items-baseline justify-between border-t border-line/70 pt-2.5 text-[13px]">
+                  <div className="mt-2.5 flex items-baseline justify-between border-t border-line/70 pt-2 text-[12.5px]">
                     <span className="text-muted">
                       {sess.orderCount} {sess.orderCount === 1 ? 'order' : 'orders'}
                       {sess.incompleteCount > 0 ? ` · ${sess.incompleteCount} open` : ''}
                     </span>
-                    <span className="font-mono text-[17px] font-bold text-ink tabular-nums">
+                    <span className="font-mono text-[16px] font-bold text-ink tabular-nums">
                       {formatInr(sess.totalInr)}
                     </span>
                   </div>
 
-                  <div className="mt-3 flex gap-2">
+                  <div className="mt-2.5 flex gap-2">
                     <Link
                       href={`/dashboard/tables/${sess.id}/bill`}
                       target="_blank"
-                      className="dg-btn dg-btn-outline dg-btn-sm flex-1 bg-white"
+                      className="dg-btn dg-btn-outline dg-btn-sm min-h-[38px] flex-1 bg-white"
                     >
                       <Printer className="size-3.5" />
                       Bill
@@ -724,14 +799,14 @@ export function WaiterPortal({
                         type="button"
                         disabled={busyId === sess.id}
                         onClick={() => markSessionPaid(sess.id)}
-                        className="dg-btn dg-btn-primary dg-btn-sm flex-1"
+                        className="dg-btn dg-btn-primary dg-btn-sm min-h-[38px] flex-1"
                       >
                         Mark Paid
                       </button>
                     ) : (
                       <span
                         title={`Serve ${sess.incompleteCount} remaining order(s) before marking paid.`}
-                        className="inline-flex flex-1 items-center justify-center gap-1 rounded-full border border-line bg-stone/70 px-3 py-1.5 text-[11.5px] font-semibold text-muted"
+                        className="inline-flex min-h-[38px] flex-1 items-center justify-center gap-1 rounded-full border border-line bg-stone/70 px-3 py-1.5 text-[11px] font-semibold text-muted"
                       >
                         <Lock className="size-3" />
                         Serve all first
@@ -745,28 +820,28 @@ export function WaiterPortal({
         </section>
       ) : null}
 
-      {/* 3. Active in Kitchen */}
-      <section className="dg-card overflow-hidden">
-        <div className="border-b border-line px-5 py-3.5">
-          <h2 className="text-[15px] font-semibold">Cooking in kitchen ({activeInKitchen.length})</h2>
+      {/* 3. Active in Kitchen (FIFO) */}
+      <section id="waiter-kitchen" className="dg-card scroll-mt-28 overflow-hidden">
+        <div className="border-b border-line px-4 py-3">
+          <h2 className="text-[14px] font-semibold">Cooking in kitchen ({activeInKitchen.length})</h2>
         </div>
         {activeInKitchen.length === 0 ? (
-          <p className="px-5 py-6 text-[13px] text-muted">Nothing cooking right now.</p>
+          <p className="px-4 py-5 text-[12.5px] text-muted">Nothing cooking right now.</p>
         ) : (
           <ul className="divide-y divide-[#efeae3]">
             {activeInKitchen.map((order) => (
-              <li key={order.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3">
-                <div>
-                  <p className="text-[13.5px] font-semibold">
-                    Table {order.tableLabel} · <span className="font-mono text-[12px] text-muted">{order.orderNumber}</span>
+              <li key={order.id} className="flex items-center justify-between gap-2 px-4 py-2.5">
+                <div className="min-w-0">
+                  <p className="truncate text-[13px] font-semibold">
+                    Table {order.tableLabel} · <span className="font-mono text-[11.5px] text-muted">{order.orderNumber}</span>
                   </p>
-                  <p className="text-[12px] text-muted">
+                  <p className="text-[11.5px] text-muted">
                     {order.items.reduce((s, i) => s + i.quantity, 0)} items · {minsAgo(order.createdAt)}
                     {order.assignedToName ? ` · ${order.assignedToName}` : ''}
                   </p>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="dg-chip bg-paper capitalize">{order.status.replace(/_/g, ' ')}</span>
+                <div className="flex shrink-0 items-center gap-2">
+                  <span className="dg-chip bg-paper text-[10.5px] capitalize">{order.status.replace(/_/g, ' ')}</span>
                   <Link href={`/dashboard/orders/${order.id}/print`} target="_blank" className="text-muted hover:text-ink" title="Print KOT">
                     <Printer className="size-4" />
                   </Link>
@@ -777,10 +852,70 @@ export function WaiterPortal({
         )}
       </section>
 
-      {/* Walk-in New Order Modal */}
+      {/* 4. Live Table Floor Map — ALWAYS AT THE BOTTOM */}
+      <div id="waiter-floor" className="scroll-mt-28">
+        <TableFloorMap
+          tables={tables}
+          sessions={sessions}
+          orders={orders}
+          onSelectFreeTable={(label) => {
+            setTableInput(label)
+            setNewOrderOpen(true)
+          }}
+          onQrModeChanged={() => void refreshAll(false)}
+        />
+      </div>
+
+      {/* Mobile Sticky Bottom Quick-Jump Bar */}
+      <nav
+        aria-label="Waiter quick sections"
+        className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-white/95 px-1.5 py-1.5 backdrop-blur-md lg:hidden"
+      >
+        <button
+          type="button"
+          onClick={() => scrollToSection('waiter-queue')}
+          className="relative flex flex-col items-center justify-center rounded-lg py-1 text-[10.5px] font-semibold text-ink active:bg-paper"
+        >
+          <span>Queue</span>
+          <span className="text-[10px] font-bold text-red tabular-nums">{priorityQueue.length}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => scrollToSection('waiter-bills')}
+          className="flex flex-col items-center justify-center rounded-lg py-1 text-[10.5px] font-semibold text-ink active:bg-paper"
+        >
+          <span>Bills</span>
+          <span className="text-[10px] text-muted tabular-nums">{sortedSessions.length}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setNewOrderOpen(true)}
+          className="mx-1 flex items-center justify-center rounded-xl bg-red py-1.5 text-[11px] font-bold text-white shadow-sm active:opacity-90"
+        >
+          + Order
+        </button>
+        <button
+          type="button"
+          onClick={() => scrollToSection('waiter-kitchen')}
+          className="flex flex-col items-center justify-center rounded-lg py-1 text-[10.5px] font-semibold text-ink active:bg-paper"
+        >
+          <span>Kitchen</span>
+          <span className="text-[10px] text-muted tabular-nums">{activeInKitchen.length}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => scrollToSection('waiter-floor')}
+          className="flex flex-col items-center justify-center rounded-lg py-1 text-[10.5px] font-semibold text-ink active:bg-paper"
+        >
+          <span>Floor</span>
+          <span className="text-[10px] text-muted tabular-nums">{tables.length}</span>
+        </button>
+      </nav>
+
+      {/* Walk-in New Order Modal (mobile slide-up sheet / desktop centered) */}
       {newOrderOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1e100f]/45 p-4 backdrop-blur-[2px]">
-          <form onSubmit={submitWaiterOrder} className="dg-card flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#1e100f]/45 sm:items-center sm:p-4 backdrop-blur-[2px]">
+          <form onSubmit={submitWaiterOrder} className="dg-sheet-up dg-card flex max-h-[88dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-[24px] sm:max-h-[90vh] sm:rounded-2xl">
             <div className="flex items-center justify-between border-b border-line px-5 py-4">
               <h2 className="font-display text-[24px]">Punch table order</h2>
               <button type="button" onClick={() => setNewOrderOpen(false)} className="text-muted hover:text-ink">
