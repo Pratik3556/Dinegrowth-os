@@ -28,10 +28,14 @@ export type HeaderShiftConfig = {
 
 export function ShiftHeaderControl({
   config,
-  compact = false,
+  variant = 'sidebar',
+  collapsed = false,
+  enableAutoPrompt = false,
 }: {
   config: HeaderShiftConfig
-  compact?: boolean
+  variant?: 'sidebar' | 'prompt-only'
+  collapsed?: boolean
+  enableAutoPrompt?: boolean
 }) {
   const [shift, setShift] = useState<ActiveShiftView | null>(config.initialShift)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -41,7 +45,7 @@ export function ShiftHeaderControl({
 
   const dismissKey = `dg_punch_skip_${config.restaurantId}_${config.userId}_${config.istDateKey}`
 
-  // Listen to updates from sibling header instance (mobile vs desktop)
+  // Listen to updates from sibling instances
   useEffect(() => {
     const onShiftEvent = (e: Event) => {
       const detail = (e as CustomEvent<{ shift: ActiveShiftView | null }>).detail
@@ -53,17 +57,17 @@ export function ShiftHeaderControl({
     return () => window.removeEventListener(SHIFT_CHANGED_EVENT, onShiftEvent)
   }, [])
 
-  // Show daily punch-in prompt once per IST day when staff logs in before opening (1-5h) or during hours
+  // Show punch-in pop-up whenever a staff user opens the dashboard without an active shift
   useEffect(() => {
-    if (compact) return
+    if (!enableAutoPrompt) return
     if (!config.shouldAutoPromptPunchIn || shift) return
     try {
-      if (localStorage.getItem(dismissKey) === '1') return
+      if (sessionStorage.getItem(dismissKey) === '1') return
     } catch {
       /* ignore */
     }
     setPromptOpen(true)
-  }, [compact, config.shouldAutoPromptPunchIn, shift, dismissKey])
+  }, [enableAutoPrompt, config.shouldAutoPromptPunchIn, shift, dismissKey])
 
   // Close popover on outside click / Escape
   useEffect(() => {
@@ -158,7 +162,7 @@ export function ShiftHeaderControl({
   function dismissDailyPrompt() {
     setPromptOpen(false)
     try {
-      localStorage.setItem(dismissKey, '1')
+      sessionStorage.setItem(dismissKey, '1')
     } catch {
       /* ignore */
     }
@@ -172,16 +176,63 @@ export function ShiftHeaderControl({
         ? 'bg-amber-500'
         : 'bg-[#9b8f88]'
 
-  const pillLabel =
-    status === 'active'
-      ? compact
-        ? 'On duty'
-        : `On duty · ${fmtMins(shift?.workedMinutes ?? 0)}`
-      : status === 'on_break'
-        ? 'On break'
-        : compact
-          ? 'Punch in'
-          : 'Clock in'
+  const statusWord =
+    status === 'active' ? 'On duty' : status === 'on_break' ? 'On break' : 'Off duty'
+
+  const promptModal =
+    enableAutoPrompt && promptOpen ? (
+      <div
+        className="fixed inset-0 z-[60] flex items-end justify-center bg-black/35 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Punch in to start your shift"
+      >
+        <div className="dg-sheet-up w-full rounded-t-[24px] border border-line bg-white p-6 shadow-2xl sm:max-w-sm sm:rounded-2xl">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex size-10 items-center justify-center rounded-xl border border-line bg-paper text-[#1f6a32]">
+              <Clock className="size-5" aria-hidden="true" />
+            </div>
+            <button
+              type="button"
+              onClick={dismissDailyPrompt}
+              className="rounded-full p-1 text-muted hover:bg-paper hover:text-ink"
+              aria-label="Dismiss"
+            >
+              <X className="size-4" />
+            </button>
+          </div>
+          <h2 className="mt-4 font-display text-[24px] leading-tight text-ink">
+            Ready to punch in?
+          </h2>
+          <p className="mt-1.5 text-[13px] leading-relaxed text-muted">
+            Start your <strong className="text-ink">{config.roleLabel}</strong> shift to log hours and receive live floor updates.
+            Today&apos;s hours: <strong className="text-ink">{config.hoursSummary}</strong>.
+          </p>
+          <div className="mt-5 grid gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void act('clock_in')}
+              className="inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[#224d28] text-[13.5px] font-semibold text-white hover:bg-[#193b1e] disabled:opacity-50"
+            >
+              <Play className="size-4" aria-hidden="true" />
+              {busy ? 'Punching in…' : 'Punch in & start work'}
+            </button>
+            <button
+              type="button"
+              onClick={dismissDailyPrompt}
+              className="inline-flex h-9 w-full items-center justify-center rounded-xl text-[12.5px] font-medium text-muted hover:bg-paper hover:text-ink"
+            >
+              Not now
+            </button>
+          </div>
+        </div>
+      </div>
+    ) : null
+
+  if (variant === 'prompt-only') {
+    return promptModal
+  }
 
   return (
     <>
@@ -189,30 +240,43 @@ export function ShiftHeaderControl({
         <button
           type="button"
           onClick={() => setMenuOpen((v) => !v)}
+          title={`Shift: ${statusWord}`}
           className={cn(
-            'inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-[11px] font-semibold transition-colors',
+            'flex w-full items-center rounded-lg border text-[12px] font-semibold transition-colors',
+            collapsed ? 'h-8 justify-center px-0' : 'h-8.5 justify-between px-2.5',
             status === 'active'
               ? 'border-[#cde0cc] bg-[#f3f8f2] text-[#1f6a32]'
               : status === 'on_break'
                 ? 'border-amber-300 bg-amber-50 text-amber-800'
-                : 'border-line bg-white text-ink hover:border-ink/40',
+                : 'border-line bg-paper/70 text-ink hover:border-ink/40',
           )}
           aria-expanded={menuOpen}
           aria-label="Shift controls"
         >
-          <span className={cn('size-1.5 shrink-0 rounded-full', dotCls)} aria-hidden="true" />
-          <span className="whitespace-nowrap">{pillLabel}</span>
+          <span className="inline-flex min-w-0 items-center gap-2">
+            <span className={cn('size-2 shrink-0 rounded-full', dotCls)} aria-hidden="true" />
+            {!collapsed ? <span className="truncate">{status === 'ended' ? 'Punch in' : statusWord}</span> : null}
+          </span>
+          {!collapsed && shift ? (
+            <span className="shrink-0 text-[11px] font-medium opacity-80 tabular-nums">
+              {fmtMins(shift.workedMinutes)}
+            </span>
+          ) : null}
         </button>
 
         {menuOpen ? (
           <>
-            {/* Mobile backdrop */}
             <div
               className="fixed inset-0 z-40 bg-black/25 backdrop-blur-[1px] sm:hidden"
               onClick={() => setMenuOpen(false)}
               aria-hidden="true"
             />
-            <div className="dg-sheet-up fixed inset-x-0 bottom-0 z-50 rounded-t-[20px] border border-line bg-white p-4 shadow-2xl sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-0 sm:top-full sm:mt-2 sm:w-64 sm:rounded-xl sm:p-3.5">
+            <div
+              className={cn(
+                'dg-sheet-up fixed inset-x-0 bottom-0 z-50 rounded-t-[20px] border border-line bg-white p-4 shadow-2xl sm:absolute sm:inset-x-auto sm:bottom-full sm:mb-2 sm:w-60 sm:rounded-xl sm:p-3.5',
+                collapsed ? 'sm:left-0' : 'sm:left-0',
+              )}
+            >
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <p className="flex items-center gap-1.5 text-[13px] font-semibold text-ink">
@@ -309,56 +373,7 @@ export function ShiftHeaderControl({
         ) : null}
       </div>
 
-      {/* First-login-of-day Punch-In Prompt (staff roles during or 1–5h before restaurant hours) */}
-      {!compact && promptOpen ? (
-        <div
-          className="fixed inset-0 z-[60] flex items-end justify-center bg-black/35 p-0 backdrop-blur-[2px] sm:items-center sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Punch in to start your shift"
-        >
-          <div className="dg-sheet-up w-full rounded-t-[24px] border border-line bg-white p-6 shadow-2xl sm:max-w-sm sm:rounded-2xl">
-            <div className="flex items-start justify-between gap-2">
-              <div className="flex size-10 items-center justify-center rounded-xl border border-line bg-paper text-[#1f6a32]">
-                <Clock className="size-5" aria-hidden="true" />
-              </div>
-              <button
-                type="button"
-                onClick={dismissDailyPrompt}
-                className="rounded-full p-1 text-muted hover:bg-paper hover:text-ink"
-                aria-label="Dismiss"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
-            <h2 className="mt-4 font-display text-[24px] leading-tight text-ink">
-              Ready to punch in?
-            </h2>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-muted">
-              Start your <strong className="text-ink">{config.roleLabel}</strong> shift to log hours and receive live floor updates.
-              Today&apos;s hours: <strong className="text-ink">{config.hoursSummary}</strong>.
-            </p>
-            <div className="mt-5 grid gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void act('clock_in')}
-                className="inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[#224d28] text-[13.5px] font-semibold text-white hover:bg-[#193b1e] disabled:opacity-50"
-              >
-                <Play className="size-4" aria-hidden="true" />
-                {busy ? 'Punching in…' : 'Punch in & start work'}
-              </button>
-              <button
-                type="button"
-                onClick={dismissDailyPrompt}
-                className="inline-flex h-9 w-full items-center justify-center rounded-xl text-[12.5px] font-medium text-muted hover:bg-paper hover:text-ink"
-              >
-                Not now
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {promptModal}
     </>
   )
 }

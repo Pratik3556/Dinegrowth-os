@@ -109,8 +109,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         userId: context.user.id,
         roleLabel: ROLE_LABELS[role],
         initialShift: myActiveShift,
-        shouldAutoPromptPunchIn:
-          isStaffRole && !myActiveShift && !clockedInToday && punchEval.shouldPrompt,
+        shouldAutoPromptPunchIn: isStaffRole && !myActiveShift && (!clockedInToday || punchEval.shouldPrompt),
         hoursSummary: punchEval.hoursSummary,
         istDateKey: punchEval.istDateKey,
       }

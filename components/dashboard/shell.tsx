@@ -435,7 +435,10 @@ export function DashboardShell({
           })}
         </nav>
 
-        <div className={cn('shrink-0 border-t border-line', isRail ? 'p-2' : 'p-4')}>
+        <div className={cn('grid gap-2 shrink-0 border-t border-line', isRail ? 'p-2' : 'p-4')}>
+          {shiftConfig ? (
+            <ShiftHeaderControl config={shiftConfig} variant="sidebar" collapsed={isRail} />
+          ) : null}
           {!isRail ? (
             <a
               href={`/r/${restaurant.slug}`}
@@ -447,7 +450,7 @@ export function DashboardShell({
               <ExternalLink className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
             </a>
           ) : null}
-          <div className={cn('flex items-center gap-2', isRail ? 'flex-col' : 'mt-3 px-0.5')}>
+          <div className={cn('flex items-center gap-2', isRail ? 'flex-col' : 'mt-1 px-0.5')}>
             <span
               aria-hidden="true"
               title={userEmail}
@@ -541,7 +544,6 @@ export function DashboardShell({
             <BrandMark size="sm" />
           </Link>
           <div className="flex items-center gap-1.5">
-            {shiftConfig ? <ShiftHeaderControl config={shiftConfig} compact /> : null}
             {showQuickSetupButton ? (
               <button
                 type="button"
@@ -597,7 +599,6 @@ export function DashboardShell({
               <span aria-hidden="true" className="size-1.5 rounded-full bg-[#2a7a3b]" />
               Live
             </span>
-            {shiftConfig ? <ShiftHeaderControl config={shiftConfig} /> : null}
             <ThemeModeToggle />
             <Link
               href="/dashboard/manual"
@@ -627,6 +628,10 @@ export function DashboardShell({
           {children}
         </main>
       </div>
+
+      {shiftConfig ? (
+        <ShiftHeaderControl config={shiftConfig} variant="prompt-only" enableAutoPrompt />
+      ) : null}
 
       {quickSetup?.available || setupOpen ? (
         <QuickSetupBot
