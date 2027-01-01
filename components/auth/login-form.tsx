@@ -37,7 +37,7 @@ export function LoginForm({
       const response = await fetch('/api/auth/otp/request', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email: email.trim().toLowerCase() }),
+        body: JSON.stringify({ email: email.trim().toLowerCase(), mode: 'login' }),
       })
       const data = (await response.json()) as {
         error?: string
@@ -51,7 +51,9 @@ export function LoginForm({
       setDevCode(data.devCode ?? '')
       setStep('code')
       setCode('')
-      setNotice(`We sent a 6-digit verification code to ${email.trim().toLowerCase()}. It expires in ${data.expiresMinutes ?? 10} minutes.`)
+      setNotice(
+        'If you are registered with us, you will receive an OTP shortly. Please also check your spam or junk folder.',
+      )
     } catch {
       setError('Network error. Check your connection and try again.')
     } finally {
@@ -121,7 +123,7 @@ export function LoginForm({
           />
 
           {error ? (
-            <p role="alert" className="mt-3 rounded-xl border border-pink-line bg-pink px-3.5 py-2.5 text-[13px] font-medium text-ink">
+            <p role="alert" className="mt-2 text-[12.5px] font-medium text-red">
               {error}
             </p>
           ) : null}
@@ -187,7 +189,7 @@ export function LoginForm({
           />
 
           {error ? (
-            <p role="alert" className="mt-3 rounded-xl border border-pink-line bg-pink px-3.5 py-2.5 text-[13px] font-medium text-ink">
+            <p role="alert" className="mt-2 text-[12.5px] font-medium text-red">
               {error}
             </p>
           ) : null}

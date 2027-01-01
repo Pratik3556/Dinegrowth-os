@@ -29,7 +29,7 @@ export async function POST(request: Request) {
   const headerList = await headers()
   const ip = getClientIp(headerList)
   const appUrl = resolveAppUrl(headerList)
-  const result = await requestOtp(parsed.data.email, ip, appUrl)
+  const result = await requestOtp(parsed.data.email, ip, appUrl, parsed.data.mode)
 
   if (!result.ok) return Response.json({ error: result.error }, { status: result.status })
 

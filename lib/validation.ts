@@ -15,7 +15,10 @@ const optionalUrl = z
 
 export const emailSchema = z.string().trim().toLowerCase().email().max(254)
 
-export const otpRequestSchema = z.object({ email: emailSchema })
+export const otpRequestSchema = z.object({
+  email: emailSchema,
+  mode: z.enum(['login', 'signup']).optional().default('login'),
+})
 
 export const otpVerifySchema = z.object({
   email: emailSchema,

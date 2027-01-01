@@ -13,7 +13,12 @@ export type RequestOtpResult =
   | { ok: true; devCode?: string; devLink?: string; expiresMinutes: number }
   | { ok: false; error: string; status: number }
 
-export async function requestOtp(email: string, ip: string, appUrl: string): Promise<RequestOtpResult> {
+export async function requestOtp(
+  email: string,
+  ip: string,
+  appUrl: string,
+  mode: 'login' | 'signup' = 'login',
+): Promise<RequestOtpResult> {
   const ipLimit = await checkRateLimit(`otp:req:ip:${ip}`, 12, 15 * 60)
   if (!ipLimit.allowed) {
     return { ok: false, error: 'Too many sign-in attempts. Please wait a few minutes.', status: 429 }
@@ -21,6 +26,34 @@ export async function requestOtp(email: string, ip: string, appUrl: string): Pro
   const emailLimit = await checkRateLimit(`otp:req:email:${email}`, 5, 15 * 60)
   if (!emailLimit.allowed) {
     return { ok: false, error: 'Too many sign-in attempts. Please wait a few minutes.', status: 429 }
+  }
+
+  // On login, never send OTP emails or store tokens for unregistered addresses.
+  // Allow existing users and recipients of an active, unexpired team invite.
+  if (mode === 'login') {
+    const [existingUser] = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.email, email))
+      .limit(1)
+
+    if (!existingUser) {
+      const [pendingInvite] = await db
+        .select({ id: teamInvites.id })
+        .from(teamInvites)
+        .where(
+          and(
+            eq(teamInvites.email, email),
+            isNull(teamInvites.acceptedAt),
+            gt(teamInvites.expiresAt, new Date()),
+          ),
+        )
+        .limit(1)
+
+      if (!pendingInvite) {
+        return { ok: true, expiresMinutes: OTP_TTL_MINUTES }
+      }
+    }
   }
 
   // Any earlier unconsumed code for this address stops working the moment a new one is issued.

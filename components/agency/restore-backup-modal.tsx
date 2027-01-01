@@ -294,7 +294,7 @@ export function RestoreBackupModal({
       ) : null}
 
       {error ? (
-        <p className="mt-3 rounded-lg border border-red/25 bg-red/[0.06] px-3 py-2 text-[12.5px] font-medium text-red">
+        <p role="alert" className="mt-2.5 text-[12.5px] font-medium text-red">
           {error}
         </p>
       ) : null}

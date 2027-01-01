@@ -80,7 +80,7 @@ export function AccessPinGate({
         </label>
 
         {error ? (
-          <p role="alert" className="rounded-lg border border-pink-line bg-pink px-3 py-2 text-[12.5px] font-medium text-red">
+          <p role="alert" className="text-[12.5px] font-medium text-red">
             {error}
           </p>
         ) : null}

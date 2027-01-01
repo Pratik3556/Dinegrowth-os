@@ -553,7 +553,7 @@ export function AgencyAccountsDashboard({
             </label>
 
             {createError ? (
-              <p className="rounded-lg border border-red/25 bg-red/[0.06] px-3 py-2 text-[12.5px] text-red">
+              <p role="alert" className="text-[12.5px] font-medium text-red">
                 {createError}
               </p>
             ) : null}

@@ -51,7 +51,7 @@ export function SignupForm() {
       const response = await fetch('/api/auth/otp/request', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email: trimmedEmail }),
+        body: JSON.stringify({ email: trimmedEmail, mode: 'signup' }),
       })
       const data = (await response.json()) as {
         error?: string
@@ -77,7 +77,7 @@ export function SignupForm() {
       setDevCode(data.devCode ?? '')
       setStep('code')
       setCode('')
-      setNotice(`We sent a 6-digit verification code to ${trimmedEmail}.`)
+      setNotice(`We sent a 6-digit verification code to ${trimmedEmail}. Please also check your spam or junk folder.`)
     } catch {
       setError('Network error. Check your connection and try again.')
     } finally {
@@ -204,7 +204,7 @@ export function SignupForm() {
           </div>
 
           {error ? (
-            <p role="alert" className="rounded-xl border border-pink-line bg-pink px-3.5 py-2.5 text-[13px] font-medium text-ink">
+            <p role="alert" className="text-[12.5px] font-medium text-red">
               {error}
             </p>
           ) : null}
@@ -260,7 +260,7 @@ export function SignupForm() {
           />
 
           {error ? (
-            <p role="alert" className="mt-3 rounded-xl border border-pink-line bg-pink px-3.5 py-2.5 text-[13px] font-medium text-ink">
+            <p role="alert" className="mt-2 text-[12.5px] font-medium text-red">
               {error}
             </p>
           ) : null}

@@ -895,7 +895,7 @@ export function AgencyAccountDetail({
             className="dg-input mt-2 font-mono"
           />
           {deleteError ? (
-            <p className="mt-2 rounded-lg border border-red/25 bg-red/[0.06] px-3 py-2 text-[12.5px] font-medium text-red">
+            <p role="alert" className="mt-2 text-[12.5px] font-medium text-red">
               {deleteError}
             </p>
           ) : null}
