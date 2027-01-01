@@ -1,7 +1,9 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import {
+  ArrowRight,
   Briefcase,
   Check,
   ChefHat,
@@ -333,37 +335,122 @@ export function MarketingComparison() {
         </p>
       </div>
 
-      <div className="mt-10 overflow-hidden rounded-[28px] border border-line bg-white shadow-[0_12px_40px_rgba(36,21,20,0.05)]">
-        <div className="grid grid-cols-1 border-b border-line bg-paper/70 px-5 py-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted sm:grid-cols-[0.85fr_1fr_1.15fr] sm:px-7">
-          <span>Area</span>
-          <span className="hidden sm:block">Juggling separate tools</span>
-          <span className="hidden text-red sm:block">DineGrowth OS</span>
+      <div className="relative mt-10 grid gap-5 lg:grid-cols-2 lg:items-stretch lg:gap-6">
+        {/* Center floating VS pill on desktop */}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute left-1/2 top-1/2 z-10 hidden size-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border border-line bg-paper font-mono text-[11px] font-bold tracking-[0.08em] text-muted shadow-md lg:flex"
+        >
+          VS
+        </span>
+
+        {/* Left Card: Juggling separate tools */}
+        <div
+          className={cn(
+            'flex flex-col rounded-[28px] border border-line bg-white p-6 transition-all duration-700 ease-out sm:p-8',
+            visible ? 'translate-y-0 opacity-100' : 'translate-y-6 opacity-0',
+          )}
+        >
+          <div className="flex items-start justify-between gap-3 border-b border-line pb-5">
+            <div>
+              <span className="inline-flex items-center rounded-full border border-line bg-paper px-2.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+                Before
+              </span>
+              <h3 className="mt-2.5 font-display text-[26px] leading-tight text-ink">
+                Juggling separate tools
+              </h3>
+              <p className="mt-1 text-[13px] text-muted">
+                Paper slips, diaries, static QRs, and manual tracking.
+              </p>
+            </div>
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl border border-line bg-paper text-muted">
+              <X className="size-4.5" aria-hidden="true" />
+            </span>
+          </div>
+
+          <ul className="mt-2 flex-1 divide-y divide-line">
+            {COMPARISON_ROWS.map((row, idx) => (
+              <li
+                key={`old-${row.area}`}
+                style={{ transitionDelay: visible ? `${idx * 45}ms` : '0ms' }}
+                className={cn(
+                  'flex items-start gap-3 py-3.5 transition-all duration-500 ease-out',
+                  visible ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0',
+                )}
+              >
+                <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-paper text-muted">
+                  <X className="size-3" strokeWidth={2.3} aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[13px] font-semibold text-ink/90">{row.area}</p>
+                  <p className="mt-0.5 text-[12.5px] leading-snug text-muted">{row.oldWay}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
 
-        <ul className="divide-y divide-line">
-          {COMPARISON_ROWS.map((row, idx) => (
-            <li
-              key={row.area}
-              style={{
-                transitionDelay: visible ? `${idx * 45}ms` : '0ms',
-              }}
-              className={cn(
-                'grid gap-2.5 px-5 py-4 transition-all duration-500 ease-out sm:grid-cols-[0.85fr_1fr_1.15fr] sm:items-center sm:gap-6 sm:px-7',
-                visible ? 'translate-x-0 opacity-100' : 'translate-y-3 opacity-0',
-              )}
+        {/* Right Card: DineGrowth OS (Featured deep espresso card!) */}
+        <div
+          style={{ transitionDelay: visible ? '100ms' : '0ms' }}
+          className={cn(
+            'relative flex flex-col overflow-hidden rounded-[28px] bg-[#211312] p-6 text-paper shadow-[0_24px_56px_rgba(36,21,20,0.18)] transition-all duration-700 ease-out sm:p-8',
+            visible ? 'translate-y-0 opacity-100' : 'translate-y-8 opacity-0',
+          )}
+        >
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-16 -top-16 size-56 rounded-full border border-white/[0.08]"
+          />
+
+          <div className="relative z-10 flex items-start justify-between gap-3 border-b border-white/12 pb-5">
+            <div>
+              <span className="inline-flex items-center rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-soft">
+                One connected OS
+              </span>
+              <h3 className="mt-2.5 font-display text-[26px] leading-tight text-white">
+                DineGrowth OS
+              </h3>
+              <p className="mt-1 text-[13px] text-white/65">
+                Every table, guest, bill, and team member in sync.
+              </p>
+            </div>
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl border border-white/15 bg-white/10 text-soft">
+              <Check className="size-4.5" strokeWidth={2.3} aria-hidden="true" />
+            </span>
+          </div>
+
+          <ul className="relative z-10 mt-2 flex-1 divide-y divide-white/10">
+            {COMPARISON_ROWS.map((row, idx) => (
+              <li
+                key={`new-${row.area}`}
+                style={{ transitionDelay: visible ? `${120 + idx * 45}ms` : '0ms' }}
+                className={cn(
+                  'flex items-start gap-3 py-3.5 transition-all duration-500 ease-out',
+                  visible ? 'translate-y-0 opacity-100' : 'translate-y-2 opacity-0',
+                )}
+              >
+                <span className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full bg-white/12 text-soft">
+                  <Check className="size-3" strokeWidth={2.5} aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[13px] font-semibold text-white">{row.area}</p>
+                  <p className="mt-0.5 text-[12.5px] leading-snug text-white/75">{row.dineGrowth}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          <div className="relative z-10 mt-6 border-t border-white/12 pt-5">
+            <Link
+              href="/signup"
+              className="dg-btn w-full bg-white text-ink hover:bg-paper sm:w-fit"
             >
-              <span className="text-[14px] font-semibold text-ink">{row.area}</span>
-              <span className="flex items-start gap-2 text-[13px] leading-snug text-muted">
-                <X className="mt-0.5 size-3.5 shrink-0 text-muted/65" aria-hidden="true" />
-                {row.oldWay}
-              </span>
-              <span className="flex items-start gap-2 rounded-xl border border-[#d6ead9] bg-[#f4faf5] px-3 py-2 text-[13px] font-medium leading-snug text-[#1b4e26]">
-                <Check className="mt-0.5 size-3.5 shrink-0 text-[#1f6a32]" strokeWidth={2.4} aria-hidden="true" />
-                {row.dineGrowth}
-              </span>
-            </li>
-          ))}
-        </ul>
+              Request early access
+              <ArrowRight className="size-4" aria-hidden="true" />
+            </Link>
+          </div>
+        </div>
       </div>
     </section>
   )
