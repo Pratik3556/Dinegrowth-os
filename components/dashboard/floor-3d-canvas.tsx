@@ -3,6 +3,17 @@
 import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import {
+  buildRealisticChair,
+  buildRealisticGuest,
+  buildRealisticProp,
+  buildRealisticWaiter,
+  buildTableSetting,
+  createFloorPbrTextures,
+  getWalnutTexture,
+} from '@/lib/floor-3d-assets'
 import type { FloorMaterial, FloorProp, FloorPropKind } from '@/lib/floor-scene'
 import { getFloorMaterial } from '@/lib/floor-scene'
 import type { ActiveTableSessionView, OrderWithItems } from '@/lib/services/orders'
@@ -269,23 +280,35 @@ function buildTableGroup(
   ringMesh.position.y = 0.025
   g.add(ringMesh)
 
-  const woodDark = '#5d3e2a'
-  const tabletopMat = new THREE.MeshStandardMaterial({
-    color: isSeated ? '#fffaf3' : '#f4ede4',
-    roughness: 0.42,
-    metalness: 0.05,
-  })
-  const baseMat = new THREE.MeshStandardMaterial({ color: '#3b3330', roughness: 0.55, metalness: 0.35 })
+  const woodDark = '#4e3322'
+  const tabletopMat = new THREE.MeshPhysicalMaterial(
+    table.shape === 'round'
+      ? {
+          map: getWalnutTexture(),
+          color: isSeated ? '#d9bfa2' : '#c6ab8e',
+          roughness: 0.34,
+          clearcoat: 0.45,
+          clearcoatRoughness: 0.25,
+        }
+      : {
+          color: isSeated ? '#fdf8f0' : '#f2ebe0',
+          roughness: 0.24,
+          clearcoat: 0.52,
+          clearcoatRoughness: 0.2,
+        },
+  )
+  const baseMat = new THREE.MeshStandardMaterial({ color: '#2f2926', roughness: 0.42, metalness: 0.62 })
+  const brassMat = new THREE.MeshStandardMaterial({ color: '#c7a25a', roughness: 0.26, metalness: 0.85 })
 
   const topY = 0.78
   const topGeo =
     table.shape === 'round'
-      ? new THREE.CylinderGeometry(0.76, 0.74, 0.09, 28)
+      ? new THREE.CylinderGeometry(0.78, 0.76, 0.085, 36)
       : table.shape === 'rect'
-        ? new THREE.BoxGeometry(2.05, 0.09, 1.05)
+        ? new RoundedBoxGeometry(2.08, 0.085, 1.08, 3, 0.025)
         : table.shape === 'booth'
-          ? new THREE.BoxGeometry(1.65, 0.09, 0.95)
-          : new THREE.BoxGeometry(1.25, 0.09, 1.25)
+          ? new RoundedBoxGeometry(1.68, 0.085, 0.98, 3, 0.025)
+          : new RoundedBoxGeometry(1.28, 0.085, 1.28, 3, 0.025)
 
   const top = new THREE.Mesh(topGeo, tabletopMat)
   top.position.y = topY
@@ -295,89 +318,45 @@ function buildTableGroup(
 
   const rim = new THREE.Mesh(
     table.shape === 'round'
-      ? new THREE.CylinderGeometry(0.78, 0.78, 0.035, 28)
+      ? new THREE.CylinderGeometry(0.8, 0.8, 0.032, 36)
       : table.shape === 'rect'
-        ? new THREE.BoxGeometry(2.09, 0.035, 1.09)
+        ? new RoundedBoxGeometry(2.12, 0.032, 1.12, 2, 0.015)
         : table.shape === 'booth'
-          ? new THREE.BoxGeometry(1.69, 0.035, 0.99)
-          : new THREE.BoxGeometry(1.29, 0.035, 1.29),
-    new THREE.MeshStandardMaterial({ color: stateColor, roughness: 0.4 }),
+          ? new RoundedBoxGeometry(1.72, 0.032, 1.02, 2, 0.015)
+          : new RoundedBoxGeometry(1.32, 0.032, 1.32, 2, 0.015),
+    new THREE.MeshStandardMaterial({
+      color: state === 'available' ? '#c7a25a' : stateColor,
+      roughness: state === 'available' ? 0.28 : 0.38,
+      metalness: state === 'available' ? 0.78 : 0.2,
+    }),
   )
-  rim.position.y = topY - 0.045
+  rim.position.y = topY - 0.042
   g.add(rim)
 
-  const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.14, 0.72, 12), baseMat)
+  const ped = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.145, 0.72, 20), baseMat)
   ped.position.y = 0.36
   ped.castShadow = true
   g.add(ped)
-  const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.46, 0.05, 16), baseMat)
-  foot.position.y = 0.025
+  const brassCollar = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.016, 10, 20), brassMat)
+  brassCollar.rotation.x = Math.PI / 2
+  brassCollar.position.y = 0.72
+  g.add(brassCollar)
+  const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.48, 0.055, 28), baseMat)
+  foot.position.y = 0.028
   foot.receiveShadow = true
   g.add(foot)
 
-  // Woven linen runner for upscale dressed look on every table
-  const runnerLen = table.shape === 'rect' ? 1.98 : table.shape === 'booth' ? 1.56 : table.shape === 'round' ? 1.05 : 1.18
-  const runner = new THREE.Mesh(
-    new THREE.BoxGeometry(runnerLen, 0.012, 0.28),
-    new THREE.MeshStandardMaterial({ color: isSeated ? primaryColor : '#c7b8a8', roughness: 0.92 }),
-  )
-  runner.position.y = topY + 0.048
-  g.add(runner)
-
-  // Glowing tabletop lantern / candle lamp + subtle warm halo (shines warmly at Sunset & Night!)
-  const lampOrb = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.065, 0.085, 0.2, 12),
-    new THREE.MeshStandardMaterial({
-      color: isSeated ? stateColor : '#ffe9ba',
-      emissive: isSeated ? stateColor : '#ffbd59',
-      emissiveIntensity: isSeated ? Math.max(0.65, lampBoost) : Math.max(0.35, lampBoost * 0.9),
-      roughness: 0.25,
-    }),
-  )
-  lampOrb.position.y = topY + 0.14
-  g.add(lampOrb)
-  if (sky !== 'day') {
-    const lampHalo = new THREE.Mesh(
-      new THREE.SphereGeometry(0.24, 10, 10),
-      new THREE.MeshBasicMaterial({
-        color: isSeated ? stateColor : '#ffcf75',
-        transparent: true,
-        opacity: sky === 'night' ? 0.2 : 0.12,
-        depthWrite: false,
-      }),
-    )
-    lampHalo.position.y = topY + 0.16
-    g.add(lampHalo)
-  }
-
-  // Tiny dining plates/glasses so even empty tables look curated & inviting
-  if (isSeated) {
-    const plateMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.3 })
-    for (const [px, pz] of [[-0.32, 0.25], [0.32, -0.25]]) {
-      const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.11, 0.025, 16), plateMat)
-      plate.position.set(px!, topY + 0.055, pz!)
-      g.add(plate)
-      if (state === 'ready' || state === 'occupied') {
-        const dish = new THREE.Mesh(
-          new THREE.SphereGeometry(0.075, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2),
-          new THREE.MeshStandardMaterial({ color: state === 'ready' ? '#22c55e' : '#e07a5f', roughness: 0.5 }),
-        )
-        dish.position.set(px!, topY + 0.065, pz!)
-        g.add(dish)
-      }
-    }
-  } else {
-    const napkinMat = new THREE.MeshStandardMaterial({ color: '#ebe4da', roughness: 0.85 })
-    const glassMat = new THREE.MeshStandardMaterial({ color: '#d8e8f2', roughness: 0.15, transparent: true, opacity: 0.72 })
-    for (const [px, pz] of [[-0.3, 0.28], [0.3, -0.28]]) {
-      const napkin = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.02, 0.11), napkinMat)
-      napkin.position.set(px!, topY + 0.055, pz!)
-      g.add(napkin)
-      const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.026, 0.1, 8), glassMat)
-      glass.position.set(px! + (px! > 0 ? -0.14 : 0.14), topY + 0.095, pz!)
-      g.add(glass)
-    }
-  }
+  // Realistic linen runner, brass cordless lamp, bud vase, QR tent, plates, cutlery & glasses
+  buildTableSetting(g, {
+    topY,
+    shape: table.shape,
+    isSeated,
+    state,
+    primaryColor,
+    lampBoost,
+    isNightOrSunset: sky !== 'day',
+    isNight: sky === 'night',
+  })
 
   // Build chairs & seated animated 3D guests when table is reserved/occupied!
   const chairTint = isSeated ? stateColor : '#a99582'
@@ -415,14 +394,14 @@ function buildTableGroup(
 
   const guestsGroup: THREE.Group[] = []
   seatTransforms.forEach(([cx, cz, ry], i) => {
-    const ch = buildChairMesh(chairTint, woodDark)
+    const ch = buildRealisticChair(chairTint, woodDark)
     ch.position.set(cx, 0, cz)
     ch.rotation.y = ry
     g.add(ch)
 
-    // Populate guests sitting at the table whenever reserved/seated!
+    // Populate realistic articulated guests seated naturally at the table!
     if (isSeated && i < Math.max(2, Math.min(seatTransforms.length, table.seats))) {
-      const person = buildSeatedPerson(idxSeed + i)
+      const person = buildRealisticGuest(idxSeed + i)
       person.position.set(cx * 0.94, 0, cz * 0.94)
       person.rotation.y = ry
       g.add(person)
@@ -431,7 +410,7 @@ function buildTableGroup(
   })
 
   if (table.shape === 'booth' && isSeated) {
-    const boothGuest = buildSeatedPerson(idxSeed + 5)
+    const boothGuest = buildRealisticGuest(idxSeed + 5)
     boothGuest.position.set(0, 0, -0.74)
     g.add(boothGuest)
     guestsGroup.push(boothGuest)
@@ -1207,7 +1186,11 @@ export function Floor3DCanvas({
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = THREE.PCFSoftShadowMap
     renderer.toneMapping = THREE.ACESFilmicToneMapping
-    renderer.toneMappingExposure = 1.06
+    renderer.toneMappingExposure = 1.02
+    const pmrem = new THREE.PMREMGenerator(renderer)
+    const envTarget = pmrem.fromScene(new RoomEnvironment(), 0.04)
+    scene.environment = envTarget.texture
+    pmrem.dispose()
     container.innerHTML = ''
     container.appendChild(renderer.domElement)
 
@@ -1258,12 +1241,18 @@ export function Floor3DCanvas({
     scene.add(skyGroup)
     skyGroupRef.current = skyGroup
 
-    // Venue floor slab + edge curb
+    // Venue floor slab + edge curb with procedural PBR map + bumpMap
     const matInfo = getFloorMaterial(floorMaterial)
-    const floorTex = makeFloorTexture(floorMaterial)
+    const floorTex = createFloorPbrTextures(floorMaterial)
     const floorMesh = new THREE.Mesh(
       new THREE.BoxGeometry(WORLD_W, 0.38, WORLD_D),
-      new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.85, metalness: 0.04 }),
+      new THREE.MeshStandardMaterial({
+        map: floorTex.map,
+        bumpMap: floorTex.bumpMap,
+        bumpScale: floorMaterial === 'marble' ? 0.015 : 0.045,
+        roughness: floorMaterial === 'marble' ? 0.32 : floorMaterial === 'grass' ? 0.95 : 0.68,
+        metalness: floorMaterial === 'marble' ? 0.08 : 0.04,
+      }),
     )
     floorMesh.position.y = -0.19
     floorMesh.receiveShadow = true
@@ -1692,7 +1681,9 @@ export function Floor3DCanvas({
       window.removeEventListener('pointermove', onPointerMove)
       window.removeEventListener('pointerup', onPointerUp)
       controls.dispose()
-      floorTex.dispose()
+      floorTex.map.dispose()
+      floorTex.bumpMap.dispose()
+      envTarget.dispose()
       renderer.dispose()
     }
   }, [])
@@ -1893,10 +1884,14 @@ export function Floor3DCanvas({
   // Swap floor surface texture dynamically when zone material changes
   useEffect(() => {
     if (!floorMeshRef.current || !floorEdgeRef.current) return
-    const tex = makeFloorTexture(floorMaterial)
+    const tex = createFloorPbrTextures(floorMaterial)
     const mat = floorMeshRef.current.material as THREE.MeshStandardMaterial
     mat.map?.dispose()
-    mat.map = tex
+    mat.bumpMap?.dispose()
+    mat.map = tex.map
+    mat.bumpMap = tex.bumpMap
+    mat.bumpScale = floorMaterial === 'marble' ? 0.015 : 0.045
+    mat.roughness = floorMaterial === 'marble' ? 0.32 : floorMaterial === 'grass' ? 0.95 : 0.68
     mat.needsUpdate = true
     const info = getFloorMaterial(floorMaterial)
     ;(floorEdgeRef.current.material as THREE.MeshStandardMaterial).color.set(info.edge)
@@ -1924,7 +1919,13 @@ export function Floor3DCanvas({
 
     for (const p of props) {
       const isSel = selectedEntity?.type === 'prop' && selectedEntity.id === p.id
-      const { group: pg, animate } = buildPropGroup(p, primaryColor, isSel, skyMode)
+      const { group: pg, animate } = buildRealisticProp(
+        p,
+        primaryColor,
+        isSel,
+        SKY_THEMES[skyMode].lanternGlow,
+        skyMode === 'night',
+      )
       pg.position.set(toWorldX(p.x), 0, toWorldZ(p.y))
       pg.rotation.y = (p.rotation * Math.PI) / 180
       pg.scale.setScalar(p.scale || 1)
@@ -2092,7 +2093,7 @@ export function Floor3DCanvas({
       const pathMat = new THREE.LineBasicMaterial({ color: '#22c55e', transparent: true, opacity: 0.4 })
       group.add(new THREE.Line(pathGeo, pathMat))
 
-      const runner = buildWaiterAvatar('#ffffff', '#1f2937', 'food')
+      const runner = buildRealisticWaiter('#ffffff', '#1f2937', 'food')
       group.add(runner)
       nextStaffAvatars.push({
         key: tripKey,
@@ -2147,7 +2148,7 @@ export function Floor3DCanvas({
       const dir = target.clone().sub(hostStand).normalize()
       const stopPoint = target.clone().addScaledVector(dir, -1.32)
 
-      const waiter = buildWaiterAvatar(primaryColor || '#800e16', '#18181b', 'none')
+      const waiter = buildRealisticWaiter(primaryColor || '#800e16', '#18181b', 'none')
       group.add(waiter)
       nextStaffAvatars.push({
         key: entry.key,
