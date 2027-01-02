@@ -74,49 +74,49 @@ const SKY_THEMES: Record<
   }
 > = {
   day: {
-    bg: '#cfe6f7',
-    fog: '#ddecf7',
-    surround: '#cbd6c1',
+    bg: '#b9daf2',
+    fog: '#cfe3f2',
+    surround: '#5a7352',
     hemiTop: '#fffdf7',
-    hemiBottom: '#9fb095',
-    hemiInt: 1.1,
-    sunColor: '#fff5df',
-    sunInt: 1.55,
-    sunPos: [16, 22, 14],
-    fillColor: '#bfe0ff',
-    fillInt: 0.45,
-    lanternGlow: 0.25,
-    lampGlow: 0.15,
+    hemiBottom: '#4b5a46',
+    hemiInt: 1.05,
+    sunColor: '#fff4dc',
+    sunInt: 1.6,
+    sunPos: [18, 22, 16],
+    fillColor: '#b7ddff',
+    fillInt: 0.48,
+    lanternGlow: 0.35,
+    lampGlow: 0.25,
   },
   sunset: {
-    bg: '#f2b88f',
-    fog: '#f0b892',
-    surround: '#bfa893',
+    bg: '#e8a882',
+    fog: '#dfa285',
+    surround: '#5e5045',
     hemiTop: '#ffd9b0',
-    hemiBottom: '#6a4c4e',
+    hemiBottom: '#4a3538',
     hemiInt: 0.95,
-    sunColor: '#ff9d5c',
-    sunInt: 1.45,
-    sunPos: [-22, 9, -12],
-    fillColor: '#c98eb8',
-    fillInt: 0.42,
-    lanternGlow: 1.25,
-    lampGlow: 1.0,
+    sunColor: '#ff9654',
+    sunInt: 1.5,
+    sunPos: [-22, 10, -14],
+    fillColor: '#c286b8',
+    fillInt: 0.46,
+    lanternGlow: 1.35,
+    lampGlow: 1.15,
   },
   night: {
-    bg: '#142038',
-    fog: '#182642',
-    surround: '#1c2824',
-    hemiTop: '#7e98d1',
-    hemiBottom: '#2d2830',
-    hemiInt: 0.9,
-    sunColor: '#c4d6ff',
-    sunInt: 0.72,
-    sunPos: [-12, 16, -20],
+    bg: '#0f182c',
+    fog: '#142038',
+    surround: '#16211e',
+    hemiTop: '#8aa4df',
+    hemiBottom: '#262129',
+    hemiInt: 0.95,
+    sunColor: '#c9daff',
+    sunInt: 0.78,
+    sunPos: [-12, 16, -22],
     fillColor: '#f5b971',
-    fillInt: 0.42,
-    lanternGlow: 2.3,
-    lampGlow: 2.1,
+    fillInt: 0.46,
+    lanternGlow: 2.35,
+    lampGlow: 2.15,
   },
 }
 
@@ -1020,6 +1020,297 @@ function buildKitchenPassGroup(
   return { group: g, animate }
 }
 
+type CutawayWall = {
+  id: 'north' | 'south' | 'east' | 'west'
+  group: THREE.Group
+  nx: number
+  nz: number
+  opacity: number
+  mats: Array<{ mat: THREE.Material; baseOpacity: number }>
+}
+
+const DEFAULT_CAM_POS = new THREE.Vector3(17.5, 13.8, 22.5)
+const DEFAULT_CAM_LOOK = new THREE.Vector3(0, 0.35, 0)
+
+function makeWallMatSet(sky: ResolvedSky) {
+  const isNight = sky === 'night'
+  const isSunset = sky === 'sunset'
+  return {
+    plaster: new THREE.MeshStandardMaterial({
+      color: isNight ? '#3a3432' : isSunset ? '#dfd0c1' : '#e6dfd3',
+      roughness: 0.86,
+      transparent: true,
+    }),
+    wainscot: new THREE.MeshStandardMaterial({
+      color: isNight ? '#2e2017' : '#4a3122',
+      roughness: 0.65,
+      transparent: true,
+    }),
+    frame: new THREE.MeshStandardMaterial({
+      color: isNight ? '#1b1a1e' : '#26211e',
+      roughness: 0.42,
+      metalness: 0.55,
+      transparent: true,
+    }),
+    glass: new THREE.MeshPhysicalMaterial({
+      color: isNight ? '#6f9ad9' : isSunset ? '#ffd6b8' : '#b7e1fb',
+      roughness: 0.08,
+      metalness: 0.1,
+      transparent: true,
+      opacity: isNight ? 0.24 : 0.28,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+    brass: new THREE.MeshStandardMaterial({
+      color: '#cfa557',
+      roughness: 0.28,
+      metalness: 0.8,
+      transparent: true,
+    }),
+    sconceGlow: new THREE.MeshStandardMaterial({
+      color: '#ffe5ad',
+      emissive: '#ffb84d',
+      emissiveIntensity: isNight ? 2.2 : isSunset ? 1.45 : 0.4,
+      transparent: true,
+    }),
+    artFrame: new THREE.MeshStandardMaterial({
+      color: '#2b2019',
+      roughness: 0.45,
+      transparent: true,
+    }),
+    artCanvasA: new THREE.MeshStandardMaterial({
+      color: isNight ? '#6b473d' : '#b35c44',
+      roughness: 0.78,
+      transparent: true,
+    }),
+    artCanvasB: new THREE.MeshStandardMaterial({
+      color: isNight ? '#445c63' : '#587c76',
+      roughness: 0.78,
+      transparent: true,
+    }),
+  }
+}
+
+function addWindowBay(
+  parent: THREE.Group,
+  mats: ReturnType<typeof makeWallMatSet>,
+  width: number,
+  wallH: number,
+  centerX: number,
+) {
+  const wainscotH = 1.02
+  const headerH = 0.5
+  const winBottom = wainscotH
+  const winTop = wallH - headerH
+  const winH = winTop - winBottom
+  const t = 0.24
+
+  // Lower decorative wood wainscoting + molding cap
+  const base = new THREE.Mesh(new THREE.BoxGeometry(width, wainscotH, t), mats.wainscot)
+  base.position.set(centerX, wainscotH / 2, 0)
+  base.castShadow = true
+  base.receiveShadow = true
+  parent.add(base)
+
+  const chairRail = new THREE.Mesh(new THREE.BoxGeometry(width + 0.04, 0.09, t + 0.09), mats.brass)
+  chairRail.position.set(centerX, wainscotH, 0)
+  parent.add(chairRail)
+
+  // Upper plaster frieze & crown trim
+  const frieze = new THREE.Mesh(new THREE.BoxGeometry(width, headerH, t), mats.plaster)
+  frieze.position.set(centerX, wallH - headerH / 2, 0)
+  frieze.castShadow = true
+  parent.add(frieze)
+
+  const crown = new THREE.Mesh(new THREE.BoxGeometry(width + 0.06, 0.14, t + 0.14), mats.wainscot)
+  crown.position.set(centerX, wallH + 0.04, 0)
+  crown.castShadow = true
+  parent.add(crown)
+
+  // Panoramic glass pane
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.18, winH - 0.12), mats.glass)
+  glass.position.set(centerX, winBottom + winH / 2, 0)
+  parent.add(glass)
+
+  // Perimeter dark-bronze window frame
+  for (const sy of [winBottom + 0.05, winTop - 0.05]) {
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(width - 0.08, 0.08, t + 0.04), mats.frame)
+    bar.position.set(centerX, sy, 0)
+    parent.add(bar)
+  }
+  const midTransom = new THREE.Mesh(new THREE.BoxGeometry(width - 0.12, 0.055, t * 0.7), mats.frame)
+  midTransom.position.set(centerX, winBottom + winH * 0.66, 0)
+  parent.add(midTransom)
+
+  const mullions = Math.max(1, Math.round(width / 1.85) - 1)
+  for (let i = 1; i <= mullions; i++) {
+    const mx = centerX - width / 2 + (i / (mullions + 1)) * width
+    const mul = new THREE.Mesh(new THREE.BoxGeometry(0.06, winH, t * 0.72), mats.frame)
+    mul.position.set(mx, winBottom + winH / 2, 0)
+    parent.add(mul)
+  }
+}
+
+function addPilaster(
+  parent: THREE.Group,
+  mats: ReturnType<typeof makeWallMatSet>,
+  x: number,
+  wallH: number,
+  withArt = false,
+  artVariant = 0,
+  sconceSide = 1,
+) {
+  const colW = withArt ? 1.15 : 0.42
+  const body = new THREE.Mesh(new THREE.BoxGeometry(colW, wallH + 0.06, 0.34), mats.plaster)
+  body.position.set(x, wallH / 2, 0)
+  body.castShadow = true
+  body.receiveShadow = true
+  parent.add(body)
+
+  const base = new THREE.Mesh(new THREE.BoxGeometry(colW + 0.08, 1.04, 0.4), mats.wainscot)
+  base.position.set(x, 0.52, 0)
+  parent.add(base)
+
+  // Warm glowing brass wall sconce facing into the dining room
+  const sconceBack = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.28, 0.08), mats.brass)
+  sconceBack.position.set(x, 2.55, sconceSide * 0.21)
+  parent.add(sconceBack)
+  const bulb = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.34, 8), mats.sconceGlow)
+  bulb.position.set(x, 2.55, sconceSide * 0.26)
+  parent.add(bulb)
+
+  if (withArt) {
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.96, 0.06), mats.artFrame)
+    frame.position.set(x, 2.38, sconceSide * 0.19)
+    parent.add(frame)
+    const art = new THREE.Mesh(
+      new THREE.BoxGeometry(0.62, 0.84, 0.07),
+      artVariant % 2 === 0 ? mats.artCanvasA : mats.artCanvasB,
+    )
+    art.position.set(x, 2.38, sconceSide * 0.195)
+    parent.add(art)
+  }
+}
+
+function buildPerimeterWalls(sky: ResolvedSky): CutawayWall[] {
+  const wallH = 4.45
+  const trackMats = (m: ReturnType<typeof makeWallMatSet>) =>
+    Object.values(m).map((mat) => ({ mat, baseOpacity: mat.opacity }))
+
+  const createWall = (id: CutawayWall['id'], nx: number, nz: number): { wall: CutawayWall; m: ReturnType<typeof makeWallMatSet> } => {
+    const m = makeWallMatSet(sky)
+    const group = new THREE.Group()
+    group.name = `cutaway-wall-${id}`
+    return {
+      wall: { id, group, nx, nz, opacity: 1, mats: trackMats(m) },
+      m,
+    }
+  }
+
+  // North Wall (z = -WORLD_D / 2, flanking Kitchen Pass cleanly)
+  const north = createWall('north', 0, -1)
+  north.wall.group.position.set(0, 0, -WORLD_D / 2)
+  addPilaster(north.wall.group, north.m, -WORLD_W / 2 + 0.2, wallH, false, 0, 1)
+  addWindowBay(north.wall.group, north.m, 4.1, wallH, -9.75)
+  addPilaster(north.wall.group, north.m, -7.1, wallH, true, 0, 1)
+  addWindowBay(north.wall.group, north.m, 3.1, wallH, -5.0)
+  addPilaster(north.wall.group, north.m, -3.35, wallH, false, 0, 1)
+  addPilaster(north.wall.group, north.m, 3.35, wallH, false, 0, 1)
+  addWindowBay(north.wall.group, north.m, 3.1, wallH, 5.0)
+  addPilaster(north.wall.group, north.m, 7.1, wallH, true, 1, 1)
+  addWindowBay(north.wall.group, north.m, 4.1, wallH, 9.75)
+  addPilaster(north.wall.group, north.m, WORLD_W / 2 - 0.2, wallH, false, 0, 1)
+
+  // South Wall (z = +WORLD_D / 2, open center archway)
+  const south = createWall('south', 0, 1)
+  south.wall.group.position.set(0, 0, WORLD_D / 2)
+  addPilaster(south.wall.group, south.m, -WORLD_W / 2 + 0.2, wallH, false, 0, -1)
+  addWindowBay(south.wall.group, south.m, 4.4, wallH, -9.6)
+  addPilaster(south.wall.group, south.m, -6.8, wallH, true, 1, -1)
+  addWindowBay(south.wall.group, south.m, 3.4, wallH, -4.5)
+  addPilaster(south.wall.group, south.m, -2.62, wallH, false, 0, -1)
+  addPilaster(south.wall.group, south.m, 2.62, wallH, false, 0, -1)
+  addWindowBay(south.wall.group, south.m, 3.4, wallH, 4.5)
+  addPilaster(south.wall.group, south.m, 6.8, wallH, true, 0, -1)
+  addWindowBay(south.wall.group, south.m, 4.4, wallH, 9.6)
+  addPilaster(south.wall.group, south.m, WORLD_W / 2 - 0.2, wallH, false, 0, -1)
+
+  // West Wall (x = -WORLD_W / 2)
+  const west = createWall('west', -1, 0)
+  west.wall.group.position.set(-WORLD_W / 2, 0, 0)
+  west.wall.group.rotation.y = Math.PI / 2
+  addWindowBay(west.wall.group, west.m, 4.8, wallH, -6.2)
+  addPilaster(west.wall.group, west.m, -3.25, wallH, true, 0, 1)
+  addWindowBay(west.wall.group, west.m, 5.1, wallH, 0)
+  addPilaster(west.wall.group, west.m, 3.25, wallH, true, 1, 1)
+  addWindowBay(west.wall.group, west.m, 4.8, wallH, 6.2)
+
+  // East Wall (x = +WORLD_W / 2)
+  const east = createWall('east', 1, 0)
+  east.wall.group.position.set(WORLD_W / 2, 0, 0)
+  east.wall.group.rotation.y = -Math.PI / 2
+  addWindowBay(east.wall.group, east.m, 4.8, wallH, -6.2)
+  addPilaster(east.wall.group, east.m, -3.25, wallH, true, 1, 1)
+  addWindowBay(east.wall.group, east.m, 5.1, wallH, 0)
+  addPilaster(east.wall.group, east.m, 3.25, wallH, true, 0, 1)
+  addWindowBay(east.wall.group, east.m, 4.8, wallH, 6.2)
+
+  return [north.wall, south.wall, west.wall, east.wall]
+}
+
+function buildMountainRange(sky: ResolvedSky): THREE.Group {
+  const g = new THREE.Group()
+  const nearColor = sky === 'night' ? '#1c2b47' : sky === 'sunset' ? '#9c626e' : '#5e7e7a'
+  const farColor = sky === 'night' ? '#152038' : sky === 'sunset' ? '#6b4d6e' : '#7a98b0'
+  const capColor = sky === 'night' ? '#92abcf' : sky === 'sunset' ? '#ffd0b0' : '#f1f5f9'
+
+  const nearMat = new THREE.MeshStandardMaterial({ color: nearColor, roughness: 0.96, flatShading: true })
+  const farMat = new THREE.MeshStandardMaterial({ color: farColor, roughness: 0.98, flatShading: true })
+  const capMat = new THREE.MeshStandardMaterial({
+    color: capColor,
+    emissive: sky === 'night' ? '#3a4e7a' : '#000000',
+    emissiveIntensity: sky === 'night' ? 0.2 : 0,
+    roughness: 0.92,
+    flatShading: true,
+  })
+
+  // Outer alpine peak ring
+  const farCount = 24
+  for (let i = 0; i < farCount; i++) {
+    const ang = (i / farCount) * Math.PI * 2 + (i % 2) * 0.08
+    const dist = 62 + ((i * 19) % 14)
+    const h = 15 + ((i * 13) % 16)
+    const r = 12 + ((i * 7) % 8)
+    const peak = new THREE.Mesh(new THREE.ConeGeometry(r, h, 5 + (i % 3)), farMat)
+    peak.position.set(Math.cos(ang) * dist, h / 2 - 1.2, Math.sin(ang) * dist)
+    peak.rotation.y = i * 1.1
+    g.add(peak)
+
+    if (h >= 21) {
+      const capH = h * 0.3
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(r * 0.31, capH, 5 + (i % 3)), capMat)
+      cap.position.set(Math.cos(ang) * dist, h - capH / 2 - 1.15, Math.sin(ang) * dist)
+      cap.rotation.y = i * 1.1
+      g.add(cap)
+    }
+  }
+
+  // Closer foothill ridge ring
+  const nearCount = 18
+  for (let i = 0; i < nearCount; i++) {
+    const ang = (i / nearCount) * Math.PI * 2 + 0.17
+    const dist = 46 + ((i * 11) % 8)
+    const h = 7.5 + ((i * 9) % 9)
+    const r = 10 + ((i * 5) % 6)
+    const hill = new THREE.Mesh(new THREE.ConeGeometry(r, h, 6), nearMat)
+    hill.position.set(Math.cos(ang) * dist, h / 2 - 1.1, Math.sin(ang) * dist)
+    hill.rotation.y = i * 0.7
+    g.add(hill)
+  }
+
+  return g
+}
+
 export function Floor3DCanvas({
   tables,
   props,
@@ -1034,6 +1325,7 @@ export function Floor3DCanvas({
   editMode,
   placingPropKind,
   cameraCommand,
+  autoRotate = false,
   heightClass = 'h-[580px]',
   showKitchenPass = true,
   hideHint = false,
@@ -1058,6 +1350,7 @@ export function Floor3DCanvas({
   editMode: boolean
   placingPropKind: FloorPropKind | null
   cameraCommand: { kind: 'orbit' | 'top' | 'reset'; seq: number }
+  autoRotate?: boolean
   heightClass?: string
   showKitchenPass?: boolean
   hideHint?: boolean
@@ -1129,6 +1422,8 @@ export function Floor3DCanvas({
   const fillLightRef = useRef<THREE.DirectionalLight | null>(null)
   const surroundRef = useRef<THREE.Mesh | null>(null)
   const skyGroupRef = useRef<THREE.Group | null>(null)
+  const wallsGroupRef = useRef<THREE.Group | null>(null)
+  const cutawayWallsRef = useRef<CutawayWall[]>([])
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null)
   const controlsRef = useRef<OrbitControls | null>(null)
   const dynamicGroupRef = useRef<THREE.Group | null>(null)
@@ -1172,12 +1467,12 @@ export function Floor3DCanvas({
     sceneRef.current = scene
     const st = SKY_THEMES[skyMode]
     scene.background = new THREE.Color(st.bg)
-    scene.fog = new THREE.Fog(st.fog, 38, 86)
+    scene.fog = new THREE.Fog(st.fog, 48, 128)
 
     const width = Math.max(300, container.clientWidth)
     const height = Math.max(420, container.clientHeight)
-    const camera = new THREE.PerspectiveCamera(42, width / height, 0.2, 160)
-    camera.position.set(16, 17, 21)
+    const camera = new THREE.PerspectiveCamera(42, width / height, 0.2, 220)
+    camera.position.copy(DEFAULT_CAM_POS)
     cameraRef.current = camera
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
@@ -1200,8 +1495,9 @@ export function Floor3DCanvas({
     controls.maxPolarAngle = Math.PI / 2.15
     controls.minPolarAngle = 0.1
     controls.minDistance = 8
-    controls.maxDistance = 46
-    controls.target.set(0, 0, 0)
+    controls.maxDistance = 48
+    controls.autoRotateSpeed = 0.55
+    controls.target.copy(DEFAULT_CAM_LOOK)
     controlsRef.current = controls
 
     const hemi = new THREE.HemisphereLight(st.hemiTop, st.hemiBottom, st.hemiInt)
@@ -1228,7 +1524,7 @@ export function Floor3DCanvas({
     fillLightRef.current = fill
 
     const surround = new THREE.Mesh(
-      new THREE.PlaneGeometry(140, 140),
+      new THREE.PlaneGeometry(240, 240),
       new THREE.MeshStandardMaterial({ color: st.surround, roughness: 0.98 }),
     )
     surround.rotation.x = -Math.PI / 2
@@ -1240,6 +1536,10 @@ export function Floor3DCanvas({
     const skyGroup = new THREE.Group()
     scene.add(skyGroup)
     skyGroupRef.current = skyGroup
+
+    const wallsGroup = new THREE.Group()
+    scene.add(wallsGroup)
+    wallsGroupRef.current = wallsGroup
 
     // Venue floor slab + edge curb with procedural PBR map + bumpMap
     const matInfo = getFloorMaterial(floorMaterial)
@@ -1408,37 +1708,8 @@ export function Floor3DCanvas({
       surroundDeco.add(b1)
     }
 
-    // Perimeter dark-walnut pergola posts + overhead side beams (center kept open for clear top-down view!)
-    const postCoords: Array<[number, number]> = [
-      [-WORLD_W / 2 + 0.18, -WORLD_D / 2 + 0.18],
-      [-WORLD_W / 2 + 0.18, 0],
-      [-WORLD_W / 2 + 0.18, WORLD_D / 2 - 0.18],
-      [WORLD_W / 2 - 0.18, -WORLD_D / 2 + 0.18],
-      [WORLD_W / 2 - 0.18, 0],
-      [WORLD_W / 2 - 0.18, WORLD_D / 2 - 0.18],
-    ]
-    const postH = 4.6
-    for (const [px, pz] of postCoords) {
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.24, postH, 0.24), woodTrimMat)
-      post.position.set(px, postH / 2, pz)
-      post.castShadow = true
-      surroundDeco.add(post)
-      const footing = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.26, 0.42), darkStoneMat)
-      footing.position.set(px, 0.13, pz)
-      surroundDeco.add(footing)
-    }
-    // Side overhead beams
-    for (const sx of [-1, 1]) {
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.26, WORLD_D + 0.4), woodTrimMat)
-      beam.position.set(sx * (WORLD_W / 2 - 0.18), postH, 0)
-      beam.castShadow = true
-      surroundDeco.add(beam)
-    }
-    // Back pergola beam + subtle front entrance arch beam
-    const backBeam = new THREE.Mesh(new THREE.BoxGeometry(WORLD_W + 0.4, 0.24, 0.26), woodTrimMat)
-    backBeam.position.set(0, postH, -WORLD_D / 2 + 0.18)
-    backBeam.castShadow = true
-    surroundDeco.add(backBeam)
+    // Side beams/posts are now built as cutaway glass-window walls so viewer side never blocks tables!
+    // Keep only the welcoming front entrance arch.
 
     // Elegant entrance welcome arch framing the steps
     for (const ax of [-2.4, 2.4]) {
@@ -1599,6 +1870,28 @@ export function Floor3DCanvas({
       }
 
       controls.update()
+
+      // Auto-cutaway any perimeter wall facing the camera so the dining floor is always unobstructed!
+      const cdx = camera.position.x - controls.target.x
+      const cdz = camera.position.z - controls.target.z
+      const cdLen = Math.hypot(cdx, cdz) || 1
+      const cnx = cdx / cdLen
+      const cnz = cdz / cdLen
+      for (const wall of cutawayWallsRef.current) {
+        const dot = cnx * wall.nx + cnz * wall.nz
+        const targetOp = dot > 0.12 ? 0 : 1
+        wall.opacity += (targetOp - wall.opacity) * 0.14
+        if (wall.opacity < 0.03) {
+          wall.opacity = 0
+          wall.group.visible = false
+        } else {
+          wall.group.visible = true
+          for (const entry of wall.mats) {
+            entry.mat.opacity = entry.baseOpacity * wall.opacity
+          }
+        }
+      }
+
       animatorsRef.current.forEach((fn) => fn(t))
       liveAnimatorsRef.current.forEach((fn) => fn(t))
       skyAnimatorsRef.current.forEach((fn) => fn(t))
@@ -1696,7 +1989,7 @@ export function Floor3DCanvas({
 
     const st = SKY_THEMES[skyMode]
     scene.background = new THREE.Color(st.bg)
-    scene.fog = new THREE.Fog(st.fog, 38, 86)
+    scene.fog = new THREE.Fog(st.fog, 48, 128)
     hemiRef.current?.color.set(st.hemiTop)
     hemiRef.current?.groundColor.set(st.hemiBottom)
     if (hemiRef.current) hemiRef.current.intensity = st.hemiInt
@@ -1713,6 +2006,21 @@ export function Floor3DCanvas({
 
     while (skyGroup.children.length > 0) skyGroup.remove(skyGroup.children[0]!)
     const sAnims: Array<(t: number) => void> = []
+
+    // Distant layered mountain peaks encircling the venue, tinted to IST time of day!
+    skyGroup.add(buildMountainRange(skyMode))
+
+    // Rebuild decorative glass-window cutaway walls matched to day/sunset/night lighting
+    if (wallsGroupRef.current) {
+      while (wallsGroupRef.current.children.length > 0) {
+        wallsGroupRef.current.remove(wallsGroupRef.current.children[0]!)
+      }
+      const nextWalls = buildPerimeterWalls(skyMode)
+      for (const w of nextWalls) {
+        wallsGroupRef.current.add(w.group)
+      }
+      cutawayWallsRef.current = nextWalls
+    }
 
     // Corner courtyard lantern posts + warm ambient floor light pools!
     for (const [lx, lz] of [
@@ -1903,9 +2211,15 @@ export function Floor3DCanvas({
     if (cameraCommand.kind === 'top') {
       targetCamRef.current = { pos: new THREE.Vector3(0, 27, 0.2), look: new THREE.Vector3(0, 0, 0) }
     } else {
-      targetCamRef.current = { pos: new THREE.Vector3(16, 17, 21), look: new THREE.Vector3(0, 0, 0) }
+      targetCamRef.current = { pos: DEFAULT_CAM_POS.clone(), look: DEFAULT_CAM_LOOK.clone() }
     }
   }, [cameraCommand])
+
+  // Smooth orbital auto-rotation toggle (pauses automatically while editing/placing props)
+  useEffect(() => {
+    if (!controlsRef.current) return
+    controlsRef.current.autoRotate = Boolean(autoRotate && !editMode)
+  }, [autoRotate, editMode])
 
   // Rebuild dynamic 3D tables (with guests!) & decor props immediately on any zone/status/layout change
   useEffect(() => {

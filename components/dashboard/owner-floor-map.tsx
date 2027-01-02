@@ -184,6 +184,7 @@ export function OwnerFloorMap({
 
   // Command center & fullscreen states
   const [isFullscreen, setIsFullscreen] = useState(false)
+  const [autoRotate, setAutoRotate] = useState(false)
   const [kitchenOpen, setKitchenOpen] = useState(false)
   const [activityOpen, setActivityOpen] = useState(false)
   const [soundOn, setSoundOn] = useState(soundDefault)
@@ -267,6 +268,9 @@ export function OwnerFloorMap({
       if (k === 'c' || k === '/') {
         e.preventDefault()
         setShowControlsModal(true)
+      } else if (k === 'r') {
+        e.preventDefault()
+        setAutoRotate((r) => !r)
       } else if (k === 'i') {
         e.preventDefault()
         setShowInfoModal(true)
@@ -1007,6 +1011,7 @@ export function OwnerFloorMap({
           editMode={editMode}
           placingPropKind={placingProp}
           cameraCommand={cameraCommand}
+          autoRotate={autoRotate}
           heightClass="h-full"
           showKitchenPass
           hideHint
@@ -1026,14 +1031,28 @@ export function OwnerFloorMap({
           onPlaceProp={handlePlaceProp}
         />
 
-        {/* Minimal Floating Corner Buttons — complete clean tab view! */}
+        {/* Minimal Transparent Glass Corner Controls — clean unobstructed 3D view! */}
         <div className="absolute right-4 top-4 z-30 flex items-center gap-2">
           {isFullscreen ? (
             <>
               <button
                 type="button"
+                onClick={() => setAutoRotate((r) => !r)}
+                className={cn(
+                  'inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[12px] font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,0.22)] backdrop-blur-xl transition-all hover:scale-105',
+                  autoRotate
+                    ? 'border-white/45 bg-white/25'
+                    : 'border-white/25 bg-black/25 hover:bg-black/40',
+                )}
+                title={autoRotate ? 'Pause smooth rotation' : 'Smoothly rotate restaurant view'}
+              >
+                <RotateCw className={cn('size-3.5', autoRotate && 'animate-[spin_6s_linear_infinite]')} />
+                {autoRotate ? 'Stop' : 'Rotate'}
+              </button>
+              <button
+                type="button"
                 onClick={() => setShowInfoModal(true)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/20 bg-[#1b1615]/85 px-3.5 text-[12px] font-semibold text-white shadow-xl backdrop-blur-md transition-transform hover:scale-105 hover:bg-[#1b1615]"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/25 bg-black/25 px-3.5 text-[12px] font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,0.22)] backdrop-blur-xl transition-all hover:scale-105 hover:bg-black/40"
                 title="Live Table PIN, floor stats, controls & legend (I)"
               >
                 <Info className="size-3.5" />
@@ -1042,7 +1061,7 @@ export function OwnerFloorMap({
               <button
                 type="button"
                 onClick={toggleFullscreen}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/20 bg-[#1b1615]/85 px-4 text-[12px] font-semibold text-white shadow-xl backdrop-blur-md transition-transform hover:scale-105 hover:bg-[#1b1615]"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/25 bg-black/25 px-4 text-[12px] font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,0.22)] backdrop-blur-xl transition-all hover:scale-105 hover:bg-black/40"
                 title="Exit Fullscreen (F)"
               >
                 <Minimize2 className="size-3.5" />
@@ -1058,7 +1077,7 @@ export function OwnerFloorMap({
                   setPlacingProp(null)
                   setSelectedEntity(null)
                 }}
-                className="inline-flex h-9 items-center rounded-full border border-line bg-white/95 px-3.5 text-[12px] font-semibold text-ink shadow-lg backdrop-blur-md hover:border-ink/40"
+                className="inline-flex h-9 items-center rounded-full border border-white/30 bg-black/30 px-3.5 text-[12px] font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,0.22)] backdrop-blur-xl transition-all hover:bg-black/45"
               >
                 Done
               </button>
@@ -1066,8 +1085,8 @@ export function OwnerFloorMap({
                 type="button"
                 disabled={saving}
                 onClick={saveAll}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-[12px] font-semibold text-white shadow-lg transition-opacity hover:opacity-95 disabled:opacity-60"
-                style={{ backgroundColor: brand.primary }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/30 px-4 text-[12px] font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,0.28)] backdrop-blur-xl transition-opacity hover:opacity-95 disabled:opacity-60"
+                style={{ backgroundColor: `${brand.primary}d9` }}
               >
                 <Save className="size-3.5" />
                 {saving ? 'Saving…' : 'Save Plan'}
@@ -1077,8 +1096,22 @@ export function OwnerFloorMap({
             <>
               <button
                 type="button"
+                onClick={() => setAutoRotate((r) => !r)}
+                className={cn(
+                  'inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[12px] font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,0.22)] backdrop-blur-xl transition-all hover:scale-105',
+                  autoRotate
+                    ? 'border-white/45 bg-white/25'
+                    : 'border-white/25 bg-black/25 hover:bg-black/40',
+                )}
+                title={autoRotate ? 'Pause smooth rotation' : 'Smoothly rotate restaurant view'}
+              >
+                <RotateCw className={cn('size-3.5', autoRotate && 'animate-[spin_6s_linear_infinite]')} />
+                <span className="hidden sm:inline">{autoRotate ? 'Stop' : 'Rotate'}</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setShowControlsModal(true)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/20 bg-[#1b1615]/85 px-3.5 text-[12px] font-semibold text-white shadow-xl backdrop-blur-md transition-transform hover:scale-105 hover:bg-[#1b1615]"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/25 bg-black/25 px-3.5 text-[12px] font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,0.22)] backdrop-blur-xl transition-all hover:scale-105 hover:bg-black/40"
                 title="Open floor controls & shortcuts (C)"
               >
                 <SlidersHorizontal className="size-3.5" />
@@ -1094,7 +1127,7 @@ export function OwnerFloorMap({
                 onClick={toggleFullscreen}
                 aria-label="Open fullscreen floor map"
                 title="Fullscreen (F)"
-                className="inline-flex size-9 items-center justify-center rounded-full border border-white/20 bg-[#1b1615]/85 text-white shadow-xl backdrop-blur-md transition-transform hover:scale-105 hover:bg-[#1b1615]"
+                className="inline-flex size-9 items-center justify-center rounded-full border border-white/25 bg-black/25 text-white shadow-[0_8px_24px_rgba(0,0,0,0.22)] backdrop-blur-xl transition-all hover:scale-105 hover:bg-black/40"
               >
                 <Maximize2 className="size-4" />
               </button>
@@ -1102,26 +1135,26 @@ export function OwnerFloorMap({
           )}
         </div>
 
-        {/* Floating Subtle Zone Label Pill (top-left, tiny & unobtrusive) */}
+        {/* Minimal Transparent Glass Zone Pill (top-left) */}
         {!isFullscreen && !kitchenOpen ? (
           <button
             type="button"
             onClick={() => setShowControlsModal(true)}
             title="Switch zone or open controls (C)"
-            className="absolute left-4 top-4 z-20 inline-flex h-8 items-center gap-2 rounded-full border border-white/15 bg-[#1b1615]/75 px-3 text-[11.5px] font-medium text-white shadow-lg backdrop-blur-md transition-colors hover:bg-[#1b1615]"
+            className="absolute left-4 top-4 z-20 inline-flex h-8 items-center gap-2 rounded-full border border-white/25 bg-black/25 px-3 text-[11.5px] font-medium text-white shadow-[0_8px_24px_rgba(0,0,0,0.2)] backdrop-blur-xl transition-all hover:bg-black/40"
           >
             <span className={cn('size-1.5 rounded-full bg-[#4ade80]', liveState === 'live' && 'animate-pulse')} />
             <span>{activeZone.name}</span>
-            <span className="opacity-60 tabular-nums">{zoneTables.length}</span>
+            <span className="opacity-70 tabular-nums">{zoneTables.length}</span>
           </button>
         ) : null}
 
-        {/* Floating Decor & Surface Bar (ONLY visible when editing layout!) */}
+        {/* Floating Translucent Glass Decor & Surface Bar (ONLY visible when editing layout!) */}
         {editMode && !isFullscreen ? (
-          <div className="absolute bottom-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-white/95 px-3.5 py-2 shadow-2xl backdrop-blur-md">
+          <div className="absolute bottom-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/25 bg-black/40 px-3.5 py-2 text-white shadow-2xl backdrop-blur-xl">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-ink">
-                <Trees className="size-3.5 text-red" /> Decor:
+              <span className="mr-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-white">
+                <Trees className="size-3.5 text-[#4ade80]" /> Decor:
               </span>
               {FLOOR_PROP_CATALOG.map((p) => {
                 const active = placingProp === p.kind
@@ -1131,8 +1164,10 @@ export function OwnerFloorMap({
                     type="button"
                     onClick={() => setPlacingProp(active ? null : p.kind)}
                     className={cn(
-                      'h-7 rounded-full border px-2.5 text-[11px] font-medium transition-colors',
-                      active ? 'border-red bg-red text-white shadow-xs' : 'border-line bg-white text-ink hover:border-ink/40',
+                      'h-7 rounded-full border px-2.5 text-[11px] font-medium backdrop-blur-md transition-colors',
+                      active
+                        ? 'border-white/50 bg-red text-white shadow-xs'
+                        : 'border-white/20 bg-white/15 text-white hover:bg-white/25',
                     )}
                   >
                     {p.label}
@@ -1143,13 +1178,13 @@ export function OwnerFloorMap({
 
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex items-center gap-1">
-                <Sparkles className="size-3 text-amber-500" />
+                <Sparkles className="size-3 text-amber-300" />
                 {(['courtyard', 'bistro', 'lounge'] as const).map((preset) => (
                   <button
                     key={preset}
                     type="button"
                     onClick={() => applyAutoDecorPreset(preset)}
-                    className="h-6.5 rounded-full border border-line bg-white px-2.5 text-[10.5px] font-semibold capitalize text-ink hover:border-red hover:text-red"
+                    className="h-6.5 rounded-full border border-white/20 bg-white/15 px-2.5 text-[10.5px] font-semibold capitalize text-white backdrop-blur-md hover:bg-white/25"
                   >
                     {preset}
                   </button>
@@ -1158,7 +1193,7 @@ export function OwnerFloorMap({
                   <button
                     type="button"
                     onClick={() => applyAutoDecorPreset('clear')}
-                    className="h-6.5 rounded-full border border-line bg-white px-2 text-[10.5px] font-medium text-muted hover:text-red"
+                    className="h-6.5 rounded-full border border-white/20 bg-white/10 px-2 text-[10.5px] font-medium text-white/85 hover:bg-red/80 hover:text-white"
                   >
                     Clear
                   </button>
@@ -1173,7 +1208,7 @@ export function OwnerFloorMap({
                     onClick={() => changeActiveZoneMaterial(m.key)}
                     className={cn(
                       'size-5 rounded-full border-2 transition-transform hover:scale-110',
-                      activeZone.floorMaterial === m.key ? 'scale-110 border-ink' : 'border-line',
+                      activeZone.floorMaterial === m.key ? 'scale-110 border-white ring-1 ring-white/60' : 'border-white/35',
                     )}
                     style={{ backgroundColor: m.color }}
                   />

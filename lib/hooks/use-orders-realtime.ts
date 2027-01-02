@@ -72,9 +72,21 @@ export function useOrdersRealtime({
     let client: ReturnType<typeof createRealtimeClient> | null = null
     let stopAutoRenew: (() => void) | null = null
     let unsubscribe: (() => void) | null = null
+    let connecting = false
+
+    const isHidden = () => document.visibilityState === 'hidden'
+
+    function teardownSocket() {
+      stopAutoRenew?.()
+      stopAutoRenew = null
+      unsubscribe?.()
+      unsubscribe = null
+      client?.close()
+      client = null
+    }
 
     async function fetchSignal(): Promise<SignalResponse | null> {
-      if (authRedirected) return null
+      if (authRedirected || isHidden()) return null
       try {
         const res = await fetch(signalEndpoint, {
           method: 'POST',
@@ -96,15 +108,18 @@ export function useOrdersRealtime({
     }
 
     async function connect() {
-      const initial = await fetchSignal()
-      if (cancelled) return
-      if (!initial || !initial.configured) {
-        statusRef.current = 'fallback'
-        setStatus('fallback')
-        return
-      }
-
+      if (cancelled || authRedirected || connecting || client) return
+      if (isHidden()) return
+      connecting = true
       try {
+        const initial = await fetchSignal()
+        if (cancelled || isHidden()) return
+        if (!initial || !initial.configured) {
+          statusRef.current = 'fallback'
+          setStatus('fallback')
+          return
+        }
+
         client = createRealtimeClient({
           url: initial.url,
           parsers: { ...drizzleParsers },
@@ -155,12 +170,29 @@ export function useOrdersRealtime({
         statusRef.current = 'fallback'
         setStatus('fallback')
         reportTelemetry('failed')
+      } finally {
+        connecting = false
       }
     }
 
-    void connect()
+    function handleVisibilityChange() {
+      if (cancelled || authRedirected) return
+      if (document.visibilityState === 'hidden') {
+        // Pause Neon Realtime capability renewal while the tab is hidden to avoid idle Worker & Neon wake-ups.
+        teardownSocket()
+      } else {
+        // Reconnect immediately and refresh once on return so no updates are missed.
+        onFallbackRef.current()
+        void connect()
+      }
+    }
 
-    // Calm fallback check ONLY when WebSocket isn't live (zero requests while live or after auth redirect!)
+    if (document.visibilityState === 'visible') {
+      void connect()
+    }
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
+    // Calm fallback check ONLY when WebSocket isn't live (zero requests while live, hidden, or after auth redirect!)
     const fallbackTimer = setInterval(() => {
       if (authRedirected) return
       if (document.visibilityState !== 'visible') return
@@ -171,10 +203,9 @@ export function useOrdersRealtime({
 
     return () => {
       cancelled = true
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
       clearInterval(fallbackTimer)
-      stopAutoRenew?.()
-      unsubscribe?.()
-      client?.close()
+      teardownSocket()
     }
   }, [signalEndpoint, enabled, fallbackIntervalMs])
 

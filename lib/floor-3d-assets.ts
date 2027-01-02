@@ -153,13 +153,13 @@ export function createFloorPbrTextures(material: FloorMaterial): {
     for (let y = 0; y < size; y += step) {
       for (let x = 0; x < size; x += step) {
         const checker = ((x + y) / step) % 2 === 0
-        ctx.fillStyle = checker ? 'rgba(255,255,255,0.16)' : 'rgba(0,0,0,0.03)'
+        ctx.fillStyle = checker ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.08)'
         ctx.fillRect(x, y, step, step)
 
         // Delicate veining for marble / stone
         if (material === 'marble') {
-          for (let v = 0; v < 3; v += 1) {
-            ctx.strokeStyle = rand() > 0.5 ? 'rgba(140,132,122,0.18)' : 'rgba(196,184,168,0.22)'
+          for (let v = 0; v < 4; v += 1) {
+            ctx.strokeStyle = rand() > 0.45 ? 'rgba(220,224,232,0.16)' : 'rgba(182,164,132,0.14)'
             ctx.lineWidth = 0.8 + rand() * 1.4
             const sx = x + rand() * step
             const sy = y + rand() * step

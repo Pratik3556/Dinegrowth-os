@@ -44,12 +44,12 @@ export const FLOOR_MATERIALS: Array<{
   grid: string
   edge: string
 }> = [
-  { key: 'wood', label: 'Warm Wood', color: '#dcc29e', grid: '#caa97f', edge: '#a68256' },
-  { key: 'marble', label: 'Ivory Marble', color: '#f1ede6', grid: '#dfd8cc', edge: '#b9afa1' },
-  { key: 'terracotta', label: 'Terracotta', color: '#d79a7e', grid: '#c27e61', edge: '#9a5b42' },
-  { key: 'grass', label: 'Garden Lawn', color: '#8ab06f', grid: '#769d5c', edge: '#5a7e43' },
-  { key: 'deck', label: 'Teak Deck', color: '#b4875e', grid: '#986c45', edge: '#754e2c' },
-  { key: 'slate', label: 'Slate Stone', color: '#b8bec7', grid: '#9aa2ae', edge: '#717a86' },
+  { key: 'wood', label: 'Smoked Walnut', color: '#5b3c28', grid: '#402819', edge: '#2e1c11' },
+  { key: 'marble', label: 'Charcoal Marble', color: '#3e434d', grid: '#565d6a', edge: '#262930' },
+  { key: 'terracotta', label: 'Deep Terracotta', color: '#7a4230', grid: '#5a2e20', edge: '#422015' },
+  { key: 'grass', label: 'Garden Lawn', color: '#3c6137', grid: '#2c4a28', edge: '#1f361c' },
+  { key: 'deck', label: 'Espresso Teak', color: '#4f3524', grid: '#362215', edge: '#25170e' },
+  { key: 'slate', label: 'Basalt Slate', color: '#353c47', grid: '#4a5362', edge: '#21262e' },
 ]
 
 export const FLOOR_PROP_CATALOG: Array<{
