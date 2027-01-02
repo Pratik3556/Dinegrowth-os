@@ -168,6 +168,7 @@ export function AgencyShell({
                 <li key={item.href}>
                   <Link
                     href={item.href}
+                    prefetch={false}
                     onClick={() => setOpen(false)}
                     title={isRail ? item.label : undefined}
                     aria-current={active ? 'page' : undefined}

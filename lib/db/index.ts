@@ -1,6 +1,7 @@
+import { drizzle as drizzleNeonHttp } from 'drizzle-orm/neon-http'
 import { drizzle as drizzleNeon } from 'drizzle-orm/neon-serverless'
 import { drizzle as drizzlePg, type NodePgDatabase } from 'drizzle-orm/node-postgres'
-import { Pool as NeonPool, neonConfig } from '@neondatabase/serverless'
+import { Pool as NeonPool, neon, neonConfig } from '@neondatabase/serverless'
 import { Pool as PgPool } from 'pg'
 import * as schema from './schema'
 
@@ -9,6 +10,8 @@ type AppDatabase = NodePgDatabase<typeof schema>
 const globalForDb = globalThis as unknown as {
   dgPool?: PgPool
   dgDb?: AppDatabase
+  dgWorkerDb?: AppDatabase
+  dgWorkerDbUrl?: string
   dgDbUrl?: string
   dgPglite?: { close?: () => Promise<void> }
 }
@@ -55,31 +58,70 @@ function createLocalPgliteDb(): { db: AppDatabase; pool: PgPool } {
   return { db: drizzlePglite(client, { schema }), pool: stubPool }
 }
 
+function getWorkerHttpDb(databaseUrl: string): AppDatabase {
+  if (globalForDb.dgWorkerDb && globalForDb.dgWorkerDbUrl === databaseUrl) {
+    return globalForDb.dgWorkerDb
+  }
+  const sqlClient = neon(databaseUrl)
+  const httpDb = drizzleNeonHttp(sqlClient, { schema }) as unknown as AppDatabase
+  globalForDb.dgWorkerDb = httpDb
+  globalForDb.dgWorkerDbUrl = databaseUrl
+  return httpDb
+}
+
+async function runWorkerTransaction<T>(
+  databaseUrl: string,
+  fn: Parameters<AppDatabase['transaction']>[0],
+  config?: Parameters<AppDatabase['transaction']>[1],
+): Promise<T> {
+  if (typeof WebSocket !== 'undefined') {
+    neonConfig.webSocketConstructor = WebSocket
+  }
+  const txPool = new NeonPool({
+    connectionString: databaseUrl,
+    max: 1,
+    maxUses: 1,
+  })
+  try {
+    const txDb = drizzleNeon(txPool, { schema }) as unknown as AppDatabase
+    return (await txDb.transaction(fn, config)) as T
+  } finally {
+    await txPool.end().catch(() => {})
+  }
+}
+
 function resolveDatabase(): { db: AppDatabase; pool: PgPool } {
   const databaseUrl = process.env.DATABASE_URL?.trim()
 
   if (databaseUrl) {
     const onWorker = isCloudflareWorker()
 
-    // On Cloudflare Workers, avoid reusing a frozen socket pool across isolates.
-    if (onWorker || isNeonUrl(databaseUrl)) {
+    // On Cloudflare Workers, use stateless Neon HTTP (zero WebSocket/TLS/SCRAM CPU
+    // handshake per query, schema map built once per isolate) and allocate a
+    // short-lived WebSocket pool only when db.transaction() is invoked.
+    if (onWorker) {
+      const httpDb = getWorkerHttpDb(databaseUrl)
+      const stubPool = {
+        end: async () => {},
+      } as unknown as PgPool
+      return { db: httpDb, pool: stubPool }
+    }
+
+    if (isNeonUrl(databaseUrl)) {
       if (typeof WebSocket !== 'undefined') {
         neonConfig.webSocketConstructor = WebSocket
       }
+      if (globalForDb.dgDb && globalForDb.dgPool && globalForDb.dgDbUrl === databaseUrl) {
+        return { db: globalForDb.dgDb, pool: globalForDb.dgPool }
+      }
       const neonPool = new NeonPool({
         connectionString: databaseUrl,
-        max: onWorker ? 1 : 5,
-        ...(onWorker ? { maxUses: 1 } : {}),
+        max: 5,
       })
       const neonDb = drizzleNeon(neonPool, { schema }) as unknown as AppDatabase
-      if (!onWorker) {
-        if (globalForDb.dgDb && globalForDb.dgPool && globalForDb.dgDbUrl === databaseUrl) {
-          return { db: globalForDb.dgDb, pool: globalForDb.dgPool }
-        }
-        globalForDb.dgPool = neonPool as unknown as PgPool
-        globalForDb.dgDb = neonDb
-        globalForDb.dgDbUrl = databaseUrl
-      }
+      globalForDb.dgPool = neonPool as unknown as PgPool
+      globalForDb.dgDb = neonDb
+      globalForDb.dgDbUrl = databaseUrl
       return { db: neonDb, pool: neonPool as unknown as PgPool }
     }
 
@@ -123,6 +165,18 @@ function resolveDatabase(): { db: AppDatabase; pool: PgPool } {
  */
 export const db = new Proxy({} as AppDatabase, {
   get(_target, prop, receiver) {
+    if (prop === 'transaction' && isCloudflareWorker()) {
+      const databaseUrl = process.env.DATABASE_URL?.trim()
+      if (!databaseUrl) {
+        throw new Error(
+          'DATABASE_URL is not configured. Add a PostgreSQL connection string (e.g. Neon free tier) in Cloudflare Workers Variables & Secrets.',
+        )
+      }
+      return (
+        fn: Parameters<AppDatabase['transaction']>[0],
+        config?: Parameters<AppDatabase['transaction']>[1],
+      ) => runWorkerTransaction(databaseUrl, fn, config)
+    }
     const activeDb = resolveDatabase().db
     const value = Reflect.get(activeDb as object, prop, receiver)
     return typeof value === 'function' ? value.bind(activeDb) : value

@@ -1,7 +1,6 @@
 'use client'
 
 import { useRef, useState } from 'react'
-import jsQR from 'jsqr'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -28,6 +27,8 @@ async function decodeQrImageInBrowser(file: File): Promise<string | null> {
       el.onerror = () => reject(new Error('Could not read image'))
       el.src = objectUrl
     })
+
+    const { default: jsQR } = await import('jsqr')
 
     // Try multiple resolutions for reliable scanning of high-res phone photos & screenshots
     const maxDims = [Math.max(img.naturalWidth, img.naturalHeight), 1200, 800, 560]

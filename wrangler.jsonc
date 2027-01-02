@@ -17,9 +17,6 @@
   "observability": {
     "enabled": true
   },
-  "triggers": {
-    "crons": ["0 * * * *", "30 3 * * 1"]
-  },
   "vars": {
     "NEXT_PUBLIC_APP_URL": "https://app.dinegrowth.in",
     "BREVO_SENDER_EMAIL": "noreply@dinegrowth.in",
