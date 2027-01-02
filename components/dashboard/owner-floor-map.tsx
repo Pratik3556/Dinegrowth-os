@@ -1039,7 +1039,7 @@ export function OwnerFloorMap({
                 type="button"
                 onClick={() => setAutoRotate((r) => !r)}
                 className={cn(
-                  'inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[12px] font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,0.22)] backdrop-blur-xl transition-all hover:scale-105',
+                  'inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-[12px] font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,0.22)] backdrop-blur-md transition-all hover:scale-105',
                   autoRotate
                     ? 'border-white/45 bg-white/25'
                     : 'border-white/25 bg-black/25 hover:bg-black/40',
@@ -1052,7 +1052,7 @@ export function OwnerFloorMap({
               <button
                 type="button"
                 onClick={() => setShowInfoModal(true)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/25 bg-black/25 px-3.5 text-[12px] font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,0.22)] backdrop-blur-xl transition-all hover:scale-105 hover:bg-black/40"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/25 bg-black/25 px-3.5 text-[12px] font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,0.22)] backdrop-blur-md transition-all hover:scale-105 hover:bg-black/40"
                 title="Live Table PIN, floor stats, controls & legend (I)"
               >
                 <Info className="size-3.5" />
@@ -1061,7 +1061,7 @@ export function OwnerFloorMap({
               <button
                 type="button"
                 onClick={toggleFullscreen}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/25 bg-black/25 px-4 text-[12px] font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,0.22)] backdrop-blur-xl transition-all hover:scale-105 hover:bg-black/40"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/25 bg-black/25 px-4 text-[12px] font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,0.22)] backdrop-blur-md transition-all hover:scale-105 hover:bg-black/40"
                 title="Exit Fullscreen (F)"
               >
                 <Minimize2 className="size-3.5" />
@@ -1077,7 +1077,7 @@ export function OwnerFloorMap({
                   setPlacingProp(null)
                   setSelectedEntity(null)
                 }}
-                className="inline-flex h-9 items-center rounded-full border border-white/30 bg-black/30 px-3.5 text-[12px] font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,0.22)] backdrop-blur-xl transition-all hover:bg-black/45"
+                className="inline-flex h-9 items-center rounded-full border border-white/30 bg-black/30 px-3.5 text-[12px] font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,0.22)] backdrop-blur-md transition-all hover:bg-black/45"
               >
                 Done
               </button>
@@ -1085,7 +1085,7 @@ export function OwnerFloorMap({
                 type="button"
                 disabled={saving}
                 onClick={saveAll}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/30 px-4 text-[12px] font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,0.28)] backdrop-blur-xl transition-opacity hover:opacity-95 disabled:opacity-60"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/30 px-4 text-[12px] font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,0.28)] backdrop-blur-md transition-opacity hover:opacity-95 disabled:opacity-60"
                 style={{ backgroundColor: `${brand.primary}d9` }}
               >
                 <Save className="size-3.5" />
@@ -1098,7 +1098,7 @@ export function OwnerFloorMap({
                 type="button"
                 onClick={() => setAutoRotate((r) => !r)}
                 className={cn(
-                  'inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[12px] font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,0.22)] backdrop-blur-xl transition-all hover:scale-105',
+                  'inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[12px] font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,0.22)] backdrop-blur-md transition-all hover:scale-105',
                   autoRotate
                     ? 'border-white/45 bg-white/25'
                     : 'border-white/25 bg-black/25 hover:bg-black/40',
@@ -1111,7 +1111,7 @@ export function OwnerFloorMap({
               <button
                 type="button"
                 onClick={() => setShowControlsModal(true)}
-                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/25 bg-black/25 px-3.5 text-[12px] font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,0.22)] backdrop-blur-xl transition-all hover:scale-105 hover:bg-black/40"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-white/25 bg-black/25 px-3.5 text-[12px] font-semibold text-white shadow-[0_8px_24px_rgba(0,0,0,0.22)] backdrop-blur-md transition-all hover:scale-105 hover:bg-black/40"
                 title="Open floor controls & shortcuts (C)"
               >
                 <SlidersHorizontal className="size-3.5" />
@@ -1127,7 +1127,7 @@ export function OwnerFloorMap({
                 onClick={toggleFullscreen}
                 aria-label="Open fullscreen floor map"
                 title="Fullscreen (F)"
-                className="inline-flex size-9 items-center justify-center rounded-full border border-white/25 bg-black/25 text-white shadow-[0_8px_24px_rgba(0,0,0,0.22)] backdrop-blur-xl transition-all hover:scale-105 hover:bg-black/40"
+                className="inline-flex size-9 items-center justify-center rounded-full border border-white/25 bg-black/25 text-white shadow-[0_8px_24px_rgba(0,0,0,0.22)] backdrop-blur-md transition-all hover:scale-105 hover:bg-black/40"
               >
                 <Maximize2 className="size-4" />
               </button>
@@ -1141,7 +1141,7 @@ export function OwnerFloorMap({
             type="button"
             onClick={() => setShowControlsModal(true)}
             title="Switch zone or open controls (C)"
-            className="absolute left-4 top-4 z-20 inline-flex h-8 items-center gap-2 rounded-full border border-white/25 bg-black/25 px-3 text-[11.5px] font-medium text-white shadow-[0_8px_24px_rgba(0,0,0,0.2)] backdrop-blur-xl transition-all hover:bg-black/40"
+            className="absolute left-4 top-4 z-20 inline-flex h-8 items-center gap-2 rounded-full border border-white/25 bg-black/25 px-3 text-[11.5px] font-medium text-white shadow-[0_8px_24px_rgba(0,0,0,0.2)] backdrop-blur-md transition-all hover:bg-black/40"
           >
             <span className={cn('size-1.5 rounded-full bg-[#4ade80]', liveState === 'live' && 'animate-pulse')} />
             <span>{activeZone.name}</span>

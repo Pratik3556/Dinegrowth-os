@@ -1026,7 +1026,8 @@ type CutawayWall = {
   nx: number
   nz: number
   opacity: number
-  mats: Array<{ mat: THREE.Material; baseOpacity: number }>
+  lastOpaque: boolean
+  mats: Array<{ mat: THREE.Material; baseOpacity: number; alwaysTransparent?: boolean }>
 }
 
 const DEFAULT_CAM_POS = new THREE.Vector3(17.5, 13.8, 22.5)
@@ -1038,24 +1039,21 @@ function makeWallMatSet(sky: ResolvedSky) {
   return {
     plaster: new THREE.MeshStandardMaterial({
       color: isNight ? '#3a3432' : isSunset ? '#dfd0c1' : '#e6dfd3',
-      roughness: 0.86,
-      transparent: true,
+      roughness: 0.88,
     }),
     wainscot: new THREE.MeshStandardMaterial({
       color: isNight ? '#2e2017' : '#4a3122',
-      roughness: 0.65,
-      transparent: true,
+      roughness: 0.7,
     }),
     frame: new THREE.MeshStandardMaterial({
       color: isNight ? '#1b1a1e' : '#26211e',
-      roughness: 0.42,
-      metalness: 0.55,
-      transparent: true,
+      roughness: 0.48,
+      metalness: 0.45,
     }),
-    glass: new THREE.MeshPhysicalMaterial({
+    glass: new THREE.MeshStandardMaterial({
       color: isNight ? '#6f9ad9' : isSunset ? '#ffd6b8' : '#b7e1fb',
-      roughness: 0.08,
-      metalness: 0.1,
+      roughness: 0.14,
+      metalness: 0.25,
       transparent: true,
       opacity: isNight ? 0.24 : 0.28,
       side: THREE.DoubleSide,
@@ -1063,30 +1061,25 @@ function makeWallMatSet(sky: ResolvedSky) {
     }),
     brass: new THREE.MeshStandardMaterial({
       color: '#cfa557',
-      roughness: 0.28,
-      metalness: 0.8,
-      transparent: true,
+      roughness: 0.32,
+      metalness: 0.75,
     }),
     sconceGlow: new THREE.MeshStandardMaterial({
       color: '#ffe5ad',
       emissive: '#ffb84d',
-      emissiveIntensity: isNight ? 2.2 : isSunset ? 1.45 : 0.4,
-      transparent: true,
+      emissiveIntensity: isNight ? 2.1 : isSunset ? 1.4 : 0.4,
     }),
     artFrame: new THREE.MeshStandardMaterial({
       color: '#2b2019',
-      roughness: 0.45,
-      transparent: true,
+      roughness: 0.5,
     }),
     artCanvasA: new THREE.MeshStandardMaterial({
       color: isNight ? '#6b473d' : '#b35c44',
-      roughness: 0.78,
-      transparent: true,
+      roughness: 0.82,
     }),
     artCanvasB: new THREE.MeshStandardMaterial({
       color: isNight ? '#445c63' : '#587c76',
-      roughness: 0.78,
-      transparent: true,
+      roughness: 0.82,
     }),
   }
 }
@@ -1105,10 +1098,9 @@ function addWindowBay(
   const winH = winTop - winBottom
   const t = 0.24
 
-  // Lower decorative wood wainscoting + molding cap
+  // Lower decorative wood wainscoting + molding cap (no shadow-map churn on small wall parts)
   const base = new THREE.Mesh(new THREE.BoxGeometry(width, wainscotH, t), mats.wainscot)
   base.position.set(centerX, wainscotH / 2, 0)
-  base.castShadow = true
   base.receiveShadow = true
   parent.add(base)
 
@@ -1119,12 +1111,10 @@ function addWindowBay(
   // Upper plaster frieze & crown trim
   const frieze = new THREE.Mesh(new THREE.BoxGeometry(width, headerH, t), mats.plaster)
   frieze.position.set(centerX, wallH - headerH / 2, 0)
-  frieze.castShadow = true
   parent.add(frieze)
 
   const crown = new THREE.Mesh(new THREE.BoxGeometry(width + 0.06, 0.14, t + 0.14), mats.wainscot)
   crown.position.set(centerX, wallH + 0.04, 0)
-  crown.castShadow = true
   parent.add(crown)
 
   // Panoramic glass pane
@@ -1163,8 +1153,6 @@ function addPilaster(
   const colW = withArt ? 1.15 : 0.42
   const body = new THREE.Mesh(new THREE.BoxGeometry(colW, wallH + 0.06, 0.34), mats.plaster)
   body.position.set(x, wallH / 2, 0)
-  body.castShadow = true
-  body.receiveShadow = true
   parent.add(body)
 
   const base = new THREE.Mesh(new THREE.BoxGeometry(colW + 0.08, 1.04, 0.4), mats.wainscot)
@@ -1195,14 +1183,18 @@ function addPilaster(
 function buildPerimeterWalls(sky: ResolvedSky): CutawayWall[] {
   const wallH = 4.45
   const trackMats = (m: ReturnType<typeof makeWallMatSet>) =>
-    Object.values(m).map((mat) => ({ mat, baseOpacity: mat.opacity }))
+    Object.entries(m).map(([k, mat]) => ({
+      mat,
+      baseOpacity: mat.opacity,
+      alwaysTransparent: k === 'glass',
+    }))
 
   const createWall = (id: CutawayWall['id'], nx: number, nz: number): { wall: CutawayWall; m: ReturnType<typeof makeWallMatSet> } => {
     const m = makeWallMatSet(sky)
     const group = new THREE.Group()
     group.name = `cutaway-wall-${id}`
     return {
-      wall: { id, group, nx, nz, opacity: 1, mats: trackMats(m) },
+      wall: { id, group, nx, nz, opacity: 1, lastOpaque: true, mats: trackMats(m) },
       m,
     }
   }
@@ -1264,13 +1256,12 @@ function buildMountainRange(sky: ResolvedSky): THREE.Group {
   const farColor = sky === 'night' ? '#152038' : sky === 'sunset' ? '#6b4d6e' : '#7a98b0'
   const capColor = sky === 'night' ? '#92abcf' : sky === 'sunset' ? '#ffd0b0' : '#f1f5f9'
 
-  const nearMat = new THREE.MeshStandardMaterial({ color: nearColor, roughness: 0.96, flatShading: true })
-  const farMat = new THREE.MeshStandardMaterial({ color: farColor, roughness: 0.98, flatShading: true })
-  const capMat = new THREE.MeshStandardMaterial({
+  const nearMat = new THREE.MeshLambertMaterial({ color: nearColor, flatShading: true })
+  const farMat = new THREE.MeshLambertMaterial({ color: farColor, flatShading: true })
+  const capMat = new THREE.MeshLambertMaterial({
     color: capColor,
     emissive: sky === 'night' ? '#3a4e7a' : '#000000',
     emissiveIntensity: sky === 'night' ? 0.2 : 0,
-    roughness: 0.92,
     flatShading: true,
   })
 
@@ -1476,7 +1467,7 @@ export function Floor3DCanvas({
     cameraRef.current = camera
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' })
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5))
     renderer.setSize(width, height)
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = THREE.PCFSoftShadowMap
@@ -1507,7 +1498,7 @@ export function Floor3DCanvas({
     const sunLight = new THREE.DirectionalLight(st.sunColor, st.sunInt)
     sunLight.position.set(...st.sunPos)
     sunLight.castShadow = true
-    sunLight.shadow.mapSize.set(2048, 2048)
+    sunLight.shadow.mapSize.set(1024, 1024)
     sunLight.shadow.camera.near = 2
     sunLight.shadow.camera.far = 70
     sunLight.shadow.camera.left = -20
@@ -1871,7 +1862,7 @@ export function Floor3DCanvas({
 
       controls.update()
 
-      // Auto-cutaway any perimeter wall facing the camera so the dining floor is always unobstructed!
+      // Auto-cutaway any perimeter wall facing the camera by smoothly gliding it down (zero shader recompile or transparent overdraw!)
       const cdx = camera.position.x - controls.target.x
       const cdz = camera.position.z - controls.target.z
       const cdLen = Math.hypot(cdx, cdz) || 1
@@ -1879,16 +1870,13 @@ export function Floor3DCanvas({
       const cnz = cdz / cdLen
       for (const wall of cutawayWallsRef.current) {
         const dot = cnx * wall.nx + cnz * wall.nz
-        const targetOp = dot > 0.12 ? 0 : 1
-        wall.opacity += (targetOp - wall.opacity) * 0.14
-        if (wall.opacity < 0.03) {
-          wall.opacity = 0
-          wall.group.visible = false
-        } else {
-          wall.group.visible = true
-          for (const entry of wall.mats) {
-            entry.mat.opacity = entry.baseOpacity * wall.opacity
-          }
+        const targetOp = dot > 0.14 ? 0 : 1
+        if (Math.abs(targetOp - wall.opacity) > 0.005) {
+          wall.opacity += (targetOp - wall.opacity) * 0.18
+          if (wall.opacity < 0.03) wall.opacity = 0
+          else if (wall.opacity > 0.97) wall.opacity = 1
+          wall.group.visible = wall.opacity > 0
+          wall.group.scale.y = Math.max(0.001, wall.opacity)
         }
       }
 
@@ -1903,9 +1891,9 @@ export function Floor3DCanvas({
 
       renderer.render(scene, camera)
 
-      // Update projected pins smoothly — ALWAYS clear when zone has 0 tables!
+      // Update projected pins smoothly at ~15Hz (only when camera actually moved — zero React churn while idle!)
       frameCount += 1
-      if (frameCount % 2 === 0) {
+      if (frameCount % 4 === 0) {
         const w = renderer.domElement.clientWidth
         const h = renderer.domElement.clientHeight
 
