@@ -50,6 +50,16 @@ export type RestaurantOrderConfig = {
   enableKitchenPortal: boolean
   enableVouchers: boolean
   enablePrivateDining: boolean
+  enableFloorMap: boolean
+  enable3dFloorMap: boolean
+  enableQrStudio: boolean
+  enableReviews: boolean
+  enableFinance: boolean
+  enablePayments: boolean
+  enableStaffPortal: boolean
+  enableLinks: boolean
+  enableAutomation: boolean
+  enableAnalytics: boolean
   orderFlow: OrderFlowMode
   requireTableNumber: boolean
   requireGuestPhone: boolean
@@ -183,6 +193,16 @@ export const DEFAULT_ORDER_CONFIG: RestaurantOrderConfig = {
   enableKitchenPortal: true,
   enableVouchers: true,
   enablePrivateDining: true,
+  enableFloorMap: true,
+  enable3dFloorMap: false,
+  enableQrStudio: true,
+  enableReviews: true,
+  enableFinance: true,
+  enablePayments: true,
+  enableStaffPortal: true,
+  enableLinks: true,
+  enableAutomation: true,
+  enableAnalytics: true,
   orderFlow: 'waiter_verified',
   requireTableNumber: true,
   requireGuestPhone: false,

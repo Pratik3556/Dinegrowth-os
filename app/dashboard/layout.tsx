@@ -120,7 +120,16 @@ export default async function DashboardLayout({ children }: { children: React.Re
     if (item.featureFlag === 'bookings' && !orderConfig.enableTableBookings) return false
     if (item.featureFlag === 'waiter' && (!orderConfig.enableDineInOrdering || !orderConfig.enableWaiterPortal)) return false
     if (item.featureFlag === 'kitchen' && (!orderConfig.enableDineInOrdering || !orderConfig.enableKitchenPortal)) return false
+    if (item.featureFlag === 'floor' && !orderConfig.enableFloorMap) return false
     if (item.featureFlag === 'vouchers' && !orderConfig.enableVouchers) return false
+    if (item.featureFlag === 'qr' && !orderConfig.enableQrStudio) return false
+    if (item.featureFlag === 'reviews' && !orderConfig.enableReviews) return false
+    if (item.featureFlag === 'finance' && !orderConfig.enableFinance) return false
+    if (item.featureFlag === 'payments' && !orderConfig.enablePayments) return false
+    if (item.featureFlag === 'staff' && !orderConfig.enableStaffPortal) return false
+    if (item.featureFlag === 'links' && !orderConfig.enableLinks) return false
+    if (item.featureFlag === 'automation' && !orderConfig.enableAutomation) return false
+    if (item.featureFlag === 'analytics' && !orderConfig.enableAnalytics) return false
     return true
   }).map(({ href, label, group }) => ({ href, label, group }))
 

@@ -18,6 +18,16 @@ const orderConfigPatchSchema = z
     enableKitchenPortal: z.boolean().optional(),
     enableVouchers: z.boolean().optional(),
     enablePrivateDining: z.boolean().optional(),
+    enableFloorMap: z.boolean().optional(),
+    enable3dFloorMap: z.boolean().optional(),
+    enableQrStudio: z.boolean().optional(),
+    enableReviews: z.boolean().optional(),
+    enableFinance: z.boolean().optional(),
+    enablePayments: z.boolean().optional(),
+    enableStaffPortal: z.boolean().optional(),
+    enableLinks: z.boolean().optional(),
+    enableAutomation: z.boolean().optional(),
+    enableAnalytics: z.boolean().optional(),
   })
   .optional()
 

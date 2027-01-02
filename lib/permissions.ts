@@ -132,10 +132,24 @@ export const NAV_ITEMS: Array<{
   label: string
   capability: Capability
   group: 'Desk' | 'Grow' | 'Manage'
-  featureFlag?: 'bookings' | 'ordering' | 'waiter' | 'kitchen' | 'vouchers'
+  featureFlag?:
+    | 'bookings'
+    | 'ordering'
+    | 'waiter'
+    | 'kitchen'
+    | 'vouchers'
+    | 'floor'
+    | 'qr'
+    | 'reviews'
+    | 'finance'
+    | 'payments'
+    | 'staff'
+    | 'links'
+    | 'automation'
+    | 'analytics'
 }> = [
   { href: '/dashboard', label: 'Home', capability: 'dashboard:read', group: 'Desk' },
-  { href: '/dashboard/floor', label: 'Floor Map', capability: 'orders:read', group: 'Desk', featureFlag: 'waiter' },
+  { href: '/dashboard/floor', label: 'Floor Map', capability: 'orders:read', group: 'Desk', featureFlag: 'floor' },
   { href: '/dashboard/bookings', label: 'Bookings', capability: 'bookings:read', group: 'Desk', featureFlag: 'bookings' },
   { href: '/dashboard/waiter', label: 'Waiter Portal', capability: 'orders:read', group: 'Desk', featureFlag: 'waiter' },
   { href: '/dashboard/kitchen', label: 'Kitchen KDS', capability: 'kitchen:read', group: 'Desk', featureFlag: 'kitchen' },
@@ -143,25 +157,27 @@ export const NAV_ITEMS: Array<{
   { href: '/dashboard/vouchers', label: 'Vouchers', capability: 'vouchers:read', group: 'Grow', featureFlag: 'vouchers' },
   { href: '/dashboard/guests', label: 'Guests', capability: 'guests:read', group: 'Grow' },
   { href: '/dashboard/menu', label: 'Menu', capability: 'menu:read', group: 'Grow' },
-  { href: '/dashboard/qr', label: 'QR Studio', capability: 'links:write', group: 'Grow' },
-  { href: '/dashboard/links', label: 'Links', capability: 'links:read', group: 'Grow' },
-  { href: '/dashboard/reviews', label: 'Reviews', capability: 'reviews:read', group: 'Grow' },
+  { href: '/dashboard/qr', label: 'QR Studio', capability: 'links:write', group: 'Grow', featureFlag: 'qr' },
+  { href: '/dashboard/links', label: 'Links', capability: 'links:read', group: 'Grow', featureFlag: 'links' },
+  { href: '/dashboard/reviews', label: 'Reviews', capability: 'reviews:read', group: 'Grow', featureFlag: 'reviews' },
   {
     href: '/dashboard/automation',
     label: 'Automations',
     capability: 'automation:read',
     group: 'Grow',
+    featureFlag: 'automation',
   },
   {
     href: '/dashboard/analytics',
     label: 'Analytics',
     capability: 'analytics:read',
     group: 'Grow',
+    featureFlag: 'analytics',
   },
-  { href: '/dashboard/staff', label: 'My Staff', capability: 'shifts:read', group: 'Manage' },
-  { href: '/dashboard/shifts', label: 'Shifts & Hours', capability: 'shifts:read', group: 'Manage' },
-  { href: '/dashboard/finance', label: 'Finances', capability: 'finance:read', group: 'Manage' },
-  { href: '/dashboard/payments', label: 'Payments', capability: 'settings:write', group: 'Manage' },
+  { href: '/dashboard/staff', label: 'My Staff', capability: 'shifts:read', group: 'Manage', featureFlag: 'staff' },
+  { href: '/dashboard/shifts', label: 'Shifts & Hours', capability: 'shifts:read', group: 'Manage', featureFlag: 'staff' },
+  { href: '/dashboard/finance', label: 'Finances', capability: 'finance:read', group: 'Manage', featureFlag: 'finance' },
+  { href: '/dashboard/payments', label: 'Payments', capability: 'settings:write', group: 'Manage', featureFlag: 'payments' },
   { href: '/dashboard/billing', label: 'Billing', capability: 'billing:manage', group: 'Manage' },
   {
     href: '/dashboard/settings',

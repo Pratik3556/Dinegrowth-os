@@ -75,7 +75,7 @@ export default async function WaiterPage() {
               href="/dashboard/floor"
               className="hidden h-7 items-center rounded-md border border-line bg-white px-2.5 text-[11.5px] font-medium text-ink hover:border-ink/40 sm:inline-flex"
             >
-              3D Floor
+              {config.enable3dFloorMap ? '3D Floor' : 'Floor Map'}
             </Link>
           ) : null}
           <Link

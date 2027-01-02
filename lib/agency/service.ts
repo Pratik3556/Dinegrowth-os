@@ -816,6 +816,14 @@ export async function wipeAgencySubAccountData(
     }
   }
 
+  // Only show Quick Setup again when the outlet's core data is reset
+  if (has('tables') || has('menu') || has('branding') || clearedScopes.length === WIPE_SCOPE_KEYS.length) {
+    if ('quickSetupCompletedAt' in currentBranding) {
+      delete currentBranding.quickSetupCompletedAt
+      brandingChanged = true
+    }
+  }
+
   if (brandingChanged) {
     restaurantPatch.branding = currentBranding
   }

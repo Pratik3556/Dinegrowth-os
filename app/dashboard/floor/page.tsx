@@ -1,4 +1,5 @@
 import { headers } from 'next/headers'
+import { redirect } from 'next/navigation'
 import { asc, eq } from 'drizzle-orm'
 import { OwnerFloorMap } from '@/components/dashboard/owner-floor-map'
 import { TableFloorMap } from '@/components/dashboard/table-floor-map'
@@ -20,11 +21,15 @@ export default async function FloorMapPage() {
   const context = await requireContext('orders:read')
   const { restaurant, role } = context
   const isOwner = role === 'owner' || context.isAgencyView
-  const canSpatial = isOwner || role === 'manager'
   const appUrl = resolveAppUrl(await headers())
   const branding = resolveBranding(restaurant.branding)
   const theme = getThemePreset(branding.themeId)
   const orderConfig = resolveOrderConfig(restaurant.orderConfig)
+  if (!orderConfig.enableFloorMap) {
+    redirect('/dashboard')
+  }
+  // 3D Live Floor Map is strictly Agency-enabled per sub-account (OFF by default even for self sign-ups)
+  const canSpatial = (isOwner || role === 'manager') && Boolean(orderConfig.enable3dFloorMap)
   const tablePin = getCurrentTablePin(restaurant.id)
 
   const [portalData, activeStaffCount, menuRows, myShift] = await Promise.all([
@@ -75,7 +80,15 @@ export default async function FloorMapPage() {
 
   if (!canSpatial) {
     return (
-      <div className="p-4 sm:p-5 lg:p-6">
+      <div className="grid gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h1 className="text-[20px] font-semibold tracking-tight text-ink">Floor Map</h1>
+            <p className="text-[12.5px] text-muted">
+              Live 2D table status, open bills, and QR modes.
+            </p>
+          </div>
+        </div>
         <TableFloorMap
           tables={portalData.tables}
           sessions={portalData.activeSessions}

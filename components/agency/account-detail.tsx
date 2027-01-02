@@ -29,22 +29,48 @@ import type { AccountStatus } from '@/lib/db/schema'
 const FEATURE_TOGGLES: Array<{
   key: keyof Pick<
     AgencySubAccountDetail['orderConfig'],
+    | 'enable3dFloorMap'
+    | 'enableFloorMap'
     | 'enableTableBookings'
     | 'enableDineInOrdering'
     | 'enableWaiterPortal'
     | 'enableKitchenPortal'
     | 'enableVouchers'
     | 'enablePrivateDining'
+    | 'enableQrStudio'
+    | 'enableReviews'
+    | 'enableFinance'
+    | 'enablePayments'
+    | 'enableStaffPortal'
+    | 'enableLinks'
+    | 'enableAutomation'
+    | 'enableAnalytics'
   >
   label: string
   description: string
+  highlight?: boolean
 }> = [
+  {
+    key: 'enable3dFloorMap',
+    label: '3D Live Floor Map',
+    description: 'Off shows normal 2D map only. Enable to unlock realistic 3D view.',
+    highlight: true,
+  },
+  { key: 'enableFloorMap', label: 'Floor Map', description: 'Live table status grid (2D by default)' },
   { key: 'enableTableBookings', label: 'Table Bookings', description: 'Direct online reservations & host stand' },
-  { key: 'enableDineInOrdering', label: 'Dine-in QR Ordering', description: 'PIN-gated table QR menu & cart checkout' },
+  { key: 'enableDineInOrdering', label: 'Dine-in QR Ordering', description: 'Table QR menu & live cart checkout' },
   { key: 'enableWaiterPortal', label: 'Waiter Portal', description: 'Order verification, alerts & bill desk' },
-  { key: 'enableKitchenPortal', label: 'Kitchen KDS', description: 'Real-time cooking queue & 86 stock toggles' },
+  { key: 'enableKitchenPortal', label: 'Kitchen KDS', description: 'Real-time cooking queue & stock toggles' },
   { key: 'enableVouchers', label: 'Vouchers & Offers', description: 'Digital gift cards & redemption desk' },
   { key: 'enablePrivateDining', label: 'Private Dining', description: 'Event & catering enquiry funnel' },
+  { key: 'enableQrStudio', label: 'QR Studio', description: 'Custom QR posters & table downloads' },
+  { key: 'enableReviews', label: 'Reviews', description: 'Feedback capture & Google review flow' },
+  { key: 'enableFinance', label: 'Finances', description: 'Daily ledger, expenses & settlements' },
+  { key: 'enablePayments', label: 'Payments (UPI)', description: 'UPI merchant QR setup & split payments' },
+  { key: 'enableStaffPortal', label: 'My Staff & Shifts', description: 'Staff accounts, invites & shift hours' },
+  { key: 'enableLinks', label: 'Tracking Links', description: 'Attribution links & click tracking' },
+  { key: 'enableAutomation', label: 'Automations', description: 'WhatsApp rules & reminders' },
+  { key: 'enableAnalytics', label: 'Analytics', description: 'Revenue, covers & guest reports' },
 ]
 
 const WIPE_OPTIONS: Array<{ key: WipeScope; label: string; description: string }> = [
@@ -143,12 +169,22 @@ export function AgencyAccountDetail({
   )
   const [notes, setNotes] = useState(initialAccount.agencyNotes ?? '')
   const [toggles, setToggles] = useState({
+    enable3dFloorMap: Boolean(initialAccount.orderConfig.enable3dFloorMap),
+    enableFloorMap: initialAccount.orderConfig.enableFloorMap ?? true,
     enableTableBookings: initialAccount.orderConfig.enableTableBookings,
     enableDineInOrdering: initialAccount.orderConfig.enableDineInOrdering,
     enableWaiterPortal: initialAccount.orderConfig.enableWaiterPortal,
     enableKitchenPortal: initialAccount.orderConfig.enableKitchenPortal,
     enableVouchers: initialAccount.orderConfig.enableVouchers,
     enablePrivateDining: initialAccount.orderConfig.enablePrivateDining,
+    enableQrStudio: initialAccount.orderConfig.enableQrStudio ?? true,
+    enableReviews: initialAccount.orderConfig.enableReviews ?? true,
+    enableFinance: initialAccount.orderConfig.enableFinance ?? true,
+    enablePayments: initialAccount.orderConfig.enablePayments ?? true,
+    enableStaffPortal: initialAccount.orderConfig.enableStaffPortal ?? true,
+    enableLinks: initialAccount.orderConfig.enableLinks ?? true,
+    enableAutomation: initialAccount.orderConfig.enableAutomation ?? true,
+    enableAnalytics: initialAccount.orderConfig.enableAnalytics ?? true,
   })
   const [saving, setSaving] = useState(false)
   const [switching, setSwitching] = useState(false)
@@ -455,31 +491,47 @@ export function AgencyAccountDetail({
 
           {/* SaaS Feature Flags */}
           <section className="min-w-0 rounded-xl border border-line bg-white p-4 sm:p-5">
-            <h2 className="text-[14.5px] font-semibold text-ink">Enabled Modules</h2>
+            <h2 className="text-[14.5px] font-semibold text-ink">Enabled Features</h2>
             <p className="mt-0.5 text-[12px] text-muted">
-              Toggle which portals this client outlet can access.
+              Toggle features per outlet. Disabled modules are hidden silently from the client dashboard. 3D Floor Map stays off until enabled here.
             </p>
             <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
               {FEATURE_TOGGLES.map((item) => {
                 const checked = toggles[item.key]
                 return (
-                  <label
+                  <button
                     key={item.key}
-                    className="flex cursor-pointer items-start justify-between gap-3 rounded-xl border border-line bg-paper/45 p-3.5 transition-colors hover:border-ink/30"
+                    type="button"
+                    role="switch"
+                    aria-checked={checked}
+                    onClick={() =>
+                      setToggles((prev) => ({ ...prev, [item.key]: !prev[item.key] }))
+                    }
+                    className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border p-3.5 text-left transition-colors ${
+                      item.highlight
+                        ? checked
+                          ? 'border-red/40 bg-red/[0.04]'
+                          : 'border-amber-300/70 bg-amber-50/40'
+                        : 'border-line bg-paper/45 hover:border-ink/30'
+                    }`}
                   >
                     <div className="min-w-0">
                       <p className="text-[13px] font-semibold text-ink">{item.label}</p>
                       <p className="mt-0.5 text-[11.5px] text-muted">{item.description}</p>
                     </div>
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={(e) =>
-                        setToggles((prev) => ({ ...prev, [item.key]: e.target.checked }))
-                      }
-                      className="mt-0.5 size-4 shrink-0 accent-red"
-                    />
-                  </label>
+                    <span
+                      aria-hidden="true"
+                      className={`relative inline-flex h-5 w-9 shrink-0 rounded-full transition-colors ${
+                        checked ? 'bg-red' : 'bg-line'
+                      }`}
+                    >
+                      <span
+                        className={`pointer-events-none absolute top-0.5 size-4 rounded-full bg-white shadow-sm transition-transform ${
+                          checked ? 'translate-x-4' : 'translate-x-0.5'
+                        }`}
+                      />
+                    </span>
+                  </button>
                 )
               })}
             </div>

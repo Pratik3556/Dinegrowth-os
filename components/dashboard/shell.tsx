@@ -299,9 +299,9 @@ export function DashboardShell({
             <Link
               href="/dashboard"
               aria-label="DineGrowth dashboard"
-              className="min-w-0 truncate transition-opacity hover:opacity-80"
+              className="flex min-w-0 flex-1 items-center overflow-hidden transition-opacity hover:opacity-80"
             >
-              <BrandMark size="md" />
+              <BrandMark size="sm" />
             </Link>
           ) : null}
           <button
@@ -435,22 +435,19 @@ export function DashboardShell({
           })}
         </nav>
 
-        <div className={cn('grid gap-2 shrink-0 border-t border-line', isRail ? 'p-2' : 'p-4')}>
-          {shiftConfig ? (
-            <ShiftHeaderControl config={shiftConfig} variant="sidebar" collapsed={isRail} />
-          ) : null}
+        <div className={cn('flex shrink-0 flex-col gap-2.5 overflow-hidden border-t border-line', isRail ? 'p-2' : 'p-3.5')}>
           {!isRail ? (
             <a
               href={`/r/${restaurant.slug}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex min-w-0 items-center justify-between overflow-hidden rounded-lg border border-line bg-paper/60 px-3 py-2 text-[12.5px] font-semibold text-ink transition-colors hover:border-ink/40 hover:bg-white"
+              className="flex w-full min-w-0 items-center justify-between gap-2 overflow-hidden rounded-lg border border-line bg-paper/60 px-3 py-2 text-[12.5px] font-semibold text-ink transition-colors hover:border-ink/40 hover:bg-white"
             >
               <span className="truncate">View live menu</span>
               <ExternalLink className="size-3.5 shrink-0 text-muted" aria-hidden="true" />
             </a>
           ) : null}
-          <div className={cn('flex items-center gap-2', isRail ? 'flex-col' : 'mt-1 px-0.5')}>
+          <div className={cn('flex min-w-0 items-center gap-2', isRail ? 'flex-col' : 'px-0.5')}>
             <span
               aria-hidden="true"
               title={userEmail}
